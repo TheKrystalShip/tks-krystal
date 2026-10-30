@@ -227,6 +227,7 @@ function TabDock({ home, sections, slots, defaultSlots, onSlotsChange, open: ope
     commit(next);
   };
   const go = (/** @type {TabDockItem} */ item) => {
+    buzz();
     if (item.onClick) item.onClick();
     setOpen(false);
   };

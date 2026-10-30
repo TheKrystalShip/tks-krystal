@@ -2,6 +2,7 @@ import React from "react";
 import { onTelevision } from "../lib/television.js";
 import { ColorInput } from "./ColorInput.jsx";
 import { Icon } from "./Icon.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // RadioGroup — a small single choice drawn inline or stacked, each option a button with role radio
 // (WAI-ARIA radio group): one tab stop on the chosen option, and the arrows along the group's line
@@ -105,7 +106,7 @@ const RadioGroup = React.forwardRef(function RadioGroup({
             className={(variant === "swatch" ? "k-swatch k-swatch--" + size : "k-radios__item") + (on ? " k-is-on" : "")}
             aria-label={variant === "swatch" && typeof o.label === "string" ? o.label : undefined}
             style={variant === "swatch" ? /** @type {any} */ ({ "--k-swatch": o.color }) : undefined}
-            onClick={() => { if (!on && onChange) onChange(o.value); }}>
+            onClick={() => { if (!on && onChange) { buzz(HAPTIC.TICK); onChange(o.value); } }}>
             {variant === "radio" && <span className="k-radios__mark" aria-hidden="true" />}
             {o.icon && <Icon name={o.icon} size={size === "sm" ? 13 : 14} />}
             {variant !== "swatch" && <span className="k-radios__label">{o.label}</span>}
@@ -116,7 +117,7 @@ const RadioGroup = React.forwardRef(function RadioGroup({
         <ColorInput label={picker} title={picker} size={size} disabled={disabled}
           value={typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined}
           selected={value != null && !options.some((o) => o.value === value)}
-          onChange={(v) => { if (onChange) onChange(v); }} />
+          onChange={(v) => { if (onChange) { buzz(HAPTIC.TICK); onChange(v); } }} />
       )}
     </div>
   );

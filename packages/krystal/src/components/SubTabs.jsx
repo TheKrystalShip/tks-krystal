@@ -1,5 +1,6 @@
 import { Icon } from "./Icon.jsx";
 import { Pill } from "./Pill.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // SubTabs — the shared in-page section switcher (desktop button strip + a mobile
 // <select>). Used by the server-detail tabs (App.jsx) and the host diagnostics
@@ -27,7 +28,7 @@ export function SubTabs({ tabs, active, onChange, fill = false }) {
         {tabs.map(t => (
           <button key={t.id}
             className={"k-subtab" + (t.id === active ? " k-subtab--active" : "")}
-            onClick={() => onChange(t.id)}
+            onClick={() => { if (t.id !== active) buzz(HAPTIC.TICK); onChange(t.id); }}
             disabled={t.disabled}
             title={t.title}>
             <Icon name={t.icon} size={14} />
@@ -42,7 +43,7 @@ export function SubTabs({ tabs, active, onChange, fill = false }) {
         {/* The badge's noun is the tab's own, because a badge counts whatever that tab holds — alerts
             on one page and unanswered offers on another, and "2 alerts" over a list of offers would
             name something that is not there. */}
-        <select value={active} onChange={e => onChange(e.target.value)}>
+        <select value={active} onChange={e => { buzz(HAPTIC.TICK); onChange(e.target.value); }}>
           {tabs.map(t => (
             <option key={t.id} value={t.id} disabled={t.disabled}>
               {t.label}

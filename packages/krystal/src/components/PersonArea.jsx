@@ -1,7 +1,7 @@
 import React from "react";
 import { PageHeader } from "./PageHeader.jsx";
 import { SubTabs } from "./SubTabs.jsx";
-import { ThemePicker } from "./ThemePicker.jsx";
+import { AppearancePage } from "./AppearancePage.jsx";
 import { activeTab } from "../lib/person.js";
 
 // PersonArea — Profile or Settings, drawn from the site's `person` table (lib/person.js): the page's
@@ -40,7 +40,7 @@ export function PersonArea({
   const active = activeTab(tabs, tab);
   const render = (id) => {
     const found = tabs.find((t) => t.id === id) || tabs[0];
-    const Page = found.page || (found.standard === "appearance" ? ThemePicker : null);
+    const Page = found.page || (found.standard === "appearance" ? AppearancePage : null);
     return Page ? <Page {...pageProps} /> : null;
   };
   return (

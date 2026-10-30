@@ -1,5 +1,22 @@
 # Changelog
 
+## [10.7.0]
+
+### Added
+- **A phone ticks when a control changes.** `Toggle`, `Checkbox`, `OptionList`, `RadioGroup`, `Tabs`,
+  `SubTabs` and a press on a `TabDock` tab run the motor for `HAPTIC.TICK`, and a sheet pull ticks when
+  it reaches the distance that dismisses it and again if it comes back under.
+- **`buzz`, `HAPTIC`, `hapticsStore`, `useHaptics` and `hapticsAvailable`.** `buzz(ms)` is the one way a
+  surface vibrates; `HAPTIC.TICK` (10 ms) and `HAPTIC.HEAVY` (20 ms) are the strengths it asks for. A
+  site that drags things about calls `buzz(HAPTIC.HEAVY)` on pick-up and `buzz(HAPTIC.TICK)` as the
+  item crosses a slot.
+- **A haptics switch on Settings, Appearance.** `AppearancePage`, the standard Appearance tab, draws the
+  theme picker and, on a device with a motor and a touch screen, the switch for haptic feedback. The
+  choice is this browser's (`krystal:haptics`); off, `buzz` stays still everywhere.
+
+### Changed
+- **The dock's buzz is a `HAPTIC.TICK`, 10 ms.**
+
 ## [10.6.0]
 
 ### Added

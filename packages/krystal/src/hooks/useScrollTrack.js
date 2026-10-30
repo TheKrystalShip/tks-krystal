@@ -1,5 +1,5 @@
 import React from "react";
-import { buzz } from "../lib/haptics.js";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // useScrollTrack — the horizontal scrolling that Rail and Shelf share. The track is a real scroll
 // container, not a transform carousel: swipe on touch is native scrolling (momentum, rubber-band, no
@@ -12,11 +12,10 @@ import { buzz } from "../lib/haptics.js";
 // `perView` of stops resolves to the count in view.
 //
 // A phone ticks like a ratchet as the row scrolls: every time another item's start passes the
-// track's start edge, the motor runs TICK_MS, at most once per TICK_GAP_MS so a fling is a purr and
+// track's start edge, the motor runs a HAPTIC.TICK, at most once per TICK_GAP_MS so a fling is a purr and
 // not a buzz. An item is at the start edge when the scroll offset reaches its own offset from the
 // first item's, which is exactly where `scroll-snap-align: start` leaves it.
 //
-const TICK_MS = 10;
 const TICK_GAP_MS = 40;
 
 /**
@@ -74,7 +73,7 @@ export function useScrollTrack(perView, content, { haptics = true } = {}) {
       if (now === at) return;
       at = now;
       const t = performance.now();
-      if (ticks.current && t - last >= TICK_GAP_MS) { last = t; buzz(TICK_MS); }
+      if (ticks.current && t - last >= TICK_GAP_MS) { last = t; buzz(HAPTIC.TICK); }
     };
     measure();
     mark();

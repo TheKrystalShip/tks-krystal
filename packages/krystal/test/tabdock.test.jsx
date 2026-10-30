@@ -55,6 +55,15 @@ afterEach(() => {
 });
 
 describe("TabDock bar", () => {
+  it("ticks when a tab is pressed", () => {
+    const vibrate = vi.fn();
+    navigator.vibrate = vibrate;
+    render(<Site />);
+    fireEvent.click(tab("Discover"));
+    expect(vibrate).toHaveBeenCalledWith(10);
+    delete navigator.vibrate;
+  });
+
   it("draws five tabs, Home in the middle, in the tab bar's classes", () => {
     render(<Site />);
     expect(labels()).toEqual(["Movies", "Discover", "Home", "Assistant", "Me"]);

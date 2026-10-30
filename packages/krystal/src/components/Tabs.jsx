@@ -2,6 +2,7 @@ import React from "react";
 import { onTelevision } from "../lib/television.js";
 import { Icon } from "./Icon.jsx";
 import { Pill } from "./Pill.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // Tabs — panels that share one place in a page, one shown at a time (WAI-ARIA tabs). The tabs are
 // buttons that switch what is drawn below them; nothing navigates. Tabs that go to another page are
@@ -52,9 +53,10 @@ const Tabs = React.forwardRef(function Tabs({
   const controlled = value !== undefined;
   const current = controlled ? value : inner;
   const select = React.useCallback((next) => {
+    if (next !== current) buzz(HAPTIC.TICK);
     if (!controlled) setInner(next);
     if (onChange) onChange(next);
-  }, [controlled, onChange]);
+  }, [controlled, current, onChange]);
   const ctx = React.useMemo(
     () => ({ base, current, select, activation, variant, size }),
     [base, current, select, activation, variant, size],

@@ -153,7 +153,7 @@ describe("useDockDrag", () => {
     pointer(panel(), "pointerdown", { y: 700, t: 1000 });
     pointer(panel(), "pointermove", { y: 590, t: 1500 });
     pointer(panel(), "pointerup", { y: 590, t: 1600 });
-    expect(vibrate).toHaveBeenCalledWith(15);
+    expect(vibrate).toHaveBeenCalledWith(10);
     delete navigator.vibrate;
   });
 
@@ -170,7 +170,7 @@ describe("useDockDrag", () => {
     passed(1);
     expect(onHold).toHaveBeenCalledTimes(1);
     expect(onHold.mock.calls[0][0].target).toBe(screen.getByTestId("inside"));
-    expect(vibrate).toHaveBeenCalledWith(15);
+    expect(vibrate).toHaveBeenCalledWith(10);
     pointer(screen.getByTestId("inside"), "pointerup", { y: 700, t: 1600 });
     act(() => { screen.getByTestId("inside").click(); });
     expect(onClick).not.toHaveBeenCalled();

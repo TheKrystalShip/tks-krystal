@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "./Icon.jsx";
 import { IconButton } from "./Button.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // The form controls: a text field, a multi-line field, a checkbox, and the labelled frame a form
 // lays them out in. Each one is the native element with the package's look; every prop a native
@@ -112,7 +113,7 @@ function Checkbox({ checked, onChange, disabled = false, children, className, ..
   return (
     <label className={"k-check" + (disabled ? " k-check--disabled" : "") + (className ? " " + className : "")}>
       <input type="checkbox" className="k-check__box" checked={!!checked} disabled={disabled}
-        onChange={(e) => onChange && onChange(e.target.checked)} {...rest} />
+        onChange={(e) => { buzz(HAPTIC.TICK); if (onChange) onChange(e.target.checked); }} {...rest} />
       {children != null && <span className="k-check__label">{children}</span>}
     </label>
   );

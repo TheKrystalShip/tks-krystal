@@ -58,7 +58,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 | Telling a person | `Toasts` and `toast` (the outcome of what a person just did: a live stack, no history), `NotificationTray`, `NotificationList`, `NotificationSettings`, `createNotificationsClient`, `createNotificationInbox` (what a person is told, kept by the product's server) |
 | The splash | `holdSplash` (keeps the splash up until the function it hands back is called), `settleSplash` (lets it go a frame after a commit nothing holds it through), `SPLASH_CAP_MS` |
 | Marks | `Icon` (Lucide, by kebab-case name), `Avatar` (an image or initials, with a status dot), `AccountAvatar`, `AssistantFabIcon` |
-| State and helpers | `createStore`/`useStore`, `themeStore` + `THEME_OPTS` + `registerThemes` + `themeConfig`, `copyText`, `pushBrowser`, `fmtRelative`, and `lib/datetime` (the local date, time and moment keys the date controls read and write, and `nextStep`) |
+| State and helpers | `createStore`/`useStore`, `themeStore` + `THEME_OPTS` + `registerThemes` + `themeConfig`, `buzz` + `HAPTIC` + `hapticsStore` + `useHaptics` (the phone's vibration and the one preference that turns it off), `copyText`, `pushBrowser`, `fmtRelative`, and `lib/datetime` (the local date, time and moment keys the date controls read and write, and `nextStep`) |
 
 `@thekrystalship/krystal-chat`:
 

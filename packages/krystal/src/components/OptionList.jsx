@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "./Icon.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // OptionList — a set of choices drawn as full-width rows in one bordered group, the whole row the
 // hit target. `multiple` makes it checkboxes; without it, it is a radio group, and the chosen row is
@@ -74,6 +75,7 @@ function OptionList({
 
   const pick = (o, checked) => {
     if (!onChange) return;
+    buzz(HAPTIC.TICK);
     if (!multiple) { onChange(o.value); return; }
     onChange(options.filter((x) => (x.value === o.value ? checked : chosen.has(x.value))).map((x) => x.value));
   };

@@ -1,4 +1,5 @@
 import React from "react";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // useSheetPull — pull-to-dismiss for a sheet that slides in from an edge, bound to the sheet's head.
 // A touch or pen that drags the head toward the edge moves the sheet with the finger and fades the
@@ -65,12 +66,14 @@ function useSheetPull(side, onPull, enabled = true) {
     }, animate ? SETTLE_MS : 0);
   };
 
+  // How far a pull has to travel to be a dismissal on its own.
+  const far = () => Math.min(PULL_CAP, Math.max(PULL_FLOOR, extent() * PULL_FRACTION));
   const along = (e) => (vertical ? e.clientY : e.clientX) * dir;
   const across = (e) => (vertical ? e.clientX : e.clientY);
 
   const onPointerDown = (e) => {
     if (!enabled || e.pointerType === "mouse" || !e.isPrimary) return;
-    grab.current = { id: e.pointerId, a: along(e), c: across(e), dragging: false, samples: [{ t: e.timeStamp, a: along(e) }] };
+    grab.current = { id: e.pointerId, a: along(e), c: across(e), dragging: false, armed: false, samples: [{ t: e.timeStamp, a: along(e) }] };
   };
   const onPointerMove = (e) => {
     const g = grab.current;
@@ -85,6 +88,8 @@ function useSheetPull(side, onPull, enabled = true) {
       e.currentTarget.classList.add("k-is-held");
     }
     g.samples.push({ t: e.timeStamp, a: along(e) });
+    const armed = Math.max(0, d) >= far();
+    if (armed !== g.armed) { g.armed = armed; buzz(HAPTIC.TICK); }
     while (g.samples.length > 2 && e.timeStamp - g.samples[0].t > 100) g.samples.shift();
     place(Math.max(0, d), false);
   };
@@ -103,8 +108,7 @@ function useSheetPull(side, onPull, enabled = true) {
     const last = g.samples[g.samples.length - 1];
     const d = Math.max(0, last.a - g.a);
     const speed = last.t > first.t ? (last.a - first.a) / (last.t - first.t) : 0;
-    const far = Math.min(PULL_CAP, Math.max(PULL_FLOOR, extent() * PULL_FRACTION));
-    const pulled = !cancelled && (d >= far || (speed >= FLICK_SPEED && d >= FLICK_FLOOR));
+    const pulled = !cancelled && (d >= far() || (speed >= FLICK_SPEED && d >= FLICK_FLOOR));
     if (!pulled) { settleOpen(); return; }
 
     // Away it goes, then the pull is handed over; a sheet that stays (a close the page refuses)

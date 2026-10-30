@@ -1,5 +1,5 @@
 import React from "react";
-import { buzz as haptic } from "../lib/haptics.js";
+import { buzz as haptic, HAPTIC } from "../lib/haptics.js";
 
 // useDockDrag — one height a finger moves between closed and open: a dock or a sheet standing on an
 // edge that grows upward. The height runs from the closed height to the open one, and `--dock-p` on
@@ -34,12 +34,11 @@ const AWAY_FLICK_FLOOR = 16;
 const SLIDE_MS = 180;
 const SETTLE_MS = 220;
 const HOLD_MS = 500;
-const BUZZ_MS = 15;
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A short vibration where the phone has one: a gesture has landed. */
-const buzz = () => haptic(BUZZ_MS);
+const buzz = () => haptic(HAPTIC.TICK);
 
 /** Takes the click that ends a drag, which is not a tap on whatever the finger started on. */
 function swallowClick() {

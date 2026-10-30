@@ -1,3 +1,5 @@
+import { buzz, HAPTIC } from "../lib/haptics.js";
+
 // Toggle — an on/off switch that takes effect the moment it is flipped, with no Save after it. A
 // choice that is only applied by a later button is a Checkbox.
 //
@@ -18,7 +20,7 @@ function Toggle({ on, onChange, disabled = false, label, className }) {
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label} disabled={disabled}
       className={"k-toggle" + (className ? " " + className : "")}
-      onClick={() => !disabled && onChange && onChange(!on)}>
+      onClick={() => { if (disabled) return; buzz(HAPTIC.TICK); if (onChange) onChange(!on); }}>
       <span className="k-toggle__knob" />
     </button>
   );
