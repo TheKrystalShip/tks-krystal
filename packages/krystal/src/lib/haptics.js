@@ -7,6 +7,12 @@ import { createStore, useStore } from "./store.js";
 // screen to show what happened, so a refusal is not an error. The preference is kept in this
 // browser's localStorage under HAPTICS_KEY, on by default.
 //
+// Inside the TKS shell (an Android app, `window.TksShell`) the shell's own `vibrate` runs the motor
+// whenever it has one (bridge 5 or later). A browser holds `navigator.vibrate` back until the page has
+// had a completed tap, and a long press on a freshly opened page has not made one until the finger
+// lifts, so the first buzz of a visit would be dropped; the shell does not wait. Anywhere else, and in
+// an older shell, `navigator.vibrate` is the way.
+//
 // HAPTIC names the strengths a surface asks for, so no component carries a number of its own: a TICK
 // is the light click of a state that changed (a switch, a tab, a card passing a rail's start edge),
 // HEAVY the firmer one of a thing picked up or a destructive step confirmed, SUCCESS the same click
@@ -32,8 +38,15 @@ const hapticsStore = {
   },
 };
 
+/** The shell's motor, or null where the page does not run in a shell that has one. */
+function shellMotor() {
+  const shell = typeof window !== "undefined" ? /** @type {any} */ (window).TksShell : null;
+  return shell && typeof shell.vibrate === "function" ? shell : null;
+}
+
 /** Whether this device can vibrate at all: a motor to run and a finger on the glass. */
 function hapticsAvailable() {
+  if (shellMotor()) return true;
   if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return false;
   return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 }
@@ -49,6 +62,8 @@ function useHaptics() {
 function buzz(ms) {
   if (!store.getState().on) return;
   try {
+    const shell = shellMotor();
+    if (shell) { shell.vibrate(typeof ms === "number" ? String(ms) : ms.join(",")); return; }
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(/** @type {number | number[]} */ (ms));
   } catch {
     // Nothing to show: see above.

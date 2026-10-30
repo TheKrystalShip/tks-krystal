@@ -118,3 +118,31 @@ describe("haptics", () => {
     expect(vibrate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("haptics in the TKS shell", () => {
+  afterEach(() => { delete window.TksShell; });
+
+  it("hands the motor to the shell, a pattern as run and pause lengths, and leaves the browser's out of it", () => {
+    const shell = { vibrate: vi.fn() };
+    window.TksShell = shell;
+    vibrate = vi.fn();
+    navigator.vibrate = vibrate;
+    render(<Toggle label="Sync" on={false} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Sync" }));
+    toast.error("Could not save");
+    expect(shell.vibrate.mock.calls).toEqual([["10"], ["15,40,15"]]);
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it("uses the browser's when the shell is older and has no motor, and keeps still when haptics are off", () => {
+    window.TksShell = {};
+    render(<Toggle label="Sync" on={false} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Sync" }));
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    const shell = { vibrate: vi.fn() };
+    window.TksShell = shell;
+    hapticsStore.set(false);
+    fireEvent.click(screen.getByRole("switch", { name: "Sync" }));
+    expect(shell.vibrate).not.toHaveBeenCalled();
+  });
+});

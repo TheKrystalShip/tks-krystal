@@ -1,5 +1,14 @@
 # Changelog
 
+## [10.10.0]
+
+### Fixed
+- **The first buzz of a visit reaches the phone in the TKS shell.** `buzz` hands the vibration to the
+  shell's own motor (`TksShell.vibrate`, bridge 5) when the page runs in one, because a WebView holds
+  `navigator.vibrate` back until the page has had a completed tap and a long press on a freshly opened
+  app has not made one until the finger lifts. An older shell, and a browser, use `navigator.vibrate` as
+  before.
+
 ## [10.9.0]
 
 ### Added
