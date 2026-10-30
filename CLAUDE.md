@@ -80,6 +80,7 @@ npm run check:themes     # native controls take the light scheme on exactly the 
 npm run check:tokens     # every var() resolves; no literal colour or radius outside tokens.css
 npm run check:contrast   # every --on-* ink reads on its fill at 4.5:1 in every palette
 npm run check:contract   # theme-contract.json describes tokens.css and every built-in palette
+npm run check:haptics    # lib/haptics.js alone runs the phone's motor; every other source calls buzz
 npm run check:palettes   # krystal-check-theme over the package's own tokens.css
 npm run check:types      # builds core, then tsc --checkJs over both packages, no emit
 npm test          # Vitest, Testing Library and jsdom over packages/*/test: behaviour by role and key
