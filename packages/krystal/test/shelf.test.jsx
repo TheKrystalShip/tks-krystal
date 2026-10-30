@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Shelf } from "@thekrystalship/krystal";
+import { Rail, Shelf } from "@thekrystalship/krystal";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete navigator.vibrate;
+});
 
 /** Gives the shelf's track a scroll width past its own, as a browser lays out a row that overflows. */
 function overflow(track, { scrollLeft = 0 } = {}) {
@@ -65,5 +69,64 @@ describe("Shelf", () => {
     const row = screen.getByRole("group", { name: "Plans" });
     expect(row.style.getPropertyValue("--k-shelf-per-view")).toBe("3.4");
     expect(document.querySelector("h3")).toBeTruthy();
+  });
+
+  describe("ratchet", () => {
+    /** Lays a row's items out 300px apart from a 20px start, as a browser does, and owns the clock. */
+    function lay(clock) {
+      vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function () {
+        return 20 + Array.prototype.indexOf.call(this.parentElement?.children ?? [], this) * 300;
+      });
+      vi.spyOn(performance, "now").mockImplementation(() => clock.t);
+    }
+    function scrollTo(track, left) {
+      track.scrollLeft = left;
+      fireEvent.scroll(track);
+    }
+
+    it("ticks once as each item's start passes the start edge, going on and coming back", () => {
+      const vibrate = vi.fn();
+      navigator.vibrate = vibrate;
+      const clock = { t: 1000 };
+      lay(clock);
+      render(<Shelf title="Movies"><div>One</div><div>Two</div><div>Three</div></Shelf>);
+      const track = screen.getByRole("group", { name: "Movies" });
+      overflow(track);
+      scrollTo(track, 100);
+      expect(vibrate).not.toHaveBeenCalled();
+      clock.t += 100; scrollTo(track, 300);
+      expect(vibrate.mock.calls).toEqual([[10]]);
+      clock.t += 100; scrollTo(track, 350);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      clock.t += 100; scrollTo(track, 600);
+      expect(vibrate).toHaveBeenCalledTimes(2);
+      clock.t += 100; scrollTo(track, 100);
+      expect(vibrate).toHaveBeenCalledTimes(3);
+    });
+
+    it("runs the motor at most once per 40ms, however fast the row flies", () => {
+      const vibrate = vi.fn();
+      navigator.vibrate = vibrate;
+      const clock = { t: 1000 };
+      lay(clock);
+      render(<Shelf title="Movies"><div>One</div><div>Two</div><div>Three</div></Shelf>);
+      const track = screen.getByRole("group", { name: "Movies" });
+      overflow(track);
+      scrollTo(track, 300);
+      clock.t += 10; scrollTo(track, 600);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps still when haptics is off", () => {
+      const vibrate = vi.fn();
+      navigator.vibrate = vibrate;
+      const clock = { t: 1000 };
+      lay(clock);
+      render(<Rail title="Servers" haptics={false} items={[1, 2, 3]} renderItem={(n) => <span>{n}</span>} />);
+      const track = screen.getByRole("group", { name: "Servers" });
+      overflow(track);
+      clock.t += 100; scrollTo(track, 600);
+      expect(vibrate).not.toHaveBeenCalled();
+    });
   });
 });

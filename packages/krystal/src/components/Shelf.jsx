@@ -22,17 +22,18 @@ import { useScrollTrack } from "../hooks/useScrollTrack.js";
  * @param {import("react").ReactNode} [props.action] A control opposite the heading, such as a View all link.
  * @param {import("react").ReactNode} [props.controls] A row under the heading, such as chips that narrow the items.
  * @param {number | Record<number, number>} [props.perView] Items in view: a number, or stops keyed by the shelf's width in pixels, each the count from that width up. 4.3 when left out, and 2.2 once the shelf is narrower than 560px.
+ * @param {boolean} [props.haptics] Whether a phone ticks as the row scrolls past each item; true by default.
  * @param {import("react").ReactNode} [props.empty] Drawn in place of the row when there are no items.
  * @param {"h2" | "h3"} [props.headingLevel] The heading's element; h2 when left out.
  * @param {import("react").ReactNode} [props.children] The items, each a cell of the row.
  * @param {string} [props.className] Extra class names on the root element.
  * @param {import("react").CSSProperties} [props.style] Inline style on the root element.
  */
-function Shelf({ title, sub, action, controls, perView, empty, headingLevel = "h2", children, className, style }) {
+function Shelf({ title, sub, action, controls, perView, haptics = true, empty, headingLevel = "h2", children, className, style }) {
   const id = React.useId();
   const Heading = headingLevel;
   const items = React.Children.toArray(children).filter(Boolean);
-  const { rootRef, trackRef, edge, shown, page } = useScrollTrack(perView, items.length);
+  const { rootRef, trackRef, edge, shown, page } = useScrollTrack(perView, items.length, { haptics });
   const named = typeof title === "string" ? title + " " : "";
   return (
     <section ref={rootRef} className={"k-shelf" + (className ? " " + className : "")} style={style} aria-labelledby={id}>

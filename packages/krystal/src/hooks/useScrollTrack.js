@@ -1,4 +1,5 @@
 import React from "react";
+import { buzz } from "../lib/haptics.js";
 
 // useScrollTrack — the horizontal scrolling that Rail and Shelf share. The track is a real scroll
 // container, not a transform carousel: swipe on touch is native scrolling (momentum, rubber-band, no
@@ -10,6 +11,14 @@ import React from "react";
 // whether it scrolls at all (a row that fits draws no arrows), and the root's width, against which a
 // `perView` of stops resolves to the count in view.
 //
+// A phone ticks like a ratchet as the row scrolls: every time another item's start passes the
+// track's start edge, the motor runs TICK_MS, at most once per TICK_GAP_MS so a fling is a purr and
+// not a buzz. An item is at the start edge when the scroll offset reaches its own offset from the
+// first item's, which is exactly where `scroll-snap-align: start` leaves it.
+//
+const TICK_MS = 10;
+const TICK_GAP_MS = 40;
+
 /**
  * @typedef {object} ScrollTrack
  * @property {import("react").RefObject<any>} rootRef The element, of any kind, whose width resolves `perView`'s stops.
@@ -21,11 +30,14 @@ import React from "react";
 /**
  * @param {number | Record<number, number>} [perView] Cards in view: a number, or stops keyed by the root's width in pixels, each the count from that width up.
  * @param {unknown} [content] Anything that changes what the track holds; the track is measured again when it changes.
+ * @param {{ haptics?: boolean }} [options] `haptics: false` keeps the phone still as the row scrolls.
  * @returns {ScrollTrack}
  */
-export function useScrollTrack(perView, content) {
+export function useScrollTrack(perView, content, { haptics = true } = {}) {
   const trackRef = React.useRef(null);
   const rootRef = React.useRef(null);
+  const ticks = React.useRef(haptics);
+  ticks.current = haptics;
   const [width, setWidth] = React.useState(0);
   const [edge, setEdge] = React.useState({ start: true, end: true, scrollable: false });
 
@@ -42,13 +54,36 @@ export function useScrollTrack(perView, content) {
   React.useLayoutEffect(() => {
     const el = trackRef.current;
     if (!el) return;
+    /** Where each item starts, from the first item's start: the scroll offsets at which it is at the start edge. */
+    let starts = /** @type {number[]} */ ([]);
+    let at = 0;
+    let last = 0;
+    const slot = () => {
+      let n = 0;
+      while (n + 1 < starts.length && starts[n + 1] <= el.scrollLeft + 1) n += 1;
+      return n;
+    };
+    const mark = () => {
+      const items = /** @type {HTMLElement[]} */ (Array.from(el.children));
+      starts = items.map((item) => item.offsetLeft - (items[0] ? items[0].offsetLeft : 0));
+      at = slot();
+    };
+    const scrolled = () => {
+      measure();
+      const now = slot();
+      if (now === at) return;
+      at = now;
+      const t = performance.now();
+      if (ticks.current && t - last >= TICK_GAP_MS) { last = t; buzz(TICK_MS); }
+    };
     measure();
-    el.addEventListener("scroll", measure, { passive: true });
+    mark();
+    el.addEventListener("scroll", scrolled, { passive: true });
     // The track's width changes with whatever sits beside it (a sidebar, a docked panel), none of
     // which resizes the window, so the track is observed rather than `resize`.
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => { measure(); mark(); });
     ro.observe(el);
-    return () => { el.removeEventListener("scroll", measure); ro.disconnect(); };
+    return () => { el.removeEventListener("scroll", scrolled); ro.disconnect(); };
   }, [measure, content]);
 
   const page = React.useCallback((dir) => {

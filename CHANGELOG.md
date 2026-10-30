@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.0]
+
+### Added
+- **`Rail` and `Shelf` tick on a phone as they scroll.** Each time another item's start passes the
+  row's start edge the motor runs for 10 ms, at most once every 40 ms, so a swipe through a row feels
+  like a ratchet. `haptics={false}` keeps a row still.
+
 ## [10.5.0]
 
 ### Added

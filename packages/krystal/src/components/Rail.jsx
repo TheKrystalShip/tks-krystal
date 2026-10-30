@@ -31,13 +31,14 @@ import { useScrollTrack } from "../hooks/useScrollTrack.js";
  * @param {(item: T) => string | number} [props.itemKey] Defaults to `item.id`, then the index.
  * @param {boolean} [props.disabled] Hides the arrows and leaves the row without horizontal swipe.
  * @param {number | Record<number, number>} [props.perView] Cards in view: a number, or stops keyed by the rail's width in pixels, each the count from that width up.
+ * @param {boolean} [props.haptics] Whether a phone ticks as the row scrolls past each card; true by default.
  * @param {string} [props.variant] A modifier class, `k-rail--<variant>`, that a site's styles target.
  * @param {string} [props.className] Extra class names on the root element.
  * @param {import("react").CSSProperties} [props.style] Inline style on the root element.
  * @param {string} [props.ariaLabel] The scroller's accessible name; the title when left out.
  */
-function Rail({ icon, title, count, pin, onViewAll, viewAllLabel = "View all", items, renderItem, itemKey, disabled = false, perView, variant, className, style, ariaLabel }) {
-  const { rootRef, trackRef, edge, shown, page } = useScrollTrack(perView, items);
+function Rail({ icon, title, count, pin, onViewAll, viewAllLabel = "View all", items, renderItem, itemKey, disabled = false, perView, haptics = true, variant, className, style, ariaLabel }) {
+  const { rootRef, trackRef, edge, shown, page } = useScrollTrack(perView, items, { haptics });
   const showArrows = edge.scrollable && !disabled;
 
   return (
