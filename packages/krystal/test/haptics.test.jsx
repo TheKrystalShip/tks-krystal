@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
-  AppearancePage, Checkbox, Drawer, HAPTIC, OptionList, RadioGroup, SubTabs, Tab, TabList, TabPanel, Tabs, Toggle, hapticsStore,
+  AppearancePage, Checkbox, ConfirmDialog, Drawer, HAPTIC, OptionList, RadioGroup, SubTabs, Tab, TabList, TabPanel, Tabs, Toggle, hapticsStore, toast,
 } from "@thekrystalship/krystal";
 import { pointer } from "./pointer.js";
 
@@ -98,5 +98,23 @@ describe("haptics", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(hapticsStore.getState().on).toBe(false);
     coarse.mockRestore();
+  });
+
+  it("runs the motor once for a success, as a double pulse for an error, and not for an info", () => {
+    toast.success("Saved");
+    expect(vibrate.mock.calls).toEqual([[HAPTIC.SUCCESS]]);
+    toast.error("Could not save");
+    expect(vibrate.mock.calls[1]).toEqual([[15, 40, 15]]);
+    toast.info("Heads up");
+    expect(vibrate).toHaveBeenCalledTimes(2);
+  });
+
+  it("buzzes firmly when a danger confirm is pressed, and not for a neutral one", () => {
+    const { rerender } = render(<ConfirmDialog title="Delete" tone="danger" confirm="Delete it" onConfirm={() => {}} onClose={() => {}}>Sure?</ConfirmDialog>);
+    fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
+    expect(vibrate.mock.calls).toEqual([[HAPTIC.HEAVY]]);
+    rerender(<ConfirmDialog title="Stop" confirm="Stop it" onConfirm={() => {}} onClose={() => {}}>Sure?</ConfirmDialog>);
+    fireEvent.click(screen.getByRole("button", { name: "Stop it" }));
+    expect(vibrate).toHaveBeenCalledTimes(1);
   });
 });

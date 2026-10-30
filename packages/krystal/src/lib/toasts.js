@@ -1,3 +1,4 @@
+import { buzz, HAPTIC } from "./haptics.js";
 import { createStore } from "./store.js";
 
 // toasts.js — transient outcome messages.
@@ -7,7 +8,11 @@ import { createStore } from "./store.js";
 // and nothing kept once a card is gone. What a person is told about, and keeps, is the notifications
 // system (`createNotificationInbox`).
 //
-// It depends on nothing beyond store.js, so any surface can hold it.
+// A success and an error also run the phone's motor, once each and differently (HAPTIC.SUCCESS,
+// HAPTIC.ERROR), because the person's eyes may be on the thing they just pressed and not on the card.
+// An info toast is quiet.
+//
+// It depends on nothing beyond store.js and haptics.js, so any surface can hold it.
 
 const LIVE_MAX = 4;
 // Repeats of the same message inside this window fold into a count instead of
@@ -52,6 +57,8 @@ const toastStore = createStore({ live: [] });
  */
 function push(tone, title, opts) {
   const o = opts || {};
+  if (tone === "error") buzz(HAPTIC.ERROR);
+  else if (tone === "success") buzz(HAPTIC.SUCCESS);
   const now = Date.now();
   const state = toastStore.getState();
 

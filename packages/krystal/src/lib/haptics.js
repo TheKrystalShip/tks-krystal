@@ -9,11 +9,12 @@ import { createStore, useStore } from "./store.js";
 //
 // HAPTIC names the strengths a surface asks for, so no component carries a number of its own: a TICK
 // is the light click of a state that changed (a switch, a tab, a card passing a rail's start edge),
-// HEAVY the firmer one of a thing picked up.
+// HEAVY the firmer one of a thing picked up or a destructive step confirmed, SUCCESS the same click
+// for an outcome that went well and ERROR the double pulse for one that did not.
 
 const HAPTICS_KEY = "krystal:haptics";
 
-const HAPTIC = Object.freeze({ TICK: 10, HEAVY: 20 });
+const HAPTIC = Object.freeze({ TICK: 10, HEAVY: 20, SUCCESS: 10, ERROR: Object.freeze([15, 40, 15]) });
 
 const read = () => {
   try { return localStorage.getItem(HAPTICS_KEY) !== "0"; } catch { return true; }
@@ -43,12 +44,12 @@ function useHaptics() {
 }
 
 /**
- * @param {number | number[]} ms How long the motor runs, or a pattern of run and pause lengths.
+ * @param {number | readonly number[]} ms How long the motor runs, or a pattern of run and pause lengths.
  */
 function buzz(ms) {
   if (!store.getState().on) return;
   try {
-    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(ms);
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(/** @type {number | number[]} */ (ms));
   } catch {
     // Nothing to show: see above.
   }

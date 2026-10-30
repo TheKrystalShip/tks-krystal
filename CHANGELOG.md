@@ -1,5 +1,14 @@
 # Changelog
 
+## [10.8.0]
+
+### Added
+- **A success and an error toast run the phone's motor.** A success is one `HAPTIC.SUCCESS` click, an
+  error the double pulse `HAPTIC.ERROR` (15, 40, 15 ms); an info toast is quiet. A repeat folded into a
+  card on screen buzzes too, because it is another outcome.
+- **A danger `ConfirmDialog` buzzes `HAPTIC.HEAVY` when its confirm is pressed.** A neutral one does not.
+- **`buzz` takes a pattern**, an array of run and pause lengths, as `navigator.vibrate` does.
+
 ## [10.7.0]
 
 ### Added

@@ -2,6 +2,7 @@ import React from "react";
 import { Button } from "./Button.jsx";
 import { Dialog } from "./Dialog.jsx";
 import { Notice } from "./Notice.jsx";
+import { buzz, HAPTIC } from "../lib/haptics.js";
 
 // A question put to a person before a change that is hard to take back: a Dialog whose body is the
 // consequence in plain words and whose foot is a cancel and a confirm button. `tone="danger"` draws
@@ -44,6 +45,7 @@ function ConfirmDialog({
 
   const run = async () => {
     if (busy) return;
+    if (tone === "danger") buzz(HAPTIC.HEAVY);
     setBusy(true);
     setRefusal(null);
     let result;
