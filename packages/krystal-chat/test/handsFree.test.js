@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTriggerListener, matchTrigger, recoverRequest, triggerInScan } from "../src/lib/handsFree.js";
+import { createTriggerListener, matchTrigger, recoverRequest, ticksOn, triggerInScan } from "../src/lib/handsFree.js";
 
 const RATE = 16000;
 const loud = (ms) => new Int16Array((ms * RATE) / 1000).fill(3000);
@@ -112,5 +112,20 @@ describe("createTriggerListener", () => {
     r.listener.reset();
     r.feed(quiet(100));
     expect(r.scans.length).toBe(1);
+  });
+});
+
+describe("ticksOn", () => {
+  it("ticks as the trigger is heard and as the command is handed to be read", () => {
+    expect(ticksOn("listening", "capturing")).toBe(true);
+    expect(ticksOn("capturing", "reading")).toBe(true);
+  });
+
+  it("is quiet on the way in, on the way back to listening and on no change", () => {
+    expect(ticksOn("off", "starting")).toBe(false);
+    expect(ticksOn("starting", "listening")).toBe(false);
+    expect(ticksOn("reading", "listening")).toBe(false);
+    expect(ticksOn("capturing", "capturing")).toBe(false);
+    expect(ticksOn("listening", "denied")).toBe(false);
   });
 });

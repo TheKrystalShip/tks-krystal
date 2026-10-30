@@ -24,6 +24,7 @@
 // and `useHandsFree`, the hook that joins them to an assistant client.
 
 import React from "react";
+import { HAPTIC, buzz } from "@thekrystalship/krystal";
 
 /** The audio every layer speaks: 16 kHz mono signed 16-bit, as `/speech/*` takes it. */
 export const RATE = 16000;
@@ -310,6 +311,18 @@ export async function openMicrophone(onPcm) {
  */
 
 /**
+ * Whether a change of state is one the phone says with a tick: the trigger was heard and the command
+ * is being captured, and the command is over and being read. The first state of a session, and every
+ * return to listening, are quiet.
+ * @param {HandsFreeState} before
+ * @param {HandsFreeState} after
+ * @returns {boolean}
+ */
+export function ticksOn(before, after) {
+  return before !== after && (after === "capturing" || after === "reading");
+}
+
+/**
  * Hands-free listening against an assistant client: while `enabled`, the microphone is open and
  * scanned for `triggers`, and each command heard is transcribed and handed to `onCommand` as text.
  * `paused` holds listening (while the assistant itself is speaking, say) and forgets what it heard.
@@ -333,6 +346,12 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
     if (paused && listenerRef.current) listenerRef.current.reset();
   }, [paused]);
   const key = Array.isArray(triggers) ? triggers.join(",") : String(triggers || "");
+
+  const lastState = React.useRef(state);
+  React.useEffect(() => {
+    if (ticksOn(lastState.current, state)) buzz(HAPTIC.TICK);
+    lastState.current = state;
+  }, [state]);
 
   React.useEffect(() => {
     if (!enabled || !client) { setState("off"); return undefined; }

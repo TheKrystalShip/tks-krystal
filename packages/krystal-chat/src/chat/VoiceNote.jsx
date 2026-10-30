@@ -1,5 +1,5 @@
 import React from "react";
-import { Icon } from "@thekrystalship/krystal";
+import { HAPTIC, Icon, buzz } from "@thekrystalship/krystal";
 import { Button, IconButton } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
 import { toPcm16k, MAX_SECONDS } from "./voicePcm.js";
@@ -202,6 +202,7 @@ function useVoiceRecorder({ transcribe } = {}) {
 
     startedRef.current = Date.now();
     setPhase("recording");
+    buzz(HAPTIC.TICK);
     tickRef.current = setInterval(() => {
       const elapsed = (Date.now() - startedRef.current) / 1000;
       setSeconds(elapsed);
@@ -249,6 +250,7 @@ function useVoiceRecorder({ transcribe } = {}) {
     if (heldRef.current) { settle(heldRef.current, resolve); return; }
 
     const rec = recRef.current;
+    if (rec && rec.state === "recording") buzz(HAPTIC.TICK);
     const dur = (Date.now() - startedRef.current) / 1000;
     const peaks = resamplePeaks(levelsRef.current, 40);
     const txt = (finalRef.current || "").trim();

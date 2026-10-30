@@ -1,5 +1,13 @@
 # Changelog
 
+## [10.9.0]
+
+### Added
+- **Voice input ticks the phone.** A voice note ticks when the recording starts and when it is stopped
+  to be sent; hands-free listening ticks when the trigger is heard and the command is being captured,
+  and again when the command ends and is handed to be read. `ticksOn(before, after)` names those two
+  changes of `useHandsFree`'s state.
+
 ## [10.8.0]
 
 ### Added
