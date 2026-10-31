@@ -46,6 +46,15 @@ function mount(options = {}, extra = {}) {
   return { mounts, surface: () => surface, update, view };
 }
 
+describe("the assistant's page slot", () => {
+  it("is not the reading-measure page beside the chat, so the chat takes no inset of that page's", () => {
+    mount({ onPage: true });
+    const slot = document.querySelector(".site-chat");
+    expect(slot.classList.contains("k-assistant-slot")).toBe(true);
+    expect(slot.classList.contains("k-assistant-page")).toBe(false);
+  });
+});
+
 describe("the assistant surface: where the one chat stands", () => {
   it("draws the launcher and no chat until the assistant is opened", () => {
     const site = mount();
@@ -83,7 +92,7 @@ describe("the assistant surface: where the one chat stands", () => {
     expect(site.mounts.count).toBe(1);
     site.update({ onPage: true });
     const chat = screen.getByTestId("chat");
-    expect(chat.closest(".site-chat.k-assistant-page")).not.toBeNull();
+    expect(chat.closest(".site-chat.k-assistant-slot")).not.toBeNull();
     expect(chat.dataset.layout).toBe("page");
     expect(chat.dataset.framed).toBe("true");
     expect(document.querySelector(".k-assistant-dock")).toBeNull();

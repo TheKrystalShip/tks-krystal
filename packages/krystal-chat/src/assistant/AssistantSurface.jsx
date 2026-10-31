@@ -215,7 +215,7 @@ function AssistantSurface({ surface, renderChat, unreachable = null, fabLabel })
  * @param {string} [props.className] Extra class on the area, for a site's wrappers to find it by.
  */
 function AssistantPageSlot({ surface, className }) {
-  return <div ref={surface.setPageSlot} className={"k-assistant-page" + (className ? " " + className : "")} />;
+  return <div ref={surface.setPageSlot} className={"k-assistant-slot" + (className ? " " + className : "")} />;
 }
 
 export { AssistantPageSlot, AssistantSurface, useAssistantSurface };

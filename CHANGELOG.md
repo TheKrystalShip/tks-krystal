@@ -1,5 +1,13 @@
 # Changelog
 
+## [11.2.2]
+
+### Fixed
+- **The chat on the assistant's page fills its area edge to edge.** `AssistantPageSlot` is
+  `.k-assistant-slot`; it carried `.k-assistant-page`, the class of the reading-measure pages beside the
+  chat, and the chat took their 760px measure, inset and gap, which a phone shows as a wide margin round
+  the whole chat.
+
 ## [11.2.1]
 
 ### Fixed
