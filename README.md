@@ -34,7 +34,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The frame | `AppShell`, `Sidebar`, `SidebarGroup`, `NavItem` (`badge`, `tone`, and `compact` with an `aside` node for the sub-rows under a group: the icon on a tile, a smaller label, the tile alone on the rail), `SidebarAccount` (the person's avatar and name, opening the account menu every site shares: Profile, Settings, Account (the sign-in provider's site, in a new tab), the site's own `items`, a rule and Sign out), `PersonArea` (Profile or Settings drawn from the site's `person` table: header, tabs, the active tab's page), `definePerson`, `checkPerson`, `personPlaces`, `placesLit` and `activeTab` (the table, its rules, and the router places it adds), `MobileNavToggle`, `TabDock` (the phone's bar of five tabs that grows into a sheet of every page, the four free slots the person's to choose), `useDockDrag` (the drag that moves it, and the remote dock's), `useStoredFlag`, `useEdgeSwipe` |
+| The frame | `AppShell`, `Sidebar`, `SidebarGroup`, `NavItem` (`badge`, `tone`, and `compact` with an `aside` node for the sub-rows under a group: the icon on a tile, a smaller label, the tile alone on the rail), `SidebarAccount` (the person's avatar and name, opening the account menu every site shares: Profile, Settings, Account (the sign-in provider's site, in a new tab), the site's own `items`, a rule and Sign out), `PersonArea` (Profile or Settings drawn from the site's `person` table: header, tabs, the active tab's page), `definePerson`, `checkPerson`, `personPlaces`, `placesLit` and `activeTab` (the table, its rules, and the router places it adds), `MobileNavToggle`, `TabDock` (the phone's bar of five tabs that grows into a sheet of every page, the four free slots the person's to choose), `DockHandle` (the angled tab on the top edge of a dock that grows upward, TabDock's and the chat's changes dock's), `useDockDrag` (the drag that moves it, and the remote dock's), `useStoredFlag`, `useEdgeSwipe` |
 | The dock | `Dock`, `DockFab`, `useDock` |
 | Banners | `Hero` (`cinematic`, or `variant="card"`: the bordered veil card), and the parts its content is drawn from: `HeroStatus`, `HeroBody`, `HeroHeading`, `HeroName`, `HeroTags`, `HeroTag` (`glass`, `verbatim`, `icon`), `HeroBar`, `HeroGroup`, `HeroDivider`, `HeroNote` (a line on the art), `HeroButton` |
 | The footer | `Footer` (brand block, link groups, bar), `GithubMark` |
@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useConversationStream`, `ChatCard` (the card a product draws under an answer) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useConversationStream`, `ChatCard` (the card a product draws under an answer) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit as one row in the answer: an action already made, kept or undone, or an edit not yet applied, applied or discarded), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -862,10 +862,11 @@ sheet; without them the dock keeps its own state. While the sheet is drawn, `doc
 `useDockDrag` is the drag on its own: one height a finger moves between closed and open, with a 0 to
 1 progress (`--dock-p` on the panel and its scrim), the slop, the commit by distance or flick, the
 overdrag, the settle, the pull-down from a scrolled body's top, the long-press and the vibration.
-The caller reports the heights at rest through `measure`.
+The caller reports the heights at rest through `measure`. `DockHandle` is the handle such a panel
+hangs from its top edge, lit while the panel carries `k-is-held`; its parent is positioned.
 
 `styles/tabbar.css` sits after `dock.css` and `footer.css`, whose phone rules it adjusts;
-`styles/tabdock.css` follows it.
+`styles/dockhandle.css` and then `styles/tabdock.css` follow it.
 
 ## On a television
 

@@ -73,6 +73,7 @@ export { StatTile, StatTiles } from "./components/StatTile.jsx";
 export { Steps } from "./components/Steps.jsx";
 export { SubTabs } from "./components/SubTabs.jsx";
 export { Table, sortRows } from "./components/Table.jsx";
+export { DockHandle } from "./components/DockHandle.jsx";
 export { TabDock } from "./components/TabDock.jsx";
 export { Tab, TabList, TabPanel, Tabs } from "./components/Tabs.jsx";
 export { TimeGrid } from "./components/TimeGrid.jsx";

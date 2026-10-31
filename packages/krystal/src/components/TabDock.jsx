@@ -2,6 +2,7 @@ import React from "react";
 import { Icon } from "./Icon.jsx";
 import { Pill } from "./Pill.jsx";
 import { buzz, useDockDrag } from "../hooks/useDockDrag.js";
+import { DockHandle } from "./DockHandle.jsx";
 import { useOpenState } from "../hooks/useOpenState.js";
 
 // TabDock — the phone's way around a site: a bar of five tabs along the bottom edge that grows upward
@@ -296,16 +297,12 @@ function TabDock({ home, sections, slots, defaultSlots, onSlotsChange, open: ope
     );
   };
 
-  const handleMark = <span className="k-tabdock__mark" aria-hidden="true" />;
-
   return (
     <div className="k-tabdock">
       <nav ref={bar} className="k-tabbar k-tabdock__bar" aria-label={label} onContextMenu={refuse} {...drag.grip}>
-        <button ref={barHandle} type="button" className={"k-tabdock__handle" + (drag.live ? " k-is-covered" : "")}
-          aria-label={open ? words.close : words.open} aria-expanded={open} aria-controls={sheetId}
-          tabIndex={drag.live ? -1 : undefined} onClick={toggle}>
-          {handleMark}
-        </button>
+        <DockHandle ref={barHandle} className={"k-tabdock__handle" + (drag.live ? " k-is-covered" : "")} markClassName="k-tabdock__mark"
+          label={open ? words.close : words.open} aria-expanded={open} aria-controls={sheetId}
+          tabIndex={drag.live ? -1 : undefined} onClick={toggle} />
         {tabs}
       </nav>
       <div ref={drag.scrim} className={"k-tabdock__scrim" + (open ? " k-is-open" : "")} aria-hidden="true" onClick={() => setOpen(false)} />
@@ -313,9 +310,8 @@ function TabDock({ home, sections, slots, defaultSlots, onSlotsChange, open: ope
         className={"k-tabdock__sheet" + (drag.live ? "" : " k-is-idle")}>
         <div className="k-tabdock__pane">
           <div ref={drag.head} className="k-tabdock__head" onContextMenu={refuse} {...drag.grip}>
-            <button type="button" className="k-tabdock__handle k-tabdock__handle--sheet" aria-label={words.close} onClick={toggle}>
-              {handleMark}
-            </button>
+            <DockHandle className="k-tabdock__handle k-tabdock__handle--sheet" markClassName="k-tabdock__mark"
+              label={words.close} onClick={toggle} />
             <span id={titleId} className="k-tabdock__title">{editing ? words.editTitle : words.pages}</span>
             <span className="k-tabdock__actions">
               {editing && <button type="button" className="k-tabdock__btn" onClick={reset}>{words.reset}</button>}

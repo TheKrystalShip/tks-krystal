@@ -1,5 +1,26 @@
 # Changelog
 
+## [10.12.0]
+
+### Added
+- **Edits and changes the person keeps or undoes** (wire contract: a `proposal` of `kind` `edit` or
+  `change`, with `edits`). In the answer each is one row (`ChatChange`): what it does, the file it touches
+  relative to the server's directory, and `+A −D`; pressing it opens the dock at it, and once decided it says
+  how it ended: an edit "Applied" or "Discarded", a change "Kept" or "Undone", or "Apply failed" / "Undo
+  failed" with the reason. Neither ever ends because time passed.
+- **The changes dock on the composer** (`ChatChangesDock`), built on `useDockDrag`: collapsed, a row with the
+  count of undecided changes, `+A −D`, Keep all and Undo all; pulled up or tapped, a sheet with each change's
+  diff, Keep and Undo, and the decided ones folded below. Keep all goes oldest first and stops at the first
+  that fails; Undo all goes newest first. It goes away once nothing is undecided.
+- **A diff with line numbers** (`ChatDiff`), shared by the proposed file change: a removed line shows its
+  number before the edit, an added or unchanged one its number after, from `startLine`.
+- **`DockHandle`** in core: the dock's angled tab, which `TabDock` and the changes dock share.
+- The client's `confirm` sends `conversationId`, so a product that restarted finds an edit or change again.
+
+### Changed
+- A proposal's Confirm, Decline and Cancel are frameless icon buttons on the right of the card (`check`,
+  `x`); Confirm still takes two presses.
+
 ## [10.11.1]
 
 ### Fixed

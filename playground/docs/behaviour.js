@@ -298,6 +298,19 @@ export const BEHAVIOUR = {
       "While the sheet is drawn `document.body` carries `data-tabdock-open`.",
     ],
   },
+  chat: {
+    keys: [
+      ["Enter / Space", "On the changes row, opens and closes the changes sheet; on an undecided change or edit in the answer, opens the sheet at it; on a decided one, shows or hides its diff"],
+      ["Escape", "Closes the changes sheet and returns focus to the row"],
+    ],
+    semantics: [
+      "A proposal's Confirm, Decline and Cancel are icon buttons named by their labels; Confirm is armed by its first press and runs on its second, and focus moves to Cancel while it is armed.",
+      "A change in the answer is one button: undecided, it opens the changes sheet (`aria-haspopup=\"dialog\"`); decided, it shows its diff (`aria-expanded`). How it ended follows it as text, and an undo running is a `status`.",
+      "The changes row names how many changes are undecided and says whether the sheet is open (`aria-expanded`, `aria-controls`); its handle is a second way to the same press, hidden from assistive technology. Keep all and Undo all are icon buttons beside it.",
+      "The sheet is a `dialog` named Changes; each change is a `group` named by its title, holding its diff (a `group` named for what it edited) and its own Keep and Undo. Opened, focus goes to the change it opened at, else the first; closed, focus returns to the row.",
+      "A diff's removed and added lines carry their mark's name; the line numbers are text beside them.",
+    ],
+  },
   "confirm-dialog": {
     keys: [["Escape", "Cancels; held while the confirmation is working"]],
     semantics: ["A Dialog: the confirm is a danger Button with the dialog's icon, and `busyLabel` replaces its label while it works."],

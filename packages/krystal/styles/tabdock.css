@@ -2,7 +2,7 @@
    tabdock.css — the phone's tab dock (<TabDock>): the bar, drawn with the
    tabbar.css classes, and the sheet that grows from its top edge into every
    page of the site. Drawn only at 768px and narrower, where the tab bar is.
-   Sits after tabbar.css, whose tab rules it adds to.
+   Sits after tabbar.css, whose tab rules it adds to, and dockhandle.css.
    ============================================================================ */
 @layer krystal.tokens, krystal.base, krystal.components;
 
@@ -75,48 +75,9 @@
     pointer-events: none;
   }
 
-  /* The handle: the angled tab on the top edge, inside it. The button is the hit area; its mark is the tab. */
-  .k-tabdock__handle {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    z-index: 1;
-    width: 72px;
-    height: 12px;
-    margin-left: -36px;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: opacity var(--d-fast) var(--ease-out);
-  }
-
-  .k-tabdock__handle:focus-visible {
-    outline: none;
-    box-shadow: var(--ring-focus);
-  }
-
-  .k-tabdock__mark {
-    position: absolute;
-    top: 0;
-    left: 16px;
-    width: 40px;
-    height: 6px;
-    background: var(--border-strong);
-    clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%);
-    transition: background var(--d-fast);
-  }
-
-  .k-tabdock__handle:focus-visible .k-tabdock__mark,
+  /* The handle is a DockHandle (dockhandle.css). The bar's stands outside the sheet a finger holds, and lights with it. */
   .k-tabdock:has(.k-tabdock__sheet.k-is-held) .k-tabdock__mark {
     background: var(--krystal-teal);
-  }
-
-  @media (hover: hover) {
-    .k-tabdock__handle:hover .k-tabdock__mark {
-      background: var(--krystal-teal);
-    }
   }
 
   /* The bar's handle gives way to the sheet's while the sheet is drawn. */

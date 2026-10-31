@@ -348,11 +348,12 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
     ? jsonOnce("POST", "/events/attach", { conversationId: conversationId || null })
     : Promise.resolve(null));
 
-  // POST /confirm — deciding what a turn proposed. `body.token` is the proposal's handle and
-  // `body.decision` is `confirm` (the default) or `decline`. `progress` frames drive a live sub-label,
-  // and a terminal `result` carries the outcome. A watchdog resets on every byte, keepalives included,
-  // so a stream that goes quiet past IDLE_MS is a failure the person can retry rather than an endless
-  // spinner. The handle is single-use, so this is never sent twice.
+  // POST /confirm — deciding what a turn proposed. `body.token` is the handle, `body.decision` is
+  // `confirm` (the default) or `decline` for a proposal and `keep` or `undo` for a change or an edit,
+  // and `body.conversationId` the conversation it was made in, by which a change is found. `progress`
+  // frames drive a live sub-label, and a terminal `result` carries the outcome. A watchdog resets on
+  // every byte, keepalives included, so a stream that goes quiet past IDLE_MS is a failure the person
+  // can retry rather than an endless spinner. The handle is single-use, so this is never sent twice.
   const confirm = async (body, opts) => {
     const { onProgress, signal } = opts || {};
     const base = baseOf();
@@ -376,7 +377,7 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
       res = await fetch(base + "/confirm", {
         method: "POST",
         headers: headersOf(token, { "Content-Type": "application/json", Accept: "text/event-stream" }),
-        body: JSON.stringify({ handle: body.token || body.handle, decision: body.decision || "confirm" }),
+        body: JSON.stringify({ handle: body.token || body.handle, decision: body.decision || "confirm", conversationId: body.conversationId || null }),
         signal: ctrl.signal,
       });
     } catch (e) {

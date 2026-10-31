@@ -2,11 +2,12 @@
 // No parent state awareness, no conversation coupling.
 
 import React from "react";
-import { Button } from "@thekrystalship/krystal";
+import { Button, IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { diffHunks, diffLines } from "./diffLines.js";
+import { ChatDiff } from "./ChatDiff.jsx";
 
 // ---------- time ----------
 // An entry's moment is `ts` (epoch ms) or `at` (epoch ms or an ISO string, as a stored entry carries
@@ -146,26 +147,15 @@ function ChatFileChange({ file }) {
       </>
     );
   }
-  return (
-    <div className="k-chat-diff" role="group" aria-label={"Changes to " + baseName(file.path)}>
-      {rows.map((r, i) => r.type === "skip"
-        ? <div key={i} className="k-chat-diff__line k-chat-diff__line--skip">{r.count + " unchanged line" + (r.count === 1 ? "" : "s")}</div>
-        : (
-          <div key={i} className={"k-chat-diff__line k-chat-diff__line--" + r.type}>
-            <span className="k-chat-diff__mark" aria-label={r.type === "add" ? "added" : r.type === "del" ? "removed" : undefined}>
-              {r.type === "add" ? "+" : r.type === "del" ? "-" : " "}
-            </span>
-            <span className="k-chat-diff__text">{r.text}</span>
-          </div>
-        ))}
-    </div>
-  );
+  return <ChatDiff rows={rows} label={"Changes to " + baseName(file.path)} />;
 }
 
 // A proposed action, waiting on the person. `meta` is what the product calls the action —
 // `{ label, icon, tone }` — and `target` what it acts on; `runnable` is false for an action this
 // surface cannot redeem, which renders with `unavailable` as its reason and its button disabled.
-// Running it is two presses, the verb then Confirm, and `onRun(msg)` is called on the second.
+// Running it is two presses of Confirm, the second on the armed button, and `onRun(msg)` is called on
+// that second press; Cancel stands where Decline was while it is armed. The buttons are icons on the
+// head's right, each named by its label.
 // `verify` (or `msg.verify`, as the thread folds it in) is the outcome entry the confirmation
 // produced; with it the card shows that outcome instead of the question.
 // `title` is what the card calls the action when the verb's button label does not read as one ahead
@@ -173,6 +163,10 @@ function ChatFileChange({ file }) {
 // is the label followed by the target.
 // Whether a proposal's window has closed. The window ends at `expiresAt`, so a card left open past it
 // changes where it stands without anything arriving.
+/**
+ * @param {string | null | undefined} expiresAt
+ * @returns {boolean}
+ */
 function useLapsed(expiresAt) {
   const end = expiresAt ? Date.parse(expiresAt) : NaN;
   const [lapsed, setLapsed] = React.useState(Number.isFinite(end) && end <= Date.now());
@@ -238,11 +232,14 @@ function ChatCommand({
   const sub = file ? file.path : null;
   const line = subGiven !== undefined ? subGiven : given != null ? null : msg.summary || msg.reason;
 
+  // A danger action's Confirm keeps the danger tint; any other takes the success one.
+  const tone = meta.tone === "danger" ? "danger" : "success";
+
   if (!runnable) {
     return (
       <ChatCard className="k-chat-actcard" icon={file ? "file-pen" : meta.icon} title={title}
         sub={file ? sub : unavailable} subMono={!!file}
-        action={<Button size="sm" disabled title={unavailable}>{file ? "Save the file" : meta.label}</Button>}>
+        action={<IconButton icon="check" label="Confirm" title={unavailable} variant="ghost" size="lg" disabled />}>
         {body}
       </ChatCard>
     );
@@ -256,11 +253,9 @@ function ChatCommand({
         title={title + "?"} sub={question} subMono={false}
         action={(
           <div className="k-chat-actcard__btns">
-            <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setArmed(false)}>Cancel</Button>
-            <Button variant={meta.tone === "danger" ? "danger" : "primary"} size="sm" armed
-              onClick={() => { setArmed(false); onRun(msg); }}>
-              {"Confirm " + word}
-            </Button>
+            <IconButton icon="check" label={"Confirm " + word} variant="ghost" size="lg" tone={tone} armed
+              onClick={() => { setArmed(false); onRun(msg); }} />
+            <IconButton ref={cancelRef} icon="x" label="Cancel" variant="ghost" size="lg" onClick={() => setArmed(false)} />
           </div>
         )}>
         {body}
@@ -273,10 +268,8 @@ function ChatCommand({
       sub={file ? sub : msg.error || line} subMono={!!file}
       action={(
         <div className="k-chat-actcard__btns">
-          {onDecline && <Button variant="ghost" size="sm" onClick={() => onDecline(msg)}>{declineLabel}</Button>}
-          <Button variant="primary" size="sm" onClick={() => setArmed(true)}>
-            {file ? "Save the file" : meta.label}
-          </Button>
+          <IconButton icon="check" label="Confirm" variant="ghost" size="lg" tone={tone} onClick={() => setArmed(true)} />
+          {onDecline && <IconButton icon="x" label={declineLabel} variant="ghost" size="lg" tone="danger" onClick={() => onDecline(msg)} />}
         </div>
       )}>
       {body}
@@ -394,5 +387,6 @@ function ChatEvent({ msg }) {
 }
 
 export {
+  baseName, asTitle, clockOf,
   ChatCommand, ChatVerify, ChatEvent, ChatEventRow, ChatMemoryNote, ChatDaySeparator, ChatFileChange, entryTime, dayKeyOf,
 };

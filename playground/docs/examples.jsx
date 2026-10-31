@@ -75,4 +75,5 @@ export const EXAMPLES = {
   followtail: fromSection("followtail"),
   "chat-card": E.ChatCardExamples,
   "chat-frame": E.ChatFrameExamples,
+  "chat-changes": fromSection("chat-changes"),
 };

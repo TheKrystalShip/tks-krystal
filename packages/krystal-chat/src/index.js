@@ -13,6 +13,8 @@ export {
 export {
   ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
 } from "./chat/ChatMessageParts.jsx";
+export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
+export { isChange, changeStanding, changeWords, numberedDiff, editTotals } from "./chat/changes.js";
 export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge } from "./chat/ChatCard.jsx";
 export { ChatMessage } from "./chat/ChatMessage.jsx";
 export { ChatThread } from "./chat/ChatThread.jsx";

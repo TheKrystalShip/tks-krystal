@@ -30,7 +30,7 @@ export {};
 /** @typedef {{ type: "tool.start", seq?: number, id: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartFrame */
 /** @typedef {{ type: "progress", seq?: number, id?: string | number, tool?: string, label: string, status: "active", key?: string }} ProgressFrame */
 /** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
-/** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string }} ProposalFrame */
+/** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[] }} ProposalFrame */
 /** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
 /** @typedef {{ type: "error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} ErrorFrame */
@@ -165,13 +165,32 @@ export {};
  * @property {string} [target]
  * @property {string} [summary]
  * @property {string} [expiresAt]
+ * @property {"proposal" | "change" | "edit"} [kind] absent reads as `proposal`; a `change` is made already, an `edit` is applied by Keep
+ * @property {ChangeEdit[]} [edits] what a change or an edit edits
  * @property {Resolution} [resolution]
  */
 
 /**
- * How a proposal ended.
+ * What a change edited: the whole text before and after, or the changed region of a long file, whose
+ * first line is `startLine` (1 when absent) in both.
+ * @typedef {object} ChangeEdit
+ * @property {string} path names what was edited: a file relative to its owner, or the product's own name for the thing
+ * @property {string} before
+ * @property {string} after
+ * @property {number} [startLine]
+ */
+
+/**
+ * Where a change or an edit stands: undecided, a decision being carried out, kept, undone, or failed
+ * (the decision ran and did not work).
+ * @typedef {"undecided" | "deciding" | "kept" | "undone" | "failed"} ChangeStanding
+ */
+
+/**
+ * How a proposal, a change or an edit ended. A proposal ends confirmed, declined, expired or failed; a
+ * change or an edit kept, undone or failed.
  * @typedef {object} Resolution
- * @property {"confirmed" | "declined" | "expired" | "failed"} status
+ * @property {"confirmed" | "declined" | "expired" | "failed" | "kept" | "undone"} status
  * @property {string} [result] the outcome in words
  * @property {number | string} [at]
  */
@@ -365,7 +384,8 @@ export {};
  * @typedef {object} ConfirmRequest
  * @property {string} [token]
  * @property {string} [handle]
- * @property {"confirm" | "decline"} [decision]
+ * @property {"confirm" | "decline" | "keep" | "undo"} [decision] `confirm` or `decline` for a proposal, `keep` or `undo` for a change or an edit
+ * @property {string | null} [conversationId] the conversation it was made in, by which a change or an edit is found
  */
 
 /**
@@ -373,8 +393,8 @@ export {};
  * @typedef {object} ConfirmResult
  * @property {"result"} [type]
  * @property {string} handle
- * @property {"confirm" | "decline"} decision
- * @property {"confirmed" | "declined" | "failed"} status
+ * @property {"confirm" | "decline" | "keep" | "undo"} decision
+ * @property {"confirmed" | "declined" | "failed" | "kept" | "undone"} status
  * @property {boolean} success
  * @property {string} text the outcome in words
  * @property {any} [card]
@@ -476,7 +496,7 @@ export {};
  * @property {{ rating: "up" | "down", note: string | null } | null} [feedback] the person's rating of the answer, with an optional note; null when unrated
  * @property {number} [startedAt] epoch ms the turn began
  * @property {number} [endedAt] epoch ms the turn ended; with `startedAt` it gives the duration the activity line shows
- * @property {boolean} [error] the turn ended in failure; on a proposal, the action failed to run
+ * @property {boolean | string} [error] the turn ended in failure; on a proposal or a change, why the decision sent did not go through
  * @property {string} [errorText] the reason a failed turn states under its text
  * @property {number} [waiting] turns ahead of this one
  * @property {"clearing" | "summarizing"} [compacting] the stage of a context compaction in progress
@@ -495,7 +515,10 @@ export {};
  * @property {string | null} [draftYaml] a draft's content a proposal offers for review
  * @property {"proposed" | "verifying" | "verified" | "failed" | "superseded"} [bpState] where a blueprint proposal stands: proposed, being verified, verified, failed or replaced by a newer one
  * @property {string | null} [expiresAt] when an unanswered proposal lapses, as an ISO string
- * @property {string} [state] a proposal's `proposed`, `confirmed`, `declined` or `expired`; a verify's `pending` or `done`; a question's `open`, `answered` or `asked`
+ * @property {ChangeEdit[]} [edits] what a change edited
+ * @property {string | null} [outcome] what a decided change or edit came to, in words: why it failed, or what was put back
+ * @property {"keep" | "undo"} [decision] the decision sent on a change or an edit
+ * @property {string} [state] a proposal's `proposed`, `confirmed`, `declined` or `expired`; a change's or an edit's `proposed` (undecided), `deciding`, `kept`, `undone` or `failed`; a verify's `pending` or `done`; a question's `open`, `answered` or `asked`
  * @property {boolean} [auto] a proposal that ran without being asked
  * @property {Message} [verify] a proposal's outcome, folded in by the thread
  * @property {string | number} [id] names a verify or question entry
@@ -503,7 +526,7 @@ export {};
  * @property {Verdict} [result] what a confirmed action came to, in the product's words
  * @property {string | null} [progress] the latest step of a pending action
  * @property {Question[]} [questions] the questions an asked `question` entry holds
- * @property {string} [kind] `assistant-down` or `reconnected` on a `system` entry
+ * @property {string} [kind] `assistant-down` or `reconnected` on a `system` entry; `proposal`, `change` or `edit` on a `command` entry
  * @property {string} [label] the words of an event line, or the heading of a `/help` or `/tools` card
  * @property {string} [name] the assistant a `scope` entry names
  * @property {"thinking" | "actions"} [toggle] which switch a `toggle` entry records
@@ -737,7 +760,7 @@ export {};
 
 /**
  * One row of a line diff; a `skip` row stands for `count` unchanged lines folded away.
- * @typedef {{ type: "same" | "del" | "add" | "skip", text?: string, count?: number }} DiffOp
+ * @typedef {{ type: "same" | "del" | "add" | "skip", text?: string, count?: number, line?: number }} DiffOp
  */
 
 /**

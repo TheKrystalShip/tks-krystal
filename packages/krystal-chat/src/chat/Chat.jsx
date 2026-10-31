@@ -19,7 +19,9 @@ import {
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
   settleProposal, answersText,
 } from "./conversation.js";
-import { ChatCommand } from "./ChatMessageParts.jsx";
+import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
+import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
+import { isChange } from "./changes.js";
 import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
 import { resolveCommand, suggestFor } from "./chatCommands.js";
@@ -811,10 +813,11 @@ function Chat({
       return;
     }
     if (evt.type === "proposal.running") {
+      // A proposal running was confirmed; a change or an edit running is being kept or undone.
       setConvos(prev => prev.map(c => c.id !== id ? c : {
         ...c,
         messages: c.messages.map(m => (m.role === "command" && m.token === evt.handle && m.state === "proposed")
-          ? { ...m, state: "confirmed" } : m),
+          ? { ...m, state: isChange(m) ? "deciding" : "confirmed" } : m),
       }));
       return;
     }
@@ -1603,7 +1606,7 @@ function Chat({
       resolveVerify({ ok: false, headline: "This action has expired \u2014 ask the assistant to propose it again.", lines: [] });
       return;
     }
-    clientFor(hostId).confirm({ token: card.token }, { onProgress }).then(
+    clientFor(hostId).confirm({ token: card.token, conversationId: activeId }, { onProgress }).then(
       resp => resolveVerify(profile.verdict(card, serverName, resp)),
       err => {
         const expired = err && err.code === 401;
@@ -1636,7 +1639,7 @@ function Chat({
     const patch = (fields) => setMessages(msgs =>
       msgs.map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, ...fields } : m)));
     if (!hostId || !card.token) { patch({ state: "expired" }); return; }
-    clientFor(hostId).confirm({ token: card.token, decision: "decline" }).then(
+    clientFor(hostId).confirm({ token: card.token, decision: "decline", conversationId: activeId }).then(
       () => patch({ state: "declined", error: null }),
       err => {
         const refusal = err && err.envCode;
@@ -1644,6 +1647,45 @@ function Chat({
         else patch({ error: (err && err.userMessage) || "That didn’t go through." });
       });
   };
+
+  // Keep or undo a change or an edit: the decision goes back with its handle and its conversation, by
+  // which the assistant finds it however long ago it was made, and the entry says how it ended,
+  // `failed` with the reason included. An undo streams its steps under the spinner. A refusal leaves
+  // it undecided with the reason. Each patch lands on the conversation the entry is in, whichever is
+  // open when the answer comes. Resolves to where it stands after.
+  const decideChange = (card, decision) => {
+    const convId = activeId;
+    const hostId = (assistantHost && assistantHost.id) || null;
+    const patch = (fields) => setConvos(prev => prev.map(c => c.id !== convId ? c : {
+      ...c,
+      messages: c.messages.map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, ...fields } : m)),
+    }));
+    if (!hostId || !card.token) { patch({ error: "This can’t be decided here." }); return Promise.resolve("proposed"); }
+    patch({ state: "deciding", decision, progress: null, error: null });
+    const onProgress = (evt) => patch({ progress: (evt && evt.label) || null });
+    return clientFor(hostId).confirm({ token: card.token, decision, conversationId: convId }, { onProgress }).then(
+      resp => {
+        const status = resp && resp.status;
+        const state = status === "kept" || status === "undone" || status === "failed" ? status : "failed";
+        patch({ state, outcome: (resp && resp.text) || null, progress: null, error: null, at: Date.now() });
+        return state;
+      },
+      err => {
+        patch({ state: "proposed", progress: null, error: (err && err.userMessage) || "That didn’t go through." });
+        return "proposed";
+      });
+  };
+  const keepChange = (card) => decideChange(card, "keep");
+  const undoChange = (card) => decideChange(card, "undo");
+  // What a change is called: the product's title for the action, else what the tool said it did.
+  const changeView = (m) => {
+    const p = profile.proposal(m);
+    const named = p.title || m.summary || ((p.meta && p.meta.label ? p.meta.label + " " : "") + (p.target || "")).trim();
+    return { msg: m, title: asTitle(named), marks: [m.subject, m.target, p.targetName].filter(Boolean) };
+  };
+  const [changesOpen, setChangesOpen] = React.useState(false);
+  const [changesAt, setChangesAt] = React.useState(null);
+  const openChangesAt = (m) => { setChangesAt(m.cmdId); setChangesOpen(true); };
 
   // Send the person's answers to the questions just asked, as the next turn of the conversation.
   const answerQuestions = (_msg, answers) => {
@@ -1663,6 +1705,10 @@ function Chat({
   const renderOwnEntry = renderEntry ? (m, i) => renderEntry(m, i, api) : undefined;
   const renderOwnCards = renderCards ? (m) => renderCards(m, api) : undefined;
   const renderCommand = (m, i) => {
+    if (isChange(m)) {
+      const v = changeView(m);
+      return <ChatChange key={i} msg={m} title={v.title} marks={v.marks} onOpen={openChangesAt} />;
+    }
     const p = profile.proposal(m);
     // Declining is a decision the confirm channel takes; a client whose assistant does not take one
     // leaves it off, because its confirm route would read the same request as a confirmation.
@@ -1673,6 +1719,10 @@ function Chat({
   };
   // A proposal in someone else's transcript is shown as it stood, and confirming it does nothing.
   const renderReviewCommand = (m, i) => {
+    if (isChange(m)) {
+      const v = changeView(m);
+      return <ChatChange key={i} msg={m} title={v.title} marks={v.marks} />;
+    }
     const p = profile.proposal(m);
     return <ChatCommand key={i} msg={m} onRun={() => {}} meta={p.meta} target={p.target} title={p.title}
       runnable={p.runnable} unavailable={p.unavailable} body={p.body} sub={p.sub} declineLabel={p.declineLabel} />;
@@ -2189,6 +2239,10 @@ function Chat({
         </div>
 
         <div className="k-chat-composer" hidden={!!panel}>
+          {active && (
+            <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
+              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt} />
+          )}
           {!assistantUsable && (
             <div className="k-chat-composer__downhint" role="status">
               <Icon name="triangle-alert" size={14} />

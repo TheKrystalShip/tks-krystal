@@ -2,7 +2,7 @@
    chat-composer.css — where a person writes to the assistant: the box and its
    bar (the chat options button, the microphone, send and stop), the lines
    above the box (the assistant not answering, prompts queued behind a running
-   turn), the box while recording a voice note, the voice note played back
+   turn, the changes dock and its sheet), the box while recording a voice note, the voice note played back
    inside a sent message, and the slash menu. Drawn by Chat, ChatCommandMenu and
    VoiceNote.
 
@@ -174,6 +174,228 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- the changes dock: a row on the composer while any change is undecided, growing into a sheet ---- */
+.k-chat-changes__bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 10px 2px 2px 4px;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+/* A press on the row or the sheet's head is a drag, never a text selection or a browser menu. */
+.k-chat-changes__bar,
+.k-chat-changes__head {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The row's handle stands outside the sheet a finger holds, and lights with it. */
+.k-chat-changes:has(.k-chat-changes__sheet.k-is-held) .k-chat-changes__bar .k-dockhandle__mark {
+  background: var(--krystal-teal);
+}
+
+.k-chat-changes__summary {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-chat-changes__summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-chat-changes__summary .k-chat-change__count,
+.k-chat-changes__tally .k-chat-change__count {
+  margin-left: 0;
+  font-weight: 400;
+}
+
+.k-chat-changes__actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* Over the chat above the sheet, darker the further it is open; it takes a tap only while open. */
+.k-chat-changes__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--scrim-base) 60%, transparent);
+  opacity: var(--dock-p);
+  pointer-events: none;
+  touch-action: none;
+}
+
+.k-chat-changes__scrim.k-is-open {
+  pointer-events: auto;
+}
+
+/* The sheet stands on the chat's bottom edge at the thread's measure, its height set by useDockDrag.
+   Its pane is as tall as the sheet open, so growing the sheet uncovers the pane from the head down. */
+.k-chat-changes__sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  max-width: 760px;
+  height: 0;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--surface-1);
+  border-top: var(--edge-strong);
+  box-shadow: var(--shadow-pop);
+  color: var(--fg-1);
+}
+
+.k-chat-changes__sheet,
+.k-chat-changes__sheet * {
+  overscroll-behavior: contain;
+}
+
+/* Closed, the sheet is neither seen, reached by Tab nor named to a screen reader. */
+.k-chat-changes__sheet.k-is-idle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.k-chat-changes__pane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--dock-open-h, 0px);
+  display: flex;
+  flex-direction: column;
+}
+
+.k-chat-changes__head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px 4px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: grab;
+}
+
+.k-chat-changes__head .k-dockhandle {
+  height: 16px;
+}
+
+.k-chat-changes__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+
+.k-chat-changes__tally {
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+.k-chat-changes__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  touch-action: pan-x pan-y;
+}
+
+.k-chat-changes__item {
+  flex: none;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.k-chat-changes__item:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+/* The sheet's body scrolls; a diff in it is as tall as it is. */
+.k-chat-changes__item .k-chat-diff {
+  max-height: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-changes__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 2px 2px 2px 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-changes__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.k-chat-changes__note--error {
+  color: var(--danger-fg);
+}
+
+/* What a decided one came to, under its folded head: a failure's reason in the danger colour. */
+.k-chat-changes__outcome {
+  margin: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+
+.k-chat-changes__outcome--failed {
+  color: var(--danger-fg);
+}
+
+.k-chat-changes__ended {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
   white-space: nowrap;
 }
 

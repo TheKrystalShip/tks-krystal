@@ -329,7 +329,7 @@ export const PAGES = [
     summary: "A sidebar beside a scrolling main column, an icon rail when collapsed, an off-canvas drawer on a phone or a bottom tab dock.",
   },
   {
-    id: "tab-dock", name: "TabDock", group: "The frame", exports: ["TabDock", "useDockDrag"], examples: ["tab-dock"],
+    id: "tab-dock", name: "TabDock", group: "The frame", exports: ["TabDock", "DockHandle", "useDockDrag"], examples: ["tab-dock"],
     summary: "The phone's bar of five tabs, Home in the middle and four slots the person chooses, that grows upward into a sheet of every page.",
     versus: "SubTabs for the sections of one page; AppShell's sidebar on a wide screen.",
   },
@@ -381,7 +381,7 @@ export const PAGES = [
 
   // The assistant chat
   {
-    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "renderMarkdown"], examples: ["chat-frame"],
+    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatChange", "ChatChangesDock", "ChatChangeDiff", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "renderMarkdown"], examples: ["chat-frame", "chat-changes"],
     summary: "The assistant chat, the parts it is drawn from, and the client of the assistant wire contract.",
   },
   {

@@ -145,6 +145,8 @@ function withoutCompacting(bubble) {
 // An action a tool proposed and left waiting on the person: the `proposal` frame of a live turn, and
 // the `confirmation` a stored turn's tool carries. Both name the action the same way — `verb`,
 // `subject`, `target`, `summary`, `expiresAt` — and the `handle` that redeems it, held as `token`.
+// Their `kind` says whether it waits to run (`proposal`), or waits to be kept or undone (`change`,
+// already made, or `edit`, written out and not applied, with the `edits` either makes); see changes.js.
 /**
  * A proposal a tool left waiting on the person, as the transcript holds it: from a live `proposal` frame or a stored tool's `confirmation`.
  * @param {import("./types.js").ProposalFrame | import("./types.js").StoredConfirmation} ev
@@ -161,13 +163,20 @@ function waitingProposal(ev) {
     confirm: ev.summary || null,
     token: ev.handle || null,
     expiresAt: ev.expiresAt || null,
+    kind: CHANGE_KINDS.has(ev.kind) ? ev.kind : "proposal",
+    ...(CHANGE_KINDS.has(ev.kind) ? { edits: Array.isArray(ev.edits) ? ev.edits : [] } : {}),
     state: "proposed",
   };
 }
 
+// The kinds a person keeps or undoes, and the ends their resolutions name.
+const CHANGE_KINDS = new Set(["change", "edit"]);
+const CHANGE_ENDS = new Set(["kept", "undone", "failed"]);
+
 // Where a proposal stands once it has ended, as the transcript shows it: declined and expired are
 // states of the card itself, and an action that ran (or tried to) is the card plus its outcome. The
-// outcome is the product's `verdict` over `{ success, status, text }`.
+// outcome is the product's `verdict` over `{ success, status, text }`. A change's end is its own
+// state, kept, undone or failed, with the resolution's words as its `outcome`.
 /**
  * Where a proposal stands once it has ended: declined and expired are states of the card, and an action that ran is the card plus its outcome.
  * @param {import("./types.js").Message[]} messages
@@ -182,6 +191,11 @@ function settleProposal(messages, handle, resolution, profile = NO_PROFILE) {
   const card = messages[at];
   const status = resolution.status;
   const out = messages.slice();
+  if (CHANGE_KINDS.has(card.kind)) {
+    if (!CHANGE_ENDS.has(status)) return messages;
+    out[at] = { ...card, state: status, outcome: resolution.result || null, progress: null, error: null, at: resolution.at ?? card.at };
+    return out;
+  }
   if (status === "declined" || status === "expired") {
     out[at] = { ...card, state: status };
     return out;
@@ -560,7 +574,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
         const settled = settleProposal(out, c.handle, resolution, profile);
         out.length = 0;
         out.push(...settled);
-      } else if (c.expiresAt && Date.parse(c.expiresAt) <= Date.now()) {
+      } else if (waiting.kind === "proposal" && c.expiresAt && Date.parse(c.expiresAt) <= Date.now()) {
+        // A proposal left past its window lapses; a change or an edit waits on the person for as long as it takes.
         waiting.state = "expired";
       }
     });

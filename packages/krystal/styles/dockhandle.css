@@ -1,0 +1,54 @@
+/* ============================================================================
+   dockhandle.css — the handle of a dock that grows upward (<DockHandle>): the
+   angled tab on its top edge, inside it. TabDock's bar and sheet and the chat's
+   changes dock draw it.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+
+/* The button is the hit area; its mark is the tab. */
+.k-dockhandle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  width: 72px;
+  height: 12px;
+  margin-left: -36px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+
+.k-dockhandle:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-dockhandle__mark {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  width: 40px;
+  height: 6px;
+  background: var(--border-strong);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%);
+  transition: background var(--d-fast);
+}
+
+/* Lit while focused, and while the panel it stands on is held by a finger. */
+.k-dockhandle:focus-visible .k-dockhandle__mark,
+.k-is-held .k-dockhandle__mark {
+  background: var(--krystal-teal);
+}
+
+@media (hover: hover) {
+  .k-dockhandle:hover .k-dockhandle__mark {
+    background: var(--krystal-teal);
+  }
+}
+}

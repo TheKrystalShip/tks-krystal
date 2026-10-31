@@ -286,7 +286,9 @@
 }
 
 /* ---- main panel ---- */
+/* Relative, so the changes dock's sheet and scrim stand on its edges. */
 .k-chat-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--surface-1);

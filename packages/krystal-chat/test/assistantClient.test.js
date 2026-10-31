@@ -263,8 +263,8 @@ describe("assistant client: confirm", () => {
       { type: "result", status: "confirmed", success: true, text: "Done." },
     ]));
     const progress = [];
-    const result = await client.confirm({ token: "ab".repeat(16), decision: "decline" }, { onProgress: (p) => progress.push(p.label) });
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ handle: "ab".repeat(16), decision: "decline" });
+    const result = await client.confirm({ token: "ab".repeat(16), decision: "undo", conversationId: "c1" }, { onProgress: (p) => progress.push(p.label) });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ handle: "ab".repeat(16), decision: "undo", conversationId: "c1" });
     expect(progress).toEqual(["Working"]);
     expect(result).toMatchObject({ status: "confirmed", success: true });
   });
