@@ -1,5 +1,26 @@
 # Changelog
 
+## [10.11.0]
+
+### Added
+- **Every call the assistant makes has a row, named by what it was about.** A row is titled from the
+  call's `title` (the tool's pattern filled from its arguments, wire contract §2), else the frame's
+  `label`, else the tool's name, and the argument values the title holds are drawn in bold. A
+  `tool.result` whose `tool.start` this surface never saw draws its row from the result alone; a
+  question is never a row.
+- **A row says what came of the call and how long it took**: the tool's `outcome` line beside the title,
+  else a short `summary`, and the call's time, ticking while it runs. The text the model read is folded
+  behind the row, opens on its last lines, and shows in full on "Show all".
+- **A failed call is marked as failed and one turned away as refused**, each with its reason under the
+  title, instead of the done check.
+- **A loaded skill is a row of its own**, "Skill Troubleshoot", with the file it read.
+- **The folded line says what the turn did**: the skill it followed, the calls counted by class (reads,
+  searches, changes, proposals), how many failed, and the time. While a call runs, the line names it by
+  its title and counts its seconds.
+- `skillTitle` is exported from the chat's conversation module; the Skills page and the Activity line
+  share it.
+- The Chat page's examples draw a finished turn's Activity line.
+
 ## [10.10.0]
 
 ### Fixed

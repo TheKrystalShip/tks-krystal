@@ -46,21 +46,50 @@ describe("reduceTurnFrame", () => {
     expect(out[0].compacting).toBeUndefined();
   });
 
-  it("runs a tool from start to result, labelling it from the frame, else from its name", () => {
+  it("runs a tool from start to result, naming it by its title, else its label, else its name", () => {
     const out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "list_servers", label: "Listing servers" },
-      { type: "tool.start", id: "2", tool: "get_status" },
-      { type: "tool.result", id: "1", tool: "list_servers", summary: "3 servers" },
+      { type: "tool.start", id: "1", tool: "server_console", arguments: { server: "DeepCave", run: 0 },
+        title: "Console of DeepCave, run 0", class: "read" },
+      { type: "tool.start", id: "2", tool: "list_servers", label: "Listing servers" },
+      { type: "tool.start", id: "3", tool: "get_status" },
+      { type: "tool.result", id: "1", tool: "server_console", summary: "212 lines of the console", outcome: "212 lines", durationMs: 600 },
+    ]);
+    expect(out[0].tools[0]).toEqual({
+      id: "1", tool: "server_console", label: "Console of DeepCave, run 0", values: ["DeepCave", "0"], cls: "read",
+      state: "done", summary: "212 lines of the console", outcome: "212 lines", durationMs: 600,
+    });
+    expect(out[0].tools[1]).toMatchObject({ label: "Listing servers", state: "pending" });
+    expect(out[0].tools[2]).toMatchObject({ label: "Get status", state: "pending" });
+    expect(typeof out[0].tools[2].startedAt).toBe("number");
+  });
+
+  it("settles a failed call as failed and one turned away before it ran as refused", () => {
+    const out = run([bubble()], [
+      { type: "tool.start", id: "1", tool: "read_file" },
+      { type: "tool.start", id: "2", tool: "change_setting" },
+      { type: "tool.result", id: "1", tool: "read_file", summary: "There is no folder 'saves/worlds'.", isError: true },
+      { type: "tool.result", id: "2", tool: "change_setting", summary: "Not allowed.", isError: true, refused: true },
+    ]);
+    expect(out[0].tools.map((t) => t.state)).toEqual(["failed", "refused"]);
+    expect(out[0].tools[0].startedAt).toBeUndefined();
+  });
+
+  it("draws a result whose start it never saw from the result alone, and no row for a question", () => {
+    const out = run([bubble()], [
+      { type: "tool.result", id: "9", tool: "web_search", summary: "5 results", outcome: "5 results" },
+      { type: "tool.start", id: "q", tool: "ask_question", arguments: { questions: [] } },
+      { type: "tool.result", id: "q", tool: "ask_question", summary: "Asked." },
     ]);
     expect(out[0].tools).toEqual([
-      { id: "1", label: "Listing servers", state: "done", summary: "3 servers" },
-      { id: "2", label: "Get status", state: "pending" },
+      { id: "9", tool: "web_search", label: "Web search", values: [], state: "done", summary: "5 results", outcome: "5 results" },
     ]);
   });
 
-  it("accepts a tool.result with no tool.start", () => {
-    const out = run([bubble()], [{ type: "tool.result", id: "9", tool: "ask", summary: "s" }]);
-    expect(out[0].tools).toEqual([]);
+  it("marks a loaded skill with its name and the file it read", () => {
+    const out = run([bubble()], [
+      { type: "tool.start", id: "1", tool: "use_skill", arguments: { name: "troubleshoot", file: "references/corekeeper.md" } },
+    ]);
+    expect(out[0].tools[0].skill).toEqual({ name: "troubleshoot", file: "references/corekeeper.md" });
   });
 
   it("holds a card back until done, then moves it below the answer", () => {
@@ -238,6 +267,21 @@ describe("scaffoldHistory and scaffoldConversation", () => {
     expect(out[1]).toMatchObject({ error: true });
   });
 
+  it("rebuilds a recorded call with its title, class, outcome, time and whether it failed", () => {
+    const out = scaffoldHistory([entry({}, {
+      tools: [
+        { tool: "search_files", arguments: { server: "DeepCave", text: "crash" }, title: "Search \"crash\" in DeepCave",
+          class: "search", summary: "3 files", outcome: "3 matches", durationMs: 812 },
+        { tool: "read_file", summary: "No such folder.", isError: true },
+      ],
+    })]);
+    expect(out[1].tools[0]).toMatchObject({
+      label: "Search \"crash\" in DeepCave", values: ["DeepCave", "crash"], cls: "search",
+      state: "done", outcome: "3 matches", durationMs: 812,
+    });
+    expect(out[1].tools[1].state).toBe("failed");
+  });
+
   it("rebuilds tools as done rows and leaves out the question tool, which is drawn as a question", () => {
     const out = scaffoldHistory([entry({}, {
       tools: [
@@ -245,7 +289,7 @@ describe("scaffoldHistory and scaffoldConversation", () => {
         { tool: "ask_question", arguments: { questions: [{ question: "Which?", options: [{ label: "A" }] }] } },
       ],
     })]);
-    expect(out[1].tools).toEqual([{ id: "h0_0", label: "List servers", state: "done", summary: "3" }]);
+    expect(out[1].tools).toEqual([{ id: "h0_0", tool: "list_servers", label: "List servers", values: [], state: "done", summary: "3" }]);
     const q = out.find((m) => m.role === "question");
     expect(q).toMatchObject({ state: "open" });
     expect(q.questions[0]).toMatchObject({ question: "Which?", multiple: false, custom: true });

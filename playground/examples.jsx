@@ -8,7 +8,7 @@ import {
   Sidebar, SidebarGroup, Skeleton, Spinner, StatusDot, SubTabs, PersonArea, definePerson, Textarea, Toggle, Toolbar,
   ToolbarButton, ToolbarCount, ToolbarFilters, ToolbarSearch, ToolbarSort, ToolbarSpacer,
 } from "@thekrystalship/krystal";
-import { AssistantPage, ChatCard, ChatCardRow, ChatCardRows, ChatEvidence } from "@thekrystalship/krystal-chat";
+import { AssistantPage, ChatActivity, ChatCard, ChatCardRow, ChatCardRows, ChatEvidence } from "@thekrystalship/krystal-chat";
 import tksMark from "../packages/krystal/assets/tks-mark.png";
 import { Sub, col, row } from "./kit.jsx";
 
@@ -756,12 +756,38 @@ export function ChatCardExamples() {
   );
 }
 
+// One finished turn's calls: a skill, reads with outcomes, a failure, a refusal and a search.
+const ACTIVITY_TURN = {
+  role: "assistant",
+  content: "",
+  startedAt: 1000,
+  endedAt: 42000,
+  tools: [
+    { id: "1", tool: "use_skill", label: "Skill troubleshoot", skill: { name: "troubleshoot", file: null }, cls: "read", state: "done", summary: "" },
+    { id: "2", tool: "server_status", label: "Status of DeepCave", values: ["DeepCave"], cls: "read", state: "done",
+      outcome: "stopped since 14:02", summary: "DeepCave is stopped.\nStopped at 14:02.\nPorts: 27015/udp.", durationMs: 300 },
+    { id: "3", tool: "read_file", label: "Read saves/worlds on DeepCave", values: ["saves/worlds", "DeepCave"], cls: "read",
+      state: "failed", summary: "There is no folder 'saves/worlds' on DeepCave.", durationMs: 100 },
+    { id: "4", tool: "server_console", label: "Console of DeepCave, run 0", values: ["DeepCave", "0"], cls: "read", state: "done",
+      outcome: "212 lines", summary: "[Info] Started server process with pid 41822\n[Info] Loading world 0\nGameID: 7rQk2mWvT3hNcL9aBdZf4s", durationMs: 600 },
+    { id: "5", tool: "change_setting", label: "Change a setting on MethLab", values: ["MethLab"], cls: "staged", state: "refused",
+      summary: "Not allowed: changing MethLab's settings needs Operator." },
+    { id: "6", tool: "web_search", label: "Web search \"core keeper dedicated server datapath\"", values: ["core keeper dedicated server datapath"],
+      cls: "search", state: "done", outcome: "5 results", summary: "1. Dedicated server arguments ...", durationMs: 2100 },
+  ],
+};
+
 export function ChatFrameExamples() {
   return (
     <>
       <Sub title="AssistantPage: the reading-measure column">
         <div style={{ border: "var(--edge)" }}>
           <AssistantPage><PageHeader title="Chats" /><p>Rows stand in a column at a reading measure.</p></AssistantPage>
+        </div>
+      </Sub>
+      <Sub title="ChatActivity: what a turn did, folded and opened">
+        <div style={{ maxWidth: 520 }}>
+          <ChatActivity msg={ACTIVITY_TURN} />
         </div>
       </Sub>
     </>

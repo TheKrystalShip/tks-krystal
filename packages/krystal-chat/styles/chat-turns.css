@@ -305,8 +305,20 @@
   color: var(--success-fg);
 }
 
-.k-chat-activity__row.k-is-active .k-chat-activity__mark {
+.k-chat-activity__row.k-is-active .k-chat-activity__mark,
+.k-chat-activity__row--skill.k-is-done .k-chat-activity__mark {
   background: var(--krystal-teal-dim);
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__row.k-is-failed .k-chat-activity__mark {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.k-chat-activity__row.k-is-refused .k-chat-activity__mark {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
 }
 
 .k-chat-activity__row-body {
@@ -322,8 +334,80 @@
 }
 
 .k-chat-activity__detail {
+  flex-shrink: 0;
   color: var(--fg-3);
   font-size: 12px;
+  white-space: nowrap;
+}
+
+/* A call's title, what came of it, its fold and its time, on one line; the title gives way first. */
+.k-chat-activity__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.k-chat-activity__line > .k-chat-activity__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-chat-activity__value {
+  font-weight: 500;
+  color: var(--fg-1);
+}
+
+.k-chat-activity__time {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.k-chat-activity__row.k-is-active .k-chat-activity__time {
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__fold-toggle {
+  flex-shrink: 0;
+  color: var(--fg-3);
+}
+
+.k-chat-activity__reason {
+  color: var(--danger-fg);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.k-chat-activity__row.k-is-refused .k-chat-activity__reason {
+  color: var(--warning-fg);
+}
+
+.k-chat-activity__fold {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.k-chat-activity__fold > .k-chat-activity__block {
+  align-self: stretch;
+}
+
+.k-chat-activity__more {
+  margin-top: 4px;
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__failed {
+  flex-shrink: 0;
+  color: var(--danger-fg);
 }
 
 .k-chat-activity__thought {

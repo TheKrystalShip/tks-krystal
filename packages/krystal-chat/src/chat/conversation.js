@@ -95,6 +95,16 @@ function toolLabel(tool, label) {
   return tool.charAt(0).toUpperCase() + tool.slice(1).replace(/_/g, " ");
 }
 
+/**
+ * A skill's name as a person reads it: "find-a-forgotten-film" is "Find a forgotten film".
+ * @param {string | undefined} name
+ * @returns {string}
+ */
+function skillTitle(name) {
+  const words = String(name || "").replace(/-/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
+}
+
 // The assistant's own change to the person's memory, from the card its `remember` or `forget` carries
 // (wire contract §5): `{ action, key, summary }`, or null for any other card. It is the chat's, not a
 // product's, so it never reaches `profile.adaptCard`.
@@ -196,6 +206,57 @@ function settleProposal(messages, handle, resolution, profile = NO_PROFILE) {
 // ---------- questions ----------
 // The assistant's own tool for asking, by the name its turns record it under.
 const ASK_QUESTION = "ask_question";
+const USE_SKILL = "use_skill";
+
+// ---------- tool rows ----------
+// A row is one call as the Activity list draws it. What it is called comes from the call itself: the
+// title the assistant filled from the call's arguments, else the frame's own label, else the tool's name
+// made readable. The argument values are kept beside it so the parts of the title that came from them
+// can be told apart. A loaded skill is a row of its own kind, named by the skill.
+
+/**
+ * The values of a call's arguments as a title shows them: each string or number, and each array of them
+ * joined with commas.
+ * @param {any} args
+ * @returns {string[]}
+ */
+function argumentValues(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return [];
+  const one = (v) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : typeof v === "number" ? String(v) : "");
+  return Object.values(args)
+    .map((v) => (Array.isArray(v) ? v.map(one).filter(Boolean).join(", ") : one(v)))
+    .filter(Boolean);
+}
+
+/**
+ * A pending row for one call, from its start frame or its record.
+ * @param {string | number} id
+ * @param {{ tool?: string, title?: string, label?: string, arguments?: any, class?: string }} call
+ * @returns {import("./types.js").ToolRow}
+ */
+function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
+  /** @type {import("./types.js").ToolRow} */
+  const row = { id, tool: tool || "", label: toolLabel(tool, title || label), values: argumentValues(args), state: "pending" };
+  if (cls) row.cls = cls;
+  if (tool === USE_SKILL && args && typeof args.name === "string" && args.name) {
+    row.skill = { name: args.name, file: typeof args.file === "string" && args.file ? args.file : null };
+  }
+  return row;
+}
+
+/**
+ * A row settled by its call's result: done, failed, or refused before it ran.
+ * @param {import("./types.js").ToolRow} row
+ * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number }} result
+ * @returns {import("./types.js").ToolRow}
+ */
+function settleRow(row, { summary, outcome, isError, refused, durationMs }) {
+  /** @type {import("./types.js").ToolRow} */
+  const settled = { ...row, state: refused ? "refused" : isError ? "failed" : "done", summary: summary || "" };
+  if (outcome) settled.outcome = outcome;
+  if (durationMs > 0) settled.durationMs = durationMs;
+  return settled;
+}
 
 // Questions the assistant put to the person. `state` is `open` while the person may still answer, and
 // `answered` once they have; the thread draws one that is no longer the last word as plain text.
@@ -271,7 +332,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       msgs[lastIdx] = { ...bubble, compacting: ev.stage === "summarizing" ? "summarizing" : "clearing" };
       break;
     case "tool.start": {
-      const startTools = (bubble.tools || []).concat({ id: ev.id, label: toolLabel(ev.tool, ev.label), state: "pending" });
+      // A question is drawn as a question, not as a tool row.
+      if (ev.tool === ASK_QUESTION) break;
+      const startTools = (bubble.tools || []).concat({ ...toolRow(ev.id, ev), startedAt: Date.now() });
       msgs[lastIdx] = { ...withoutCompacting(bubble), tools: startTools };
       break;
     }
@@ -294,11 +357,14 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     }
     case "tool.result": {
       const resTools = (bubble.tools || []).slice();
-      for (let k = resTools.length - 1; k >= 0; k--) {
-        if (resTools[k].id === ev.id && resTools[k].state === "pending") {
-          resTools[k] = { ...resTools[k], state: "done", summary: ev.summary || "" };
-          break;
-        }
+      let k = resTools.length - 1;
+      while (k >= 0 && !(resTools[k].id === ev.id && resTools[k].state === "pending")) k--;
+      if (k >= 0) {
+        const { startedAt, ...started } = resTools[k];
+        resTools[k] = settleRow(started, ev);
+      } else if (ev.tool !== ASK_QUESTION) {
+        // A result whose start this surface never saw is drawn from the result alone.
+        resTools.push(settleRow(toolRow(ev.id, ev), ev));
       }
       let next = { ...bubble, tools: resTools };
       // Progress steps carry no id to match against ev.id, so the stepping tool's own result is what
@@ -467,7 +533,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
     const calls = Array.isArray(t.tools) ? t.tools : [];
     const used = calls.filter(tl => tl && tl.tool !== ASK_QUESTION);
     /** @type {import("./types.js").ToolRow[]} */
-    const tools = used.map((tl, ti) => ({ id: "h" + ei + "_" + ti, label: toolLabel(tl.tool, tl.label), state: "done", summary: tl.summary || "" }));
+    const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl), tl));
     if (tools.length) bubble.tools = tools;
     const memories = used.map(tl => memoryNote(tl.card || tl.result)).filter(Boolean);
     if (memories.length) bubble.memories = memories;
@@ -557,12 +623,10 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
   const empty = !attach.text && !attach.thinking && !(attach.tools && attach.tools.length);
   const startedAt = (prior && prior.startedAt) || (empty && attach.state === "running" ? Date.now() : undefined);
   /** @type {import("./types.js").ToolRow[]} */
-  const tools = (attach.tools || []).map(t => ({
-    id: t.id,
-    label: toolLabel(t.name, t.label),
-    state: t.state === "done" ? "done" : "pending",
-    summary: t.summary || "",
-  }));
+  const tools = (attach.tools || []).map(t => {
+    const row = toolRow(t.id, { tool: t.name, title: t.title, label: t.label, arguments: t.arguments, class: t.class });
+    return t.state === "done" ? settleRow(row, t) : row;
+  });
   const memories = (attach.tools || []).map(t => memoryNote(t.card)).filter(Boolean);
   const cards = (attach.tools || [])
     .filter(t => !memoryNote(t.card))
@@ -669,7 +733,7 @@ function mergeServerConversations(local, serverList, hostId) {
 export {
   NEW_CHAT_TITLE, conversationTitle,
   loadConversations, saveConversations,
-  uid, toolLabel, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal,
+  uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal,
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,

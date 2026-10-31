@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { ChatActivity } from "../src/chat/ChatActivity.jsx";
+
+const done = (extra) => ({ state: "done", values: [], summary: "", ...extra });
+
+const finished = {
+  role: "assistant",
+  content: "DeepCave shares its world with MethLab.",
+  startedAt: 1_000,
+  endedAt: 42_000,
+  tools: [
+    done({ id: "1", tool: "use_skill", label: "Skill troubleshoot", skill: { name: "troubleshoot", file: null }, cls: "read" }),
+    done({ id: "2", tool: "server_status", label: "Status of DeepCave", values: ["DeepCave"], cls: "read",
+      outcome: "stopped since 14:02", summary: "DeepCave is stopped.\nPorts: 27015/udp.", durationMs: 300 }),
+    done({ id: "3", tool: "read_file", label: "Read saves/worlds on DeepCave", values: ["saves/worlds", "DeepCave"], cls: "read",
+      state: "failed", summary: "There is no folder 'saves/worlds' on DeepCave." }),
+    done({ id: "4", tool: "server_console", label: "Console of DeepCave, run 0", values: ["DeepCave", "0"], cls: "read",
+      outcome: "20 lines", summary: Array.from({ length: 20 }, (_, i) => "line " + (i + 1)).join("\n"), durationMs: 600 }),
+    done({ id: "5", tool: "web_search", label: "Web search \"core keeper datapath\"", values: ["core keeper datapath"], cls: "search",
+      outcome: "5 results", durationMs: 2100 }),
+  ],
+};
+
+describe("ChatActivity", () => {
+  it("folds a finished turn into the skill it followed, its calls by kind and what failed", () => {
+    render(<ChatActivity msg={finished} />);
+    const toggle = screen.getByRole("button", { expanded: false });
+    expect(toggle.textContent).toBe("Troubleshoot · 3 reads · 1 search· 1 failed· 41s");
+  });
+
+  it("opens to one row per call, titled, with its outcome, its time, and a failure's reason", () => {
+    render(<ChatActivity msg={finished} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(5);
+    expect(rows[0].textContent).toBe("Skill Troubleshoot");
+    expect(within(rows[1]).getByText("DeepCave").tagName).toBe("B");
+    expect(rows[1].textContent).toContain("· stopped since 14:02");
+    expect(rows[1].textContent).toContain("0.3s");
+    expect(rows[2].className).toContain("k-is-failed");
+    expect(rows[2].textContent).toContain("There is no folder 'saves/worlds' on DeepCave.");
+    expect(rows[4].textContent).toContain("2.1s");
+  });
+
+  it("keeps the text the model read folded, and opens it on its tail", () => {
+    render(<ChatActivity msg={finished} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    const console_ = screen.getAllByRole("listitem")[3];
+    expect(console_.querySelector("pre")).toBeNull();
+
+    fireEvent.click(within(console_).getByRole("button", { name: "Show what it read" }));
+    const shown = console_.querySelector("pre").textContent;
+    expect(shown.startsWith("line 9\n")).toBe(true);
+    expect(shown.endsWith("line 20")).toBe(true);
+
+    fireEvent.click(within(console_).getByRole("button", { name: "Show all 20 lines" }));
+    expect(console_.querySelector("pre").textContent.startsWith("line 1\n")).toBe(true);
+  });
+
+  it("names the call in hand by its title while it runs", () => {
+    const running = {
+      role: "assistant", content: "",
+      tools: [{ id: "1", tool: "web_search", label: "Web search \"datapath\"", values: ["datapath"], state: "pending", startedAt: Date.now() }],
+    };
+    render(<ChatActivity msg={running} />);
+    expect(screen.getByRole("status").textContent).toBe("Web search \"datapath\"");
+  });
+});

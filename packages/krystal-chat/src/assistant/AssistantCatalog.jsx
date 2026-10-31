@@ -2,7 +2,7 @@ import React from "react";
 import { Notice } from "@thekrystalship/krystal";
 import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
-import { toolLabel } from "../chat/conversation.js";
+import { skillTitle, toolLabel } from "../chat/conversation.js";
 
 // AssistantSkills and AssistantTools — what the assistant knows how to do, and what it can use on the
 // person's behalf, drawn by the chat in the conversation's place. Both are the assistant's own lists,
@@ -11,12 +11,6 @@ import { toolLabel } from "../chat/conversation.js";
 //
 // `client` is the assistant client (`createAssistantClient`), stable across renders. With no client
 // there is nothing to read, and the view shows `unavailable`.
-
-// A skill's name as a person reads it: "find-a-forgotten-film" is "Find a forgotten film".
-function skillTitle(name) {
-  const words = String(name || "").replace(/-/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
-}
 
 // A tool's description is written for the model: its first sentence says what the tool is, and what
 // follows tells the model how to call it and what to say about it.

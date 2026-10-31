@@ -27,9 +27,9 @@ export {};
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
-/** @typedef {{ type: "tool.start", seq?: number, id: string | number, tool: string, arguments?: any, label?: string }} ToolStartFrame */
+/** @typedef {{ type: "tool.start", seq?: number, id: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartFrame */
 /** @typedef {{ type: "progress", seq?: number, id?: string | number, tool?: string, label: string, status: "active", key?: string }} ProgressFrame */
-/** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
+/** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
 /** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string }} ProposalFrame */
 /** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
@@ -60,7 +60,7 @@ export {};
  * @property {string} [prompt]
  * @property {string} [text]
  * @property {string} [thinking]
- * @property {{ id: string | number, name: string, label?: string, state?: "running" | "done", summary?: string, card?: any }[]} [tools]
+ * @property {{ id: string | number, name: string, label?: string, title?: string, class?: string, arguments?: any, state?: "running" | "done", summary?: string, outcome?: string, isError?: boolean, durationMs?: number, card?: any }[]} [tools]
  * @property {QueuedTurn[]} [queued]
  */
 
@@ -142,8 +142,12 @@ export {};
  * A stored tool call inside a turn record.
  * @typedef {object} StoredToolCall
  * @property {string} tool
+ * @property {string} [title] the call as a person reads it, filled from its arguments
+ * @property {string} [class] the tool's class: read, search, fetch, write or staged
  * @property {string} [label]
  * @property {string} [summary]
+ * @property {string} [outcome] the tool's one line on what came of the call
+ * @property {number} [durationMs]
  * @property {any} [card]
  * @property {any} [result]
  * @property {any} [arguments]
@@ -402,7 +406,18 @@ export {};
 
 /**
  * One tool row of an answer's Activity line.
- * @typedef {{ id: string | number, label: string, state: "pending" | "done", summary?: string }} ToolRow
+ * @typedef {object} ToolRow
+ * @property {string | number} id the call's id
+ * @property {string} [tool] the tool's name
+ * @property {string} label what the row is called: the call's title, else the frame's label, else the tool's name made readable
+ * @property {string[]} [values] the call's argument values, which the label shows in bold where it holds them
+ * @property {string} [cls] the tool's class: read, search, fetch, write or staged
+ * @property {{ name: string, file: string | null }} [skill] the skill a `use_skill` call loaded, and the file of it
+ * @property {"pending" | "done" | "failed" | "refused"} state
+ * @property {string} [summary] the text the model read
+ * @property {string} [outcome] the tool's one line on what came of the call
+ * @property {number} [durationMs] how long the call ran
+ * @property {number} [startedAt] when a running call began, epoch ms, for its timer
  */
 
 /**
