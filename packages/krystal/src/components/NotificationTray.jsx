@@ -37,10 +37,13 @@ import { usePhone } from "../hooks/usePhone.js";
  * @property {import("@floating-ui/react-dom").Placement} [placement] Which side of the opener the popover takes on a wide screen; `right-end` by default.
  * @property {boolean} [drawer] Draws the list in the drawer whatever the width, for a surface (a television) the popover cannot be driven on; a phone's width does so on its own.
  * @property {string} [title] The heading; `Notifications` by default.
+ * @property {{ unread?: (count: number) => string, markAll?: string }} [words] The tray's own words, in the site's language: `unread` words the count the opener's name and tooltip carry (`3 unread` by default), and `markAll` the button that marks every row read (`Mark all read`).
  * @property {string} [className] Class name added to the root element.
  */
 /** @param {NotificationTrayOwnProps} props */
-function NotificationTray({ inbox, trigger, triggerVariant = "nav", onOpen, canOpen, kindStyles, footer, placement = "right-end", drawer = false, title = "Notifications", className }) {
+function NotificationTray({ inbox, trigger, triggerVariant = "nav", onOpen, canOpen, kindStyles, footer, placement = "right-end", drawer = false, title = "Notifications", words, className }) {
+  const unreadWords = (words && words.unread) || ((count) => count + " unread");
+  const markAllWords = (words && words.markAll) || "Mark all read";
   const [open, setOpen] = React.useState(false);
   const anchorRef = React.useRef(null);
   const phone = usePhone();
@@ -54,7 +57,7 @@ function NotificationTray({ inbox, trigger, triggerVariant = "nav", onOpen, canO
   };
 
   const markAll = unread > 0 && (
-    <Button variant="link" size="xs" onClick={() => inbox.markRead()}>Mark all read</Button>
+    <Button variant="link" size="xs" onClick={() => inbox.markRead()}>{markAllWords}</Button>
   );
   const list = (
     <NotificationList items={items} kinds={kinds} kindStyles={kindStyles} error={error} onOpen={pick} canOpen={canOpen}
@@ -62,7 +65,7 @@ function NotificationTray({ inbox, trigger, triggerVariant = "nav", onOpen, canO
       footer={typeof footer === "function" ? footer({ close }) : footer} />
   );
 
-  const label = title + (unread > 0 ? ", " + unread + " unread" : "");
+  const label = title + (unread > 0 ? ", " + unreadWords(unread) : "");
   const toggle = () => setOpen((o) => !o);
   const triggerProps = /** @type {const} */ ({ "aria-haspopup": "dialog", "aria-expanded": open, "aria-label": label });
   const opener = trigger

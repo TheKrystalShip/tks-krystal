@@ -107,6 +107,15 @@ describe("NotificationTray's opener", () => {
     expect(screen.getByRole("button", { name: "Avisos" })).toBeTruthy();
   });
 
+  it("speaks the site's language: its own words for the unread count and for marking every row read", async () => {
+    const user = userEvent.setup();
+    render(<NotificationTray inbox={inboxWith(3)} title="Avisos"
+      words={{ unread: (count) => count + " sin leer", markAll: "Marcar todo como leído" }} />);
+    const bell = screen.getByRole("button", { name: "Avisos, 3 sin leer" });
+    await user.click(bell);
+    expect(await screen.findByRole("button", { name: "Marcar todo como leído" })).toBeTruthy();
+  });
+
   it("is an icon button with a dot while something is unread, and a tooltip", async () => {
     const user = userEvent.setup();
     const { container, rerender } = render(<NotificationTray inbox={inboxWith(2)} triggerVariant="icon" />);

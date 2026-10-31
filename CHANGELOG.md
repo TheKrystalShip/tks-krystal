@@ -1,5 +1,12 @@
 # Changelog
 
+## [11.2.0]
+
+### Added
+- **`NotificationTray` takes `words`**, the tray's own words in the site's language: `unread` words the
+  count the opener's name and tooltip carry (`3 unread` by default), and `markAll` the button that marks
+  every row read (`Mark all read`).
+
 ## [11.1.1]
 
 ### Fixed
