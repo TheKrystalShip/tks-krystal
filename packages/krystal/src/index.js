@@ -106,6 +106,7 @@ export { createSpatialFocus, focusElement } from "./lib/spatialFocus.js";
 export { createStore, useStore } from "./lib/store.js";
 export { buzz, HAPTIC, HAPTICS_KEY, hapticsAvailable, hapticsStore, useHaptics } from "./lib/haptics.js";
 export { themeStore, useThemePref, useResolvedTheme, resolveTheme, registerThemes, configureThemes, autoThemes, themeBootScript, themeConfig, THEME_KEY, THEME_OPTS } from "./lib/theme.js";
+export { registerServiceWorker } from "./lib/serviceWorker.js";
 export { holdSplash, settleSplash, SPLASH_CAP_MS } from "./lib/splash.js";
 export { fmtRelative } from "./lib/time.js";
 export { toast, toastStore } from "./lib/toasts.js";

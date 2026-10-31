@@ -48,14 +48,63 @@ function conversationTitle(convo) {
 }
 
 // ---------- persistence ----------
-// This browser's copy of the conversation list, under a key the site chooses. It is a cache of what
-// the assistant holds, which is the record.
+// This browser's copy of one person's conversation list with one assistant. It is a cache of what the
+// assistant holds, which is the record, and it is personal data: it is kept only under a key that
+// names the person and the assistant, so a person who signs in after another on the same browser never
+// meets the other's conversations, and with no person nothing is kept.
+const KEPT_PREFIX = "krystal:chat:kept:";
+
 /**
- * This browser's copy of the conversation list under `key`; empty when storage has none or refuses.
- * @param {string} key
+ * The storage key of a person's conversations with an assistant; null when either is unknown, and
+ * nothing is then read or kept.
+ * @param {string | null | undefined} person The signed-in person's id (the token's `sub`).
+ * @param {string | null | undefined} hostId The assistant's id.
+ * @returns {string | null}
+ */
+function conversationsKey(person, hostId) {
+  if (!person || !hostId) return null;
+  return KEPT_PREFIX + encodeURIComponent(String(person)) + ":" + encodeURIComponent(String(hostId));
+}
+
+/** @returns {string[]} */
+function storedKeys() {
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key) keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * Removes every conversation this browser keeps, whoever's. A site calls it when the person signs out.
+ */
+function forgetConversations() {
+  try {
+    for (const key of storedKeys()) if (key.startsWith(KEPT_PREFIX)) localStorage.removeItem(key);
+  } catch { /* storage refused */ }
+  removeStrays();
+}
+
+// A copy under a key that names no person (`krystal:chat:conversations`, `<site>:chat:<id or
+// anonymous>`) is one any person who signs in next could read, so none is left standing.
+/** Removes every stored conversation list that is not under a person's key. */
+function removeStrays() {
+  try {
+    for (const key of storedKeys()) {
+      if (!key.startsWith(KEPT_PREFIX) && /^[A-Za-z0-9_-]+:chat:/.test(key)) localStorage.removeItem(key);
+    }
+  } catch { /* storage refused */ }
+}
+
+/**
+ * This browser's copy of the conversation list under `key`; empty when there is no key, storage has none
+ * or it refuses.
+ * @param {string | null} key
  * @returns {import("./types.js").Conversation[]}
  */
 function loadConversations(key) {
+  if (!key) return [];
   try {
     const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw);
@@ -65,10 +114,11 @@ function loadConversations(key) {
 // An attachment's `localUrl` is this page's copy of what it sent, which a reload does not keep: what
 // is stored reads the attachment back from the assistant instead.
 /**
- * @param {string} key
+ * @param {string | null} key
  * @param {import("./types.js").Conversation[]} convos
  */
 function saveConversations(key, convos) {
+  if (!key) return;
   try {
     localStorage.setItem(key, JSON.stringify(convos, (k, v) => (k === "localUrl" ? undefined : v)));
   } catch { /* storage refused */ }
@@ -905,7 +955,7 @@ function mergeServerConversations(local, serverList, hostId) {
 
 export {
   NEW_CHAT_TITLE, conversationTitle,
-  loadConversations, saveConversations,
+  conversationsKey, forgetConversations, removeStrays, loadConversations, saveConversations,
   uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal,
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,

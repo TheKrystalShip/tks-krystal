@@ -11,9 +11,10 @@ import { usePortalPopover } from "@thekrystalship/krystal";
 import { VoiceComposerBar, useVoiceRecorder } from "./VoiceNote.jsx";
 import { createSpokenReply, armAudio } from "./spokenReply.js";
 import { useHandsFree } from "../lib/handsFree.js";
+import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
   NEW_CHAT_TITLE, conversationTitle,
-  loadConversations, saveConversations,
+  conversationsKey, loadConversations, saveConversations, removeStrays,
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
@@ -246,6 +247,23 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
   );
 }
 
+const STANDING_TONE = { none: "muted", checking: "muted", connected: "online", unavailable: "danger" };
+const STANDING_LABEL = { none: "No assistant", checking: "Connecting", connected: "Connected", unavailable: "Unavailable" };
+
+/**
+ * The header badge and the usable gate of a measured standing; `connected` is the only one a turn can be
+ * sent in.
+ * @param {"none" | "checking" | "connected" | "unavailable"} standing
+ * @param {import("./types.js").ConnectionLabels} [labels]
+ */
+function connectionOf(standing, labels) {
+  return {
+    tone: STANDING_TONE[standing],
+    label: (labels && labels[standing]) || STANDING_LABEL[standing],
+    usable: standing === "connected",
+  };
+}
+
 /**
  * A conversation with one assistant over the assistant wire contract. What is true of the surface
  * around it rather than of the conversation arrives as a prop; the defaults describe the smallest
@@ -266,7 +284,7 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
  * @param {() => void} [props.onExitReview] Called by the buttons that leave a transcript under review.
  * @param {(hostId: string) => import("./types.js").AssistantClient} props.clientFor the client of the assistant with that id (`createAssistantClient`, or a site's own with the same methods)
  * @param {boolean} [props.authed] the site holds a session the assistant accepts
- * @param {import("./types.js").Connection} [props.connection] the header badge and the usable gate
+ * @param {import("./types.js").ConnectionLabels} [props.connectionLabels] the words of the header badge in each standing the chat measures (`/health` of the assistant addressed); the standing itself is never a site's to say
  * @param {boolean} [props.canSeeActions] the caller may see proposed actions
  * @param {boolean} [props.canUseActions] the caller may run actions without confirming
  * @param {((hostId: string, conversationId: string) => Promise<{ entries: import("./types.js").HistoryEntry[] }>) | null} [props.loadTranscript] reads a conversation under review
@@ -281,7 +299,6 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
  * @param {HTMLElement | null} [props.listTarget] a page of the site's own that shows the same list full width
  * @param {(() => void) | null} [props.onShowConversation] the person opened a conversation while the site shows something else
  * @param {boolean} [props.conversationShown] whether the chat is what is on screen
- * @param {string} [props.storageKey] where this browser caches the conversation list
  * @param {string} [props.assistantName] What the thread calls the assistant on its turns.
  * @param {import("./types.js").Profile} [props.profile] what a product shows of its own: cards, and how a proposed action reads
  * @param {import("./types.js").ToggleCopy} [props.toggleCopy] what each switch means in the state it stands at
@@ -303,8 +320,9 @@ function Chat({
   // ---- the assistant ----
   clientFor, authed = false,
   // ---- the environment ----
-  // `connection` is the header badge and the usable gate, already decided by the site.
-  connection,
+  // The header badge and the usable gate are the chat's own measurement of the assistant addressed
+  // (its `/health`); a site words the badge with `connectionLabels`.
+  connectionLabels,
   // What the caller may do with THIS assistant: see proposed actions, and run them without
   // confirming. The site asks the assistant it talks to.
   canSeeActions = false, canUseActions = false,
@@ -342,7 +360,6 @@ function Chat({
   // conversations. A chat whose list a site draws elsewhere carries no history popover in its header.
   railTarget = null, listTarget = null, onShowConversation = null, conversationShown = true,
   // ---- what the product says and draws ----
-  storageKey = "krystal:chat:conversations",
   assistantName = "Assistant",
   profile = DEFAULT_PROFILE,
   toggleCopy = DEFAULT_TOGGLE_COPY,
@@ -364,16 +381,33 @@ function Chat({
   // `branchable` narrows that to the conversations a message may be edited in.
   branchable,
 }) {
-  const conn = connection || { tone: "muted", label: "No assistant", usable: false, message: null };
   const asPage = layout === "page";
-  const assistantUsable = !!conn.usable;
+  const hostClient = React.useMemo(() => {
+    if (!assistantHost) return null;
+    try { return clientFor(assistantHost.id); } catch { return null; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the assistant's id; clientFor is the surface's fixed capability
+  }, [assistantHost && assistantHost.id]);
+  const standing = useAssistantStanding(hostClient);
+  const conn = React.useMemo(() => connectionOf(standing, connectionLabels), [standing, connectionLabels]);
+  const assistantUsable = conn.usable;
 
   // The assistant accepts the session this surface already holds, so there is nothing to sign in to
   // here. A session that is not live is the site's own gate's business.
   const assistantAuthed = !!assistantHost && !!authed;
 
+  // This browser keeps a copy of the conversations under the signed-in person and the assistant, and
+  // nothing when either is unknown. Another person, or another assistant, is another copy.
+  const storageKey = conversationsKey(user && user.userId, assistantHost && assistantHost.id);
+  React.useEffect(() => { removeStrays(); }, []);
   const [convos, setConvos]     = React.useState(() => loadConversations(storageKey));
   const [activeId, setActiveId] = React.useState(() => loadConversations(storageKey)[0]?.id || null);
+  const [heldKey, setHeldKey]   = React.useState(storageKey);
+  if (heldKey !== storageKey) {
+    const loaded = loadConversations(storageKey);
+    setHeldKey(storageKey);
+    setConvos(loaded);
+    setActiveId(loaded[0]?.id || null);
+  }
   const [input, setInput]       = React.useState("");
   const [busy, setBusy]         = React.useState(false);
   // A page's header draws its rule only once the thread has scrolled under it.
@@ -1066,7 +1100,7 @@ function Chat({
       const others = (assistantHosts || []).filter(h => h.id !== hostId).map(h => h.name);
       const note = assistantUsable
         ? { role: "system", kind: "assistant-up", host: (assistantHost && assistantHost.name) || "The", at: Date.now() }
-        : { role: "system", kind: "assistant-down", host: (assistantHost && assistantHost.name) || "This host", others: others, message: conn.message || null, at: Date.now() };
+        : { role: "system", kind: "assistant-down", host: (assistantHost && assistantHost.name) || "This host", others: others, at: Date.now() };
       setConvos(prev => prev.map(c =>
         (c.id === activeId && c.messages.length > 0) ? { ...c, messages: [...c.messages, note] } : c));
     }
@@ -1375,10 +1409,11 @@ function Chat({
     setInput("");
     if (taRef.current) taRef.current.style.height = "auto";
 
-    if (!assistantHost || !assistantUsable) {
+    if (!assistantHost || !assistantUsable || !assistantAuthed) {
       const why = !assistantHost
         ? "No assistant is available right now."
-        : conn.message || (conn.label || "This assistant is currently unavailable.");
+        : !assistantAuthed ? "Sign in to talk to the assistant."
+          : standing === "checking" ? "Still connecting to the assistant." : "This assistant is currently unavailable.";
       // Unnamed on purpose: the turn never reached the assistant, so there is no recorded first prompt for
       // it to be named after, and a name invented here would be one no other surface could arrive at.
       setConvos(prev => prev.map(c => (c.id !== convId ? c : {

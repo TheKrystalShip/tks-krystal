@@ -114,13 +114,13 @@ function Drawer({
         {side === "bottom" && <div className="k-drawer__grabber" aria-hidden="true" />}
         {head || (
           <div className="k-drawer__head">
-            {back && <IconButton variant="ghost" icon="arrow-left" label={back.label} className="k-drawer__back" onClick={back.onClick} />}
+            {back && <IconButton variant="ghost" icon="arrow-left" label={back.label} className="k-drawer__back" data-modal-dismiss="" onClick={back.onClick} />}
             {icon && <span className="k-drawer__icon"><Icon name={icon} size={16} /></span>}
             {title && <span className="k-drawer__title">{title}</span>}
             {action && <span className="k-drawer__action">{action}</span>}
             {onClose && (
               <IconButton variant="ghost" icon="x" label="Close" className="k-drawer__close"
-                onClick={onClose} disabled={!canClose} />
+                data-modal-dismiss="" onClick={onClose} disabled={!canClose} />
             )}
           </div>
         )}

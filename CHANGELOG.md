@@ -1,5 +1,47 @@
 # Changelog
 
+## [11.0.0]
+
+### Breaking
+- **`Chat` keeps conversations only for a person, and `storageKey` is gone.** The chat builds the key
+  from `user.userId` and `assistantHost.id`; with no `user.userId` it reads and keeps nothing. A `user`
+  that changes under a mounted chat swaps the copy. When the chat loads it removes every stored list under
+  a key that names no person (`krystal:chat:conversations`, `<site>:chat:<anything>`). A site calls the new
+  `forgetConversations()` when the person signs out.
+- **`Chat`'s `connection` prop is gone; the standing is measured.** The header badge and the gate on
+  sending come from the assistant's own `GET /health`, asked on mount, every 30 seconds and when the tab
+  returns. `connectionLabels` words the badge (`none`, `checking`, `connected`, `unavailable`). The
+  `Connection` type is removed.
+- **`createAssistantClient({ baseUrl, session })` replaces `getToken`, `renewToken` and `canRenew`.** The
+  session is in the shape of `@thekrystalship/auth-client` 0.2 and later (`fresh({ force })`); the client
+  gets the bearer, renews a refused call once with `fresh({ force: true })` and sends it again where it may
+  be sent twice, and never sends twice a turn, a confirmation, a command, a stop or an upload. A session
+  with no bearer is a 401 of the client's own. The JWT-expiry check is gone with the options: `fresh`
+  answers a bearer valid for the call. The chat declares `@thekrystalship/auth-client` `>=0.2.0` as an
+  optional peer.
+- **`notificationsWorker()` and the `./sw/*` export are gone.** `serviceWorker()` writes the notifications
+  script into the site's worker.
+
+### Added
+- **The service worker.** `serviceWorker({ skip, offline, push, extend, cachePrefix })` in
+  `@thekrystalship/krystal/vite` writes the site's `sw.js` from the finished build and adds
+  `<meta name="krystal-service-worker">` to the index; `registerServiceWorker({ skip })` registers it
+  after `load` and nothing under a dev server. The worker allowlists (page loads and the build's files only),
+  holds the whole build under its hash and installs only when every file arrived, drops every other cache
+  of the origin, answers a page load from the network and falls back to the build's index on a failure or an
+  error answer without ever overwriting it, answers an optional offline page, lets a file opened by a link
+  go through, and shows pushes with the site's title, icon and badge.
+- **`client.health()`** (`GET /health`, no credential) and `assistantHealthOf(client)`,
+  `useAssistantStanding(client)` and `HEALTH_INTERVAL_MS` (`@thekrystalship/krystal-chat/lib/assistantHealth`):
+  one shared standing per client, watched while anyone holds it.
+- **`forgetConversations()`** and the `conversationsKey` that `Chat` builds its storage key with.
+
+### Fixed
+- **A dialog no longer throws a tooltip when it opens.** Opening moves focus to the first control that is
+  not a dismiss control (`data-modal-dismiss`, set on the close button of `Dialog` and the close and back
+  buttons of `Drawer`), else to the sheet; the dismiss control stays in the Tab order and Escape closes
+  wherever focus is. A `ConfirmDialog` opens on its Cancel button.
+
 ## [10.13.3]
 
 ### Fixed

@@ -4,24 +4,29 @@
 // speech, review across people, and the files a person attaches to a message. Imports nothing but
 // `lib/sse`, so code that runs outside a browser can load it (`@thekrystalship/krystal-chat/lib/assistantClient`).
 //
-//   const client = createAssistantClient({ baseUrl: "/assistant", getToken: () => session.token() });
+//   const client = createAssistantClient({ baseUrl: "/assistant", session });
 //
 // `baseUrl` is the assistant's address, or a function answering it, asked on every call: a site that
-// resolves the address as it goes throws its own error from it when there is none. `getToken` answers
-// the bearer to send, or null when nobody is signed in; the client holds no credential of its own.
+// resolves the address as it goes throws its own error from it when there is none.
 //
-// `renewToken()` (optional) answers a fresh bearer, or null when the session cannot be renewed, and
-// `canRenew()` (optional) says whether asking is worth it. With them the client renews as the call
-// allows:
+// `session` is the site's sign-in session in the shape of `@thekrystalship/auth-client` 0.2 and later:
+// `fresh({ force })` answers a bearer valid for the call, renewed when it is near its end, and with
+// `force: true` renewed whatever its expiry says, for a bearer the assistant refused. It rejects, or
+// answers nothing, when nobody is signed in or the session is over. The client holds no credential of its
+// own and does the rest:
 //
 //  - a call that may be sent twice (a read, a soft delete, a compact, a feedback vote, a memory write,
-//    a transcription, an attachment read) is sent with the bearer held and, refused 401, renewed once
-//    and sent again. A bearer whose JWT `exp` has passed is not sent at all: it is renewed first.
+//    a transcription, an attachment read) is sent with `fresh()` and, refused 401, renewed once with
+//    `fresh({ force: true })` and sent again.
 //  - a call that must not be (a turn, which would spend the prompt twice; a confirmation, whose handle
 //    is single-use; a command, which may toggle; a stop, which could reach the next turn; an upload)
-//    is never sent again. A lapsed bearer is renewed before it instead.
+//    is never sent again; its bearer is `fresh()`, valid when it is spent.
+//  - a session that cannot answer a bearer is reported as a 401 with `userMessage` "Sign in to talk to
+//    the assistant.", for the site to send somebody to sign in.
 //
-// Without `renewToken`, a 401 is reported as one, for the site to send somebody to sign in.
+// `health()` asks the assistant's own `GET /health` without a credential: `{ status, registered,
+// profile }`, `registered` saying whether the harness holds the plugin's profile. `assistantHealthOf`
+// (`lib/assistantHealth`) turns it into a standing the chat's badge reads.
 //
 // Every failure is an Error carrying `code` and `status` (the HTTP status, or "ECONNREFUSED" when the
 // assistant could not be reached), `envCode` (the refusal's own `code`, as `queue-full`) and
@@ -71,20 +76,6 @@ function signedOut() {
 }
 const stoppedTurn = () => new DOMException("The turn was stopped.", "AbortError");
 
-// A JWT's `exp` in ms, or null when the bearer is not a JWT that says.
-function expiresAt(token) {
-  try {
-    const part = String(token).split(".")[1];
-    if (!part) return null;
-    const exp = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))).exp;
-    return typeof exp === "number" ? exp * 1000 : null;
-  } catch { return null; }
-}
-function lapsed(token) {
-  const exp = expiresAt(token);
-  return exp !== null && exp <= Date.now();
-}
-
 // A fresh id for a turn's request. The assistant treats a message id it has already seen as the same
 // turn, so asking again with it after a failed connection never spends the prompt twice.
 function messageId() {
@@ -126,9 +117,8 @@ function timeZone() {
  * @param {import("../chat/types.js").AssistantClientOptions} options
  * @returns {import("../chat/types.js").AssistantClient}
  */
-function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
+function createAssistantClient({ baseUrl, session }) {
   const baseOf = () => String((typeof baseUrl === "function" ? baseUrl() : baseUrl) || "").replace(/\/$/, "");
-  const renewable = () => typeof renewToken === "function" && (typeof canRenew !== "function" || canRenew());
 
   // The id the assistant gave this browser's event stream, for an assistant that names one in a
   // `hello` frame. Sent on every call so the changes this surface causes come back stamped with it,
@@ -139,22 +129,15 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
   // missed rather than for everything.
   let eventSeq = 0;
 
-  // The bearer for a call that may be sent again: a lapsed one is not worth a request, so it is renewed
-  // first; an unreadable `exp` says nothing, so that one is sent and healed from a 401.
-  const bearerToReplay = async () => {
-    let token = await getToken();
-    if (token && lapsed(token) && renewable()) token = null;
-    if (!token && renewable()) token = await renewToken();
+  // The bearer to spend now. A session that cannot answer one is a 401 of the client's own.
+  /** @param {{ force?: boolean }} [options] */
+  const bearer = async (options) => {
+    let token = null;
+    try { token = await session.fresh(options); } catch { token = null; }
     if (!token) throw signedOut();
     return token;
   };
-  // The bearer for a call that is sent once: a lapsed one is renewed before it is spent.
-  const bearerForOnce = async () => {
-    let token = await getToken();
-    if ((!token || lapsed(token)) && typeof renewToken === "function") token = await renewToken();
-    if (!token) throw signedOut();
-    return token;
-  };
+  const bearerForOnce = () => bearer();
 
   // The browser's time zone rides on every call, read each time so a person who travels is read in the
   // zone they are in: a product's assistant reads and writes times in the person's clock, not its host's.
@@ -187,13 +170,9 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
   const call = async (method, path, { body, headers, signal, once } = {}) => {
     const base = baseOf();
     const init = (token) => ({ method, headers: headersOf(token, headers), body, signal });
-    if (once) return send(base, path, init(await bearerForOnce()));
-    let res = await send(base, path, init(await bearerToReplay()));
-    if (res.status === 401 && renewable()) {
-      const renewed = await renewToken();
-      if (!renewed) throw signedOut();
-      res = await send(base, path, init(renewed));
-    }
+    if (once) return send(base, path, init(await bearer()));
+    let res = await send(base, path, init(await bearer()));
+    if (res.status === 401) res = await send(base, path, init(await bearer({ force: true })));
     return res;
   };
 
@@ -212,6 +191,18 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
     return payload;
   };
   const jsonOnce = (method, path, body) => json(method, path, body, { once: true });
+
+  // GET /health — open, so it is asked of a signed-out browser as well and never renews anything.
+  /**
+   * @param {{ signal?: AbortSignal }} [opts]
+   * @returns {Promise<import("../chat/types.js").AssistantHealth>}
+   */
+  const health = async (opts) => {
+    const res = await send(baseOf(), "/health", { method: "GET", headers: { Accept: "application/json" }, signal: opts && opts.signal });
+    const payload = await payloadOf(res);
+    if (!res.ok) throw failure(res.status, payload);
+    return payload;
+  };
 
   // POST /turn — the conversation itself. Frames stream until the terminal `done`/`error`.
   //
@@ -509,6 +500,9 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
     // the same renewal, sent once when `opts.once` says it must not be sent twice.
     request: (method, path, body, opts) => json(method, path, body, opts),
     me: (opts) => json("GET", "/me", null, opts),
+    // The assistant's own `GET /health`, asked with no credential: alive, and whether the harness holds
+    // its profile.
+    health,
     // What this assistant's speech can do: `{ hear, speak, scan }`, asked before a microphone is offered.
     speech: (opts) => json("GET", "/speech", null, opts),
     // The microphone is opening: speech is about to be wanted, so the models are loaded ahead of need.

@@ -3,7 +3,10 @@ import React from "react";
 // useModalBehaviour — what makes an overlay a dialog rather than a picture of one. Attach it to the
 // ref of the element portaled into <body> (the scrim, or the sheet's outermost element) and it
 //   • moves focus into the sheet on open (an `autoFocus` / `data-autofocus` element, else the first
-//     focusable, else the sheet itself) and hands it back to whatever held it before, on close
+//     focusable that is not a dismiss control (`data-modal-dismiss`), else the sheet itself) and hands
+//     it back to whatever held it before, on close. A dismiss control is never where focus lands on
+//     open: its tooltip would show over a dialog nobody has interacted with. It stays in the Tab
+//     order, and Escape closes the sheet wherever focus is.
 //   • keeps Tab and Shift+Tab inside the sheet
 //   • marks every other child of <body> `inert` while it is the topmost overlay
 //   • closes on Escape, only when it is the topmost overlay and `canClose` allows it. A popover
@@ -63,7 +66,7 @@ function sheetOf(root) {
 /** @param {HTMLElement} root */
 function focusInto(root) {
   if (root.contains(document.activeElement)) return;
-  const target = /** @type {HTMLElement | undefined} */ (root.querySelector("[data-autofocus]")) || focusables(root)[0];
+  const target = /** @type {HTMLElement | undefined} */ (root.querySelector("[data-autofocus]")) || focusables(root).find((el) => !el.hasAttribute("data-modal-dismiss"));
   if (target) { target.focus(); return; }
   const sheet = sheetOf(root);
   if (!sheet.hasAttribute("tabindex")) sheet.setAttribute("tabindex", "-1");

@@ -717,22 +717,54 @@ const inbox = createNotificationInbox(client);
 <NotificationSettings client={client} />
 ```
 
-The service-worker half is a classic worker script, `sw/notifications.js`, which defines
-`self.krystalNotifications`. The `notificationsWorker()` Vite plugin (`@thekrystalship/krystal/vite`, Node
-only) serves it at `/krystal-notifications.js` in development and emits it at the build root, and the
-site's classic `sw.js` loads it:
-
-```js
-// vite.config.js: plugins: [react(), notificationsWorker()]
-importScripts("/krystal-notifications.js");
-self.addEventListener("push", (event) => self.krystalNotifications.handleNotificationPush(event, { icon: "/icons/icon-192.png" }));
-self.addEventListener("notificationclick", (event) => self.krystalNotifications.handleNotificationClick(event));
-```
+The service-worker half is `sw/notifications.js`, a classic worker script that defines
+`self.krystalNotifications`; the site's worker (below) carries it, and a site never writes the push
+handlers.
 
 A push payload is `{ title, body, url?, tag, actions?, data? }`. A tap opens or focuses `url` in a window
 of the site; a button (`actions: [{ id, title, url }]`) posts to its `url`, the product's anonymous
 `POST /push/actions/{handle}`, and the worker shows the `message` it answers as a follow-up under the
 same `tag`. `styles/notifications.css` draws the list and the tray.
+
+## The service worker
+
+A site writes no worker. `serviceWorker()` (`@thekrystalship/krystal/vite`, Node only) writes the site's
+`sw.js` from the finished build, and `registerServiceWorker()` registers it:
+
+```js
+// vite.config.js
+plugins: [react(), serviceWorker({ push: { title: "Cinema" } }), siteIdentity(identity)]
+// main.jsx
+registerServiceWorker();                      // or registerServiceWorker({ skip: inActivity })
+```
+
+The worker satisfies the browser's installability criteria and holds the whole build, so the installed
+app opens and gets around with no connection:
+
+- **It allowlists.** Only page loads and the files the build wrote are answered from a cache; every
+  other request (an API, media, another origin) reaches the network untouched, and nothing the origin
+  serves beyond the build is ever kept. The worker owns the origin's Cache Storage: activating drops
+  every cache that is not its own.
+- **It holds one whole build.** The plugin lists every file the build wrote (the index as the base path)
+  under a version that is a hash of their names and content. The worker fetches them all, past the HTTP
+  cache, into a cache named by that version and installs only when every one arrived.
+- **A page load goes to the network first.** On a failure or an error answer (a gateway's for a server
+  that is down) the build's index answers, and with `offline` set and the index missing, the offline page.
+  The cached index is never replaced by a page load. A file opened by a link (an app's package) is a page
+  load answered with no page and goes through as it came.
+- **A push** is shown through `self.krystalNotifications` with the site's `push` marks, and a tap opens
+  the page it names. A notification the page draws through the worker's registration is opened by the
+  same tap handler.
+
+Options: `skip` (files of the build the worker does not hold, such as `config.json`; an entry ending in `/`
+is a directory), `offline` (a file of the build kept in a cache of its own, left out of the list),
+`push` (`title` when the payload has none, `icon` and `badge`, defaulting to `icons/icon-192.png`),
+`extend` (a classic script of the site's own, relative to the Vite root, appended after the worker; it
+adds listeners and reads `self.krystalWorker`, `{ cache, built(pathname), shell() }`) and `cachePrefix`.
+The worker, source maps and `splash/` are never held. The plugin also puts
+`<meta name="krystal-service-worker">` in the index, which `registerServiceWorker()` reads: under the dev
+server there is no worker and nothing registers. `skip: true` registers nothing on a surface that runs
+inside another app's frame. Registration waits for `load` and a failure is swallowed.
 
 ## A site's identity
 
@@ -752,7 +784,7 @@ export default {
 };
 ```
 
-`siteIdentity(identity)`, the Vite plugin beside `notificationsWorker()`, gives every page of the site:
+`siteIdentity(identity)`, the Vite plugin beside `serviceWorker()`, gives every page of the site:
 
 - **`krystal-boot.js`**, the first element of the head. It puts the stored theme, or the site's default,
   on `<html>`, and from then on keeps the tab's icon, `theme-color` and the splash in whichever palette
@@ -923,16 +955,14 @@ conversation list kept in step with the assistant's, voice notes, pictures and t
 a message, and a read-only review of somebody else's conversation. It holds no credential and knows no product:
 
 ```jsx
-const client = createAssistantClient({ baseUrl: "/assistant", getToken: () => session.token() });
+const client = createAssistantClient({ baseUrl: "/assistant", session });
 
 <Chat
-  user={user}
+  user={{ userId: account.id, name: account.name }}
   docked
   assistantHost={{ id: "cinema", name: "Cinema", title: "the cinema's assistant" }}
   clientFor={() => client}
   authed={signedIn}
-  connection={{ tone: "online", label: "Connected", usable: true }}
-  storageKey="cinema:chat:conversations"
   suggestions={["What's leaving this week?", "Find me something like Heat"]}
   profile={cinemaProfile}
   renderCards={(msg, api) => <FilmCards cards={msg.cards} />} />
@@ -968,20 +998,38 @@ under its original.
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
 
-**The client.** `createAssistantClient({ baseUrl, getToken, renewToken, canRenew })` is the one browser
-client of the wire contract, and is also an import-free subpath for code that runs outside a browser
+**The client.** `createAssistantClient({ baseUrl, session })` is the one browser
+client of the wire contract, and is also a subpath for code that runs outside a browser
 (`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is a string or a function asked on every
 call, so a site that resolves where each assistant is throws its own error when there is none.
-`getToken` answers the bearer; `renewToken()` and `canRenew()`, when given, renew it as each call
-allows: a call that may be sent twice (a read, a delete, a memory write, a transcription, an
-attachment read) is renewed and sent again when refused 401, and a call that must not be (a turn, a
-confirmation, a command, a stop, an upload) is never sent again, its bearer renewed before it when the
-JWT's `exp` has passed. A turn carries a message id and is picked up again from its last frame when the
+`session` is the site's `@thekrystalship/auth-client` session (0.2 and later; the package imports
+nothing from it and needs only `fresh({ force })`), and the client does the rest. A call that may be sent
+twice (a read, a delete, a memory write, a transcription, an attachment read) is sent with `fresh()` and,
+refused 401, renewed once with `fresh({ force: true })` and sent again; a call that must not be (a turn, a
+confirmation, a command, a stop, an upload) is sent once with `fresh()`, valid when it is spent. A session
+with no bearer is a 401 of the client's own, `Sign in to talk to the assistant.`. A session store that is
+not an auth-client session passes an object with the same `fresh`. A turn carries a message id and is
+picked up again from its last frame when the
 connection drops; the event stream reopens from its last position and opens with a `hello`; the lists
 the contract wraps come back as arrays; a refusal is an Error with `status`, `envCode` and
 `userMessage`. `request(method, path, body, opts)` reaches a route of the product's own beside the
 contract's with the same renewal. A site with several assistants makes one client per assistant and
 hands the same one to the chat on every render.
+
+**The standing.** `client.health()` asks the assistant's own open `GET /health` (`{ status, registered,
+profile }`). The chat watches it for the assistant it addresses (asked on mount, every 30 seconds and
+when the tab returns) and the header badge and the gate on sending come from that measurement alone:
+connected when the answer is `ok` and `registered`, unavailable when it is anything else or none. A site
+words the badge with `connectionLabels={{ checking, unavailable, none }}` and cannot pass a standing.
+`assistantHealthOf(client)` is the same standing as a store (`getState().state`, `subscribe`, `watch()`),
+shared by every holder, for a site that shows it elsewhere, and `useAssistantStanding(client)` its hook.
+
+**What this browser keeps.** The chat keeps a copy of the conversation list, under a key it builds from
+`user.userId` (the signed-in person's id) and `assistantHost.id`; with no `user.userId` it reads and keeps
+nothing. A different person is a different copy, and a `user` that changes under a mounted chat swaps the
+copy. When the chat loads it removes every stored list under a key that names no person
+(`krystal:chat:conversations`, `<site>:chat:<anything>`). A site calls `forgetConversations()` when the
+person signs out, which removes every copy this browser holds.
 
 A site's own client is the same shape, and the chat reads its members only where they are present:
 `declines: true` gives a proposal card a Decline button, `wakeSpeech()` is called when the microphone

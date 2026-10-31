@@ -4,6 +4,7 @@ import {
   Chat, ChatChange, ChatChangeDiff, ChatChangesDock, ChatCommand, numberedDiff, reduceTurnFrame, scaffoldHistory, settleProposal,
 } from "@thekrystalship/krystal-chat";
 
+import { conversationsKey } from "../src/chat/conversation.js";
 const LATER = "2999-01-01T00:00:00Z";
 const PAST = "2000-01-01T00:00:00Z";
 
@@ -230,16 +231,16 @@ describe("ChatChangesDock", () => {
 
 describe("Chat with changes", () => {
   function chatWith(messages) {
-    const storageKey = "changes:" + Math.random();
+    const person = "p" + Math.random();
+    const storageKey = conversationsKey(person, "a");
     localStorage.setItem(storageKey, JSON.stringify([{ id: "c1", title: "Survival", messages, loaded: true }]));
     const confirm = vi.fn((body) => Promise.resolve({ handle: body.token, decision: body.decision, status: body.decision === "keep" ? "kept" : "undone", text: "" }));
-    const impl = { confirm };
+    const impl = { confirm, health: () => Promise.resolve({ status: "ok", registered: true }) };
     const client = new Proxy(impl, {
       get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
     });
     render(
-      <Chat docked assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed
-        connection={{ tone: "online", label: "Connected", usable: true }} storageKey={storageKey} />,
+      <Chat docked user={{ userId: person }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
     );
     return confirm;
   }

@@ -1,9 +1,10 @@
-// vite.js — the Vite plugins a site builds with: its notifications worker script, and its identity.
+// vite.js — the Vite plugins a site builds with: its service worker, and its identity.
 // Node-only; neither depends on vite.
 //
-// `notificationsWorker()` makes `sw/notifications.js` the site's `/krystal-notifications.js`: served
-// by the dev server, and emitted at the build root, for the site's classic `sw.js` to
-// `importScripts`.
+// `serviceWorker({ skip, offline, push, extend })` writes the site's `sw.js` (`sw/worker.js`) from the
+// build: its file list under the build's hash, the push marks and the site's optional script, and puts
+// `<meta name="krystal-service-worker">` in the index for `registerServiceWorker()` to read. It writes
+// the notifications script into the worker, so a site writes no worker of its own.
 //
 // `siteIdentity({ mark, palettes })` keeps the site's mark in its theme from the first frame:
 // `krystal-boot.js`, the first element of every page's head, puts the theme on <html> and keeps the
@@ -15,34 +16,15 @@
 // the module that registers and configures its palettes first.
 //
 //   // vite.config.js
-//   import { notificationsWorker, siteIdentity } from "@thekrystalship/krystal/vite";
+//   import { serviceWorker, siteIdentity } from "@thekrystalship/krystal/vite";
 //   import identity from "./identity.js";
-//   export default defineConfig({ plugins: [react(), notificationsWorker(), siteIdentity(identity)] });
+//   export default defineConfig({ plugins: [react(), serviceWorker({ push: { title: "Cinema" } }), siteIdentity(identity)] });
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { themeConfig } from "./dist/lib/theme.js";
+import { serviceWorker } from "./tools/worker.js";
 import { artworkLinks, identityBootScript, paletteColours, splashMarkup } from "./tools/identity.js";
-
-const FILE_NAME = "krystal-notifications.js";
-
-/** @returns {import("vite").Plugin} */
-function notificationsWorker() {
-  const source = () => readFileSync(new URL("./sw/notifications.js", import.meta.url), "utf8");
-  return {
-    name: "krystal-notifications-worker",
-    configureServer(server) {
-      server.middlewares.use("/" + FILE_NAME, (_req, res) => {
-        res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-        res.setHeader("Cache-Control", "no-cache");
-        res.end(source());
-      });
-    },
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: FILE_NAME, source: source() });
-    },
-  };
-}
 
 const BOOT = "krystal-boot.js";
 const SPLASH = "krystal-splash.css";
@@ -103,5 +85,4 @@ function siteIdentity({ mark, palettes = [], splash = true }) {
   };
 }
 
-export { notificationsWorker, siteIdentity };
-export default notificationsWorker;
+export { serviceWorker, siteIdentity };

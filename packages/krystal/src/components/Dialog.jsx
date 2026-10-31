@@ -63,7 +63,7 @@ function Dialog({
           <span className="k-modal__title">{title}</span>
           {onClose && (
             <IconButton variant="ghost" icon="x" label="Close" className="k-modal__close"
-              onClick={onClose} disabled={!canClose} />
+              data-modal-dismiss="" onClick={onClose} disabled={!canClose} />
           )}
         </div>
         {sub && <div className="k-modal__sub">{sub}</div>}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
+import { conversationsKey } from "../src/chat/conversation.js";
 
 const MEMORIES = [
   { key: "diet", summary: "Vegetarian; eats fish occasionally", body: "", writtenAt: "2026-10-20T10:00:00Z", source: "conversation", plugin: "galley" },
@@ -11,6 +12,7 @@ const MEMORIES = [
 // chat stands still around what is being tested.
 function fakeClient() {
   const impl = {
+    health: () => Promise.resolve({ status: "ok", registered: true }),
     memories: vi.fn(() => Promise.resolve(MEMORIES.slice())),
     memoryLimits: vi.fn(() => Promise.resolve({ maxPerPerson: 50, maxSummaryLength: 160, maxBodyLength: 4000 })),
     writeMemory: vi.fn((key, m) => Promise.resolve({ key, ...m, writtenAt: "2026-10-23T10:00:00Z", source: "person", plugin: "kgsm" })),
@@ -29,10 +31,9 @@ function fakeClient() {
   });
 }
 
-function renderChat(client, storageKey = "test:" + Math.random()) {
+function renderChat(client, person = "p" + Math.random()) {
   return render(
-    <Chat docked assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed
-      connection={{ tone: "online", label: "Connected", usable: true }} storageKey={storageKey} />,
+    <Chat docked user={{ userId: person }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
   );
 }
 
@@ -97,8 +98,8 @@ describe("Chat's memory", () => {
 describe("What the assistant wrote down, in the conversation", () => {
   // A conversation this browser holds, whose answer wrote one memory and forgot another.
   function seeded() {
-    const key = "test:seeded:" + Math.random();
-    localStorage.setItem(key, JSON.stringify([{
+    const person = "seeded" + Math.random();
+    localStorage.setItem(conversationsKey(person, "a"), JSON.stringify([{
       id: "c1", title: "Dinner", hostId: "a", loaded: true,
       messages: [
         { role: "user", content: "I don't eat meat" },
@@ -108,11 +109,12 @@ describe("What the assistant wrote down, in the conversation", () => {
         ] },
       ],
     }]));
-    return key;
+    return person;
   }
 
   it("follows the answer as one line per change, and Edit opens that memory", async () => {
     renderChat(fakeClient(), seeded());
+    await waitFor(() => expect(screen.queryByText("Connecting")).toBeNull());
     expect(screen.getByText("Remembered: Vegetarian; eats fish occasionally")).toBeTruthy();
     expect(screen.getByText("Forgot: Eats everything")).toBeTruthy();
     // Only the memory written is offered for correcting.

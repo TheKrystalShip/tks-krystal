@@ -1,14 +1,10 @@
 // notifications.js — the service-worker half of the notifications system: shows a push, opens the
 // page it names, and posts a button's handle.
 //
-// A classic worker script, for a site's `sw.js` to load with `importScripts`; it defines
-// `self.krystalNotifications` and imports nothing. The `notificationsWorker()` Vite plugin
-// (`@thekrystalship/krystal/vite`) serves it at `/krystal-notifications.js` in development and emits it
-// at the build root:
-//
-//   importScripts("/krystal-notifications.js");
-//   self.addEventListener("push", (event) => self.krystalNotifications.handleNotificationPush(event, { icon: "/icons/icon-192.png" }));
-//   self.addEventListener("notificationclick", (event) => self.krystalNotifications.handleNotificationClick(event));
+// A classic worker script that defines `self.krystalNotifications` and imports nothing. The
+// `serviceWorker()` Vite plugin (`@thekrystalship/krystal/vite`) writes it into the site's `sw.js`
+// ahead of `sw/worker.js`, which calls `handleNotificationPush(event, options)` on a push and
+// `handleNotificationClick(event)` on a tap.
 //
 // The push payload is `{ title, body, url?, tag, actions?: [{ id, title, url }], data? }`. `tag` is
 // `<kind>:<key>`, so an update to a row replaces its notification on the shade. A button's `url` is

@@ -25,6 +25,7 @@ export { MarkdownTextarea } from "./chat/MarkdownTextarea.jsx";
 export { renderMarkdown } from "./chat/markdown.jsx";
 export { VoiceComposerBar, VoiceNoteBubble, useVoiceRecorder } from "./chat/VoiceNote.jsx";
 export { createAssistantClient } from "./lib/assistantClient.js";
+export { HEALTH_INTERVAL_MS, assistantHealthOf, useAssistantStanding } from "./lib/assistantHealth.js";
 export { LIMITS as HANDS_FREE_LIMITS, createTriggerListener, matchTrigger, openMicrophone, parseTriggers, recoverRequest, triggerInScan, useHandsFree } from "./lib/handsFree.js";
 export { armAudio, createSpokenReply } from "./chat/spokenReply.js";
 export { useConversationStream } from "./chat/useConversationStream.js";
@@ -33,4 +34,5 @@ export {
   proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations, groupConversations, branchCut, askedBy,
+  forgetConversations,
 } from "./chat/conversation.js";

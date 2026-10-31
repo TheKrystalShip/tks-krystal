@@ -4,6 +4,7 @@ import {
   Chat, ChatBranchMarker, ChatMessage, branchCut, groupConversations, holdsAfter, scaffoldHistory,
 } from "@thekrystalship/krystal-chat";
 import { ChatHistory } from "../src/chat/ChatHistory.jsx";
+import { conversationsKey } from "../src/chat/conversation.js";
 
 const EDIT = { path: "saves/server.properties", before: "a=1\n", after: "a=2\n" };
 
@@ -255,6 +256,7 @@ function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
     entries: [{ ...detail.entries[0], conversationId: "orig" }],
   };
   const impl = {
+    health: () => Promise.resolve({ status: "ok", registered: true }),
     conversations: vi.fn(() => Promise.resolve([])),
     conversation: vi.fn((id) => Promise.resolve(id === "br" ? branchDetail : detail)),
     branchConversation: vi.fn(() => Promise.resolve({
@@ -273,11 +275,10 @@ function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
 }
 
 function renderChat(client) {
-  const storageKey = "test:" + Math.random();
+  const storageKey = conversationsKey("p", "a");
   localStorage.setItem(storageKey, JSON.stringify([{ id: "orig", title: "my first question", messages: [], remote: true, loaded: false, hostId: "a" }]));
   return render(
-    <Chat docked assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed
-      connection={{ tone: "online", label: "Connected", usable: true }} storageKey={storageKey} />,
+    <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
   );
 }
 
@@ -472,11 +473,10 @@ describe("Chat where the assistant cannot branch", () => {
   });
 
   it("offers them only where the site says a conversation may branch", async () => {
-    const storageKey = "test:" + Math.random();
+    const storageKey = conversationsKey("p", "a");
     localStorage.setItem(storageKey, JSON.stringify([{ id: "orig", title: "room", messages: [], remote: true, loaded: false, hostId: "a" }]));
     render(
-      <Chat docked assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => branchingClient()} authed
-        connection={{ tone: "online", label: "Connected", usable: true }} storageKey={storageKey}
+      <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => branchingClient()} authed
         branchable={(c) => c.id !== "orig"} />,
     );
     await loaded();

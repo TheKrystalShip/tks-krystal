@@ -8,7 +8,7 @@
 //    states them (turn frames, event-stream frames, conversations, attachments, memory, commands, push);
 //  - the transcript this chat holds: a conversation and its messages, built from frames by
 //    `reduceTurnFrame` and from stored entries by `scaffoldHistory`;
-//  - what a site passes in: the `profile`, the slots and the connection badge.
+//  - what a site passes in: the `profile`, the slots and the badge's words.
 
 export {};
 
@@ -598,12 +598,13 @@ export {};
  */
 
 /**
- * The header badge and the usable gate, decided by the site.
- * @typedef {object} Connection
- * @property {"online" | "warn" | "danger" | "muted"} tone the badge shows for any tone but `online`
- * @property {string} label
- * @property {boolean} usable whether the assistant is answering
- * @property {string | null} [message] why it is not
+ * The words of the header badge in each standing the chat measures; a standing left out is worded in
+ * English.
+ * @typedef {object} ConnectionLabels
+ * @property {string} [none] there is no assistant addressed
+ * @property {string} [checking] the first answer of `/health` is awaited
+ * @property {string} [connected] the assistant answers and its profile is registered
+ * @property {string} [unavailable] it does not answer, or its profile is not registered
  */
 
 /**
@@ -718,11 +719,22 @@ export {};
  */
 
 /**
+ * @typedef {object} AssistantSession The site's sign-in session, in the shape of `@thekrystalship/auth-client` 0.2 and later.
+ * @property {(options?: { force?: boolean }) => Promise<string | null>} fresh a bearer valid for a call, renewed when near its end, and with `force` renewed whatever its expiry says; rejects or answers nothing when nobody is signed in
+ */
+
+/**
  * @typedef {object} AssistantClientOptions
  * @property {string | (() => string)} baseUrl the assistant's address, asked on every call when a function
- * @property {() => string | null | Promise<string | null>} getToken the bearer to send, or null when nobody is signed in
- * @property {() => Promise<string | null>} [renewToken] a fresh bearer, or null when the session cannot be renewed
- * @property {() => boolean} [canRenew] whether asking `renewToken` is worth it
+ * @property {AssistantSession} session the site's sign-in session; the client gets, renews and replays with it
+ */
+
+/**
+ * What an assistant's `GET /health` answers.
+ * @typedef {object} AssistantHealth
+ * @property {string} status `ok` while the assistant is up
+ * @property {boolean} registered whether the harness holds the assistant's profile
+ * @property {string | null} [profile] the profile's hash
  */
 
 /** @typedef {{ signal?: AbortSignal }} CallOptions */
@@ -732,6 +744,7 @@ export {};
  * @typedef {object} AssistantClient
  * @property {(method: string, path: string, body?: any, opts?: RequestOptions) => Promise<any>} request a route of the product's own beside the contract's
  * @property {(opts?: CallOptions) => Promise<any>} me
+ * @property {(opts?: CallOptions) => Promise<AssistantHealth>} health the assistant's own `/health`, asked with no credential
  * @property {(opts?: CallOptions) => Promise<SpeechCapabilities>} speech
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM

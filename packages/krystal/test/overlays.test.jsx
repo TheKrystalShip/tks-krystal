@@ -112,6 +112,37 @@ describe("Dialog and Modal", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("second"));
   });
 
+  it("opens with focus off the close button, so no tooltip stands over it", async () => {
+    const user = userEvent.setup();
+    render(<Dialog title="A" onClose={() => {}}><input aria-label="field" /></Dialog>);
+    expect(document.activeElement).toBe(screen.getByLabelText("field"));
+    await user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("opens a dialog of words alone on its sheet, with no tooltip, and Tab still reaches Close", async () => {
+    const user = userEvent.setup();
+    render(<Dialog title="A" onClose={() => {}}>Nothing to press here.</Dialog>);
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("opens a ConfirmDialog on its cancel button, the least destructive choice", () => {
+    render(<ConfirmDialog title="Delete?" confirm="Delete" tone="danger" onConfirm={() => Promise.resolve()} onClose={() => {}}>Gone for good.</ConfirmDialog>);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("still closes on Escape with focus on the sheet", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Dialog title="A" onClose={onClose}>Words.</Dialog>);
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("closes with one Escape when the close button carries a Tooltip", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

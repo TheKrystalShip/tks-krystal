@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "@thekrystalship/krystal-chat/lib/assistantClient";
 
-const jwt = (expSeconds) => "h." + btoa(JSON.stringify({ exp: expSeconds })).replace(/=+$/, "") + ".s";
-const fresh = () => jwt(Math.floor(Date.now() / 1000) + 3600);
-const expired = () => jwt(Math.floor(Date.now() / 1000) - 60);
+/** A session in the auth client's shape: a held bearer, and a renewed one when forced. */
+const held = (token = "held") => ({
+  fresh: vi.fn((options) => Promise.resolve(options && options.force ? "renewed" : token)),
+});
+/** A session nobody is signed in to. */
+const signedOutSession = () => ({ fresh: vi.fn(() => Promise.reject(Object.assign(new Error("none"), { code: "none" }))) });
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -32,7 +35,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("assistant client: the person's clock", () => {
   it("names the browser's time zone on every call", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(json(200, { conversations: [] }));
     await client.conversations();
     expect(fetchMock.mock.calls[0][1].headers["X-Time-Zone"]).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -40,7 +43,7 @@ describe("assistant client: the person's clock", () => {
 
   it("sends no zone where the browser names none", async () => {
     vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => ({ resolvedOptions: () => ({}) }));
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(json(200, { conversations: [] }));
     await client.conversations();
     expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty("X-Time-Zone");
@@ -49,65 +52,50 @@ describe("assistant client: the person's clock", () => {
 });
 
 describe("assistant client: a call that may be sent twice", () => {
-  it("renews once on a 401 and sends again with the new bearer", async () => {
-    const renewToken = vi.fn().mockResolvedValue("renewed");
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh(), renewToken });
+  it("renews once on a 401, forced, and sends again with the new bearer", async () => {
+    const session = held();
+    const client = createAssistantClient({ baseUrl: "/a", session });
     fetchMock
       .mockResolvedValueOnce(json(401, { error: "expired", code: "unauthorized" }))
       .mockResolvedValueOnce(json(200, { conversations: [{ id: "c1" }] }));
     expect(await client.conversations()).toEqual([{ id: "c1" }]);
-    expect(renewToken).toHaveBeenCalledTimes(1);
+    expect(session.fresh.mock.calls).toEqual([[undefined], [{ force: true }]]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(bearerOf(fetchMock.mock.calls[0])).toBe("Bearer held");
     expect(bearerOf(fetchMock.mock.calls[1])).toBe("Bearer renewed");
   });
 
   it("does not renew a second time when the renewed bearer is refused as well", async () => {
-    const renewToken = vi.fn().mockResolvedValue("renewed");
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh(), renewToken });
+    const session = held();
+    const client = createAssistantClient({ baseUrl: "/a", session });
     fetchMock.mockResolvedValue(json(401, { error: "no", code: "unauthorized" }));
     await expect(client.conversations()).rejects.toMatchObject({ status: 401, envCode: "unauthorized" });
-    expect(renewToken).toHaveBeenCalledTimes(1);
+    expect(session.fresh.mock.calls.filter(([o]) => o && o.force)).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("reports a 401 as one when there is no renewToken", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
-    fetchMock.mockResolvedValue(json(401, { error: "Sign in.", code: "unauthorized" }));
-    await expect(client.conversations()).rejects.toMatchObject({ status: 401, userMessage: "Sign in." });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("renews a lapsed bearer before sending, so the lapsed one is never sent", async () => {
-    const renewToken = vi.fn().mockResolvedValue("renewed");
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => expired(), renewToken });
-    fetchMock.mockResolvedValue(json(200, { tools: [] }));
-    await client.tools();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(bearerOf(fetchMock.mock.calls[0])).toBe("Bearer renewed");
-  });
-
-  it("is signed out, without a request, when there is no bearer and nothing to renew with", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => null });
-    await expect(client.conversations()).rejects.toMatchObject({ status: 401 });
+  it("reports a 401 of its own, without a request, when the session answers no bearer", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: signedOutSession() });
+    await expect(client.conversations()).rejects.toMatchObject({ status: 401, userMessage: "Sign in to talk to the assistant." });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not ask to renew when canRenew says it is not worth it", async () => {
-    const renewToken = vi.fn();
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh(), renewToken, canRenew: () => false });
-    fetchMock.mockResolvedValue(json(401, { error: "no" }));
+  it("reports a 401 as one when the session cannot renew the refused bearer", async () => {
+    const session = { fresh: vi.fn((o) => (o && o.force ? Promise.reject(new Error("ended")) : Promise.resolve("held"))) };
+    const client = createAssistantClient({ baseUrl: "/a", session });
+    fetchMock.mockResolvedValue(json(401, { error: "Sign in.", code: "unauthorized" }));
     await expect(client.conversations()).rejects.toMatchObject({ status: 401 });
-    expect(renewToken).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("reports an unreachable assistant with code ECONNREFUSED", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     await expect(client.conversations()).rejects.toMatchObject({ code: "ECONNREFUSED", userMessage: "Can't reach the assistant." });
   });
 
   it("hands a wrapped list over as an array, and an empty one when the body has none", async () => {
-    const client = createAssistantClient({ baseUrl: () => "/a/", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: () => "/a/", session: held() });
     fetchMock.mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(200, { commands: [{ name: "help" }] }));
     expect(await client.conversations()).toEqual([]);
     expect(await client.commands()).toEqual([{ name: "help" }]);
@@ -125,31 +113,48 @@ describe("assistant client: a call that must not be sent twice", () => {
 
   for (const [name, run] of Object.entries(once)) {
     it(name + " is sent once and a 401 is reported, never renewed and resent", async () => {
-      const renewToken = vi.fn().mockResolvedValue("renewed");
-      const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh(), renewToken });
+      const session = held();
+      const client = createAssistantClient({ baseUrl: "/a", session });
       fetchMock.mockResolvedValue(json(401, { error: "no", code: "unauthorized" }));
       await expect(run(client)).rejects.toMatchObject({ status: 401 });
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(renewToken).not.toHaveBeenCalled();
-    });
-
-    it(name + " renews a lapsed bearer before it is spent", async () => {
-      const renewToken = vi.fn().mockResolvedValue("renewed");
-      const client = createAssistantClient({ baseUrl: "/a", getToken: () => expired(), renewToken });
-      fetchMock.mockResolvedValue(json(401, { error: "no" }));
-      await expect(run(client)).rejects.toBeTruthy();
-      expect(renewToken).toHaveBeenCalledTimes(1);
-      expect(bearerOf(fetchMock.mock.calls[0])).toBe("Bearer renewed");
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(session.fresh).toHaveBeenCalledTimes(1);
+      expect(session.fresh).toHaveBeenCalledWith(undefined);
     });
   }
+});
+
+describe("assistant client: its health", () => {
+  it("asks GET /health with no credential and hands the answer over", async () => {
+    const session = held();
+    const client = createAssistantClient({ baseUrl: "/a", session });
+    fetchMock.mockResolvedValue(json(200, { status: "ok", registered: true, profile: "abc" }));
+    expect(await client.health()).toEqual({ status: "ok", registered: true, profile: "abc" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/a/health");
+    expect(init.headers).not.toHaveProperty("Authorization");
+    expect(session.fresh).not.toHaveBeenCalled();
+  });
+
+  it("is signed-out safe: it is asked of a session with no bearer", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: signedOutSession() });
+    fetchMock.mockResolvedValue(json(200, { status: "ok", registered: false, profile: null }));
+    expect(await client.health()).toMatchObject({ registered: false });
+  });
+
+  it("rejects when the assistant is unreachable or answers an error", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(json(502, { error: "bad gateway" }));
+    await expect(client.health()).rejects.toMatchObject({ code: "ECONNREFUSED" });
+    await expect(client.health()).rejects.toMatchObject({ status: 502 });
+  });
 });
 
 describe("assistant client: the turn stream", () => {
   const frames = (type, text, seq) => ({ type, text, seq });
 
   it("delivers frames in order and ends on done", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
       { type: "turn.started", seq: 1, turnId: "t1", conversationId: "c" },
       frames("text.delta", "Hel", 2), frames("text.delta", "lo", 3),
@@ -167,7 +172,7 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("sends the prompt once, picks the turn up after the last seq when the stream drops, and delivers each frame once", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock
       .mockResolvedValueOnce(sse([
         { type: "turn.started", seq: 1, turnId: "t 1", conversationId: "c" },
@@ -189,7 +194,7 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("never sends the prompt again when the connection fails before any frame", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     // Not following a turn yet, so the reconnect is the same POST with the same messageId: the
     // assistant treats it as one turn.
@@ -201,7 +206,7 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("ends with an AbortError when the turn was cancelled", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
       { type: "turn.started", seq: 1, turnId: "t1" },
       { type: "error", seq: 2, code: "cancelled", message: "Stopped." },
@@ -212,7 +217,7 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("delivers a failed turn's error frame and resolves", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
       { type: "turn.started", seq: 1, turnId: "t1" },
       { type: "error", seq: 2, code: "assistant_failed", message: "No model." },
@@ -223,7 +228,7 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("throws the refusal before the first byte with its code and sentence", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(json(409, { error: "Too many waiting.", code: "queue-full" }));
     await expect(client.turn({ prompt: "hi" })).rejects.toMatchObject({
       status: 409, envCode: "queue-full", userMessage: "Too many waiting.",
@@ -232,14 +237,14 @@ describe("assistant client: the turn stream", () => {
   });
 
   it("reports a turn the assistant no longer holds as a network error when picking it up", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(json(404, { error: "Unknown turn.", code: "turn-unknown" }));
     await expect(client.follow("t9", { after: 5 })).rejects.toMatchObject({ code: "ECONNREFUSED" });
     expect(fetchMock.mock.calls[0][0]).toBe("/a/turns/t9/events?after=5");
   });
 
   it("ignores unknown frames and keep-alive comments", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     const enc = new TextEncoder();
     fetchMock.mockResolvedValue(new Response(new ReadableStream({
       start(c) {
@@ -257,7 +262,7 @@ describe("assistant client: the turn stream", () => {
 
 describe("assistant client: confirm", () => {
   it("posts the handle as a decision and returns the terminal result, passing progress along", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
       { type: "progress", label: "Working" },
       { type: "result", status: "confirmed", success: true, text: "Done." },
@@ -270,7 +275,7 @@ describe("assistant client: confirm", () => {
   });
 
   it("fails with the stream's own message, and when the stream ends with no result", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValueOnce(sse([{ type: "error", message: "Refused." }]));
     await expect(client.confirm({ token: "x" })).rejects.toMatchObject({ userMessage: "Refused." });
     fetchMock.mockResolvedValueOnce(sse([]));
@@ -278,7 +283,7 @@ describe("assistant client: confirm", () => {
   });
 
   it("surfaces a handle's refusal codes", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(json(410, { error: "That lapsed.", code: "confirmation-expired" }));
     await expect(client.confirm({ token: "x" })).rejects.toMatchObject({ status: 410, envCode: "confirmation-expired" });
   });
@@ -286,8 +291,7 @@ describe("assistant client: confirm", () => {
 
 describe("assistant client: speech", () => {
   it("scans a window of PCM and reads the outcome, renewing a refused bearer", async () => {
-    const renewToken = vi.fn().mockResolvedValue("renewed");
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh(), renewToken });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock
       .mockResolvedValueOnce(json(401, { error: "expired", code: "unauthorized" }))
       .mockResolvedValueOnce(json(200, { outcome: "ok", text: "hey assistant", tokens: [] }));
@@ -298,7 +302,7 @@ describe("assistant client: speech", () => {
   });
 
   it("says a line and answers the audio, or refuses with the assistant's words", async () => {
-    const client = createAssistantClient({ baseUrl: "/a", getToken: () => fresh() });
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "audio/wav" } }));
     const blob = await client.say("Your potatoes are done.");
     expect(blob.size).toBe(3);

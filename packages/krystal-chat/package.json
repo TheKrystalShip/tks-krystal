@@ -1,6 +1,6 @@
 {
   "name": "@thekrystalship/krystal-chat",
-  "version": "10.13.3",
+  "version": "11.0.0",
   "description": "The Krystal assistant chat, the assistant's settings pages and the client of the assistant wire contract.",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -42,9 +42,15 @@
     "check:types": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@thekrystalship/krystal": "10.13.3",
+    "@thekrystalship/krystal": "11.0.0",
     "lucide-react": ">=0.460.0",
     "react": "^18.3.1 || ^19.0.0",
-    "react-dom": "^18.3.1 || ^19.0.0"
+    "react-dom": "^18.3.1 || ^19.0.0",
+    "@thekrystalship/auth-client": ">=0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@thekrystalship/auth-client": {
+      "optional": true
+    }
   }
 }

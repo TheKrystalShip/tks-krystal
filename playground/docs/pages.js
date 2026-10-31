@@ -375,13 +375,13 @@ export const PAGES = [
     summary: "The reactive container every site keeps its state in, and the theme store behind the picker.",
   },
   {
-    id: "helpers", name: "Helpers", group: "State and helpers", exports: ["copyText", "pushBrowser", "fmtRelative"], examples: [],
-    summary: "Copy to the clipboard, the browser half of Web Push, and a relative time.",
+    id: "helpers", name: "Helpers", group: "State and helpers", exports: ["copyText", "pushBrowser", "fmtRelative", "registerServiceWorker"], examples: [],
+    summary: "Copy to the clipboard, the browser half of Web Push, a relative time, and the registration of the site's service worker.",
   },
 
   // The assistant chat
   {
-    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatChange", "ChatChangesDock", "ChatChangeDiff", "ChatBranchMarker", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "renderMarkdown"], examples: ["chat-frame", "chat-changes", "chat-branches"],
+    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatChange", "ChatChangesDock", "ChatChangeDiff", "ChatBranchMarker", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "assistantHealthOf", "useAssistantStanding", "forgetConversations", "renderMarkdown"], examples: ["chat-frame", "chat-changes", "chat-branches"],
     summary: "The assistant chat, the parts it is drawn from, and the client of the assistant wire contract.",
   },
   {
