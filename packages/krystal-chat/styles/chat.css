@@ -346,7 +346,7 @@
 /* Portaled to <body> with position:fixed (top/right set inline from the trigger
    rect) so the docked panel's overflow:hidden can't clip it when the dock is
    squished narrow — it floats over the page. z-index sits above the dock (60)
-   and its resizer (61), below modals/toasts (80/90). */
+   and its resizer (61), below dialogs (75), menus (80) and toasts (90). */
 .k-chat-hist__menu {
   position: fixed;
   width: 282px;

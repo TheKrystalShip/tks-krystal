@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.13.3]
+
+### Fixed
+- **A dialog stands over the dock.** `.k-backdrop` sits at z-index 75, above the dock, its handle, the
+  rail's tips and the chat's history menu, and below menus, popovers and toasts. A dialog opened from a
+  docked chat, such as "Send in a new chat?", is no longer drawn under the dock.
+
 ## [10.13.2]
 
 ### Fixed
