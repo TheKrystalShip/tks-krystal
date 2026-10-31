@@ -1,7 +1,9 @@
 // ChatMessage — one turn of the conversation. A person's message is a bubble on the right with what
-// they attached above it, its time shown under it on hover. The assistant's answer is text in the column: its Activity line, the answer,
+// they attached above it, and under it a meta row with its time, Copy and, where the chat can branch,
+// Edit: on hover or focus with a mouse, on a tap of the bubble on a touch screen. The assistant's
+// answer is text in the column: its Activity line, the answer,
 // whatever cards the product draws under it (`renderCards(msg)`, given the message when it carries
-// `cards`), and once it is finished a meta row to copy it, rate it and read its time.
+// `cards`), and once it is finished a meta row to copy it, retry it, rate it and read its time.
 //
 // `lead` marks the first assistant entry of a run — consecutive assistant-side entries with no message
 // from the person between them — and only that one carries the assistant's mark and name. A turn that
@@ -31,7 +33,7 @@ function TurnTime({ ts }) {
   );
 }
 
-function CopyAnswer({ text }) {
+function CopyButton({ text, what }) {
   const [copied, setCopied] = React.useState(null);
   React.useEffect(() => {
     if (copied === null) return undefined;
@@ -41,27 +43,40 @@ function CopyAnswer({ text }) {
   return (
     <IconButton variant="ghost" size="xs" className="k-chat-turn__copy"
       icon={copied === true ? "check" : "copy"}
-      label={copied === true ? "Copied" : copied === false ? "Couldn’t copy" : "Copy answer"}
+      label={copied === true ? "Copied" : copied === false ? "Couldn’t copy" : "Copy " + what}
       onClick={() => copyText(text).then(setCopied)} />
   );
 }
 
-function UserTurn({ msg, loadAttachment }) {
+function UserTurn({ msg, loadAttachment, onEdit, editing }) {
+  // On a touch screen the row opens on a tap of the bubble; a mouse finds it by hover and focus.
+  const [tapped, setTapped] = React.useState(false);
+  const hasMeta = !!msg.ts || !!msg.content || !!onEdit;
   return (
-    <div className="k-chat-turn k-chat-turn--user">
+    <div className={"k-chat-turn k-chat-turn--user" + (tapped ? " k-is-tapped" : "") + (editing ? " k-is-editing" : "")}>
       <ChatMessageAttachments attachments={msg.attachments} load={loadAttachment} />
       {(msg.voice || msg.content) && (
-        <div className={"k-chat-turn__bubble" + (msg.voice ? " k-chat-turn__bubble--voice" : "")}>
+        <div className={"k-chat-turn__bubble" + (msg.voice ? " k-chat-turn__bubble--voice" : "")}
+          onClick={() => setTapped((t) => !t)}>
           {msg.voice && <VoiceNoteBubble voice={msg.voice} />}
           {msg.content && <div className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>}
         </div>
       )}
-      <TurnTime ts={msg.ts} />
+      {hasMeta && (
+        <div className="k-chat-turn__meta">
+          <TurnTime ts={msg.ts} />
+          {msg.content && <CopyButton text={msg.content} what="message" />}
+          {onEdit && (
+            <IconButton variant="ghost" size="xs" className="k-chat-turn__edit" icon="pencil"
+              label="Edit message" onClick={onEdit} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnlyFeedback }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnlyFeedback, onRetry }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const answer = errorOnly ? "" : msg.content;
@@ -88,7 +103,11 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
         <div className="k-chat-turn__meta">
-          <CopyAnswer text={answer} />
+          <CopyButton text={answer} what="answer" />
+          {onRetry && (
+            <IconButton variant="ghost" size="xs" className="k-chat-turn__retry" icon="rotate-ccw"
+              label="Retry" onClick={onRetry} />
+          )}
           {/* Only an answer the assistant recorded as a turn can be rated; a command's reply has none. */}
           {(onRate || readOnlyFeedback) && msg.turnId != null && (
             <ChatFeedback
@@ -114,12 +133,15 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
  * @param {(turnId: number, rating: "up" | "down" | null, note?: string) => void} [props.onRate] Called with the record id, the rating (null clears it) and an optional note when the person rates an answer.
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
+ * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
+ * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
+ * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment }) {
-  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} />;
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, onEdit, editing, onRetry }) {
+  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} />
+      renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry} />
   );
 }
 

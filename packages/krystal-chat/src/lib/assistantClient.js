@@ -520,6 +520,9 @@ function createAssistantClient({ baseUrl, getToken, renewToken, canRenew }) {
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     deleteConversation: (id) => json("DELETE", "/conversations/" + enc(id)),
     compact: (id) => json("POST", "/conversations/" + enc(id) + "/compact"),
+    // A branch of a conversation: a new one that holds its turns through `throughRecordId` (none when
+    // that is absent) and continues from there. Sent once: a second send would start a second branch.
+    branchConversation: (id, body) => jsonOnce("POST", "/conversations/" + enc(id) + "/branches", body || {}),
     feedback: (id, turnId, body) => json("POST", "/conversations/" + enc(id) + "/turns/" + turnId + "/feedback", body),
     // The commands this caller may type, and running one. Running one is sent once: a switch given no
     // state toggles, so a second send would flip it back.

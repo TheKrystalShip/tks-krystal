@@ -10,10 +10,10 @@ import { Spinner } from "@thekrystalship/krystal";
 import { useModalBehaviour } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { fmtRelative } from "@thekrystalship/krystal";
-import { conversationTitle } from "./conversation.js";
+import { branchIndent, conversationTitle, groupConversations } from "./conversation.js";
 
 /**
- * The conversations, newest first, each opening on a press and deleted by its own button.
+ * The conversations, newest first with each branch under the chat it came from, each opening on a press and deleted by its own button.
  * @param {object} props
  * @param {import("./types.js").Conversation[]} props.convos
  * @param {string | null} props.activeId
@@ -27,15 +27,16 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role 
   return (
     <>
       {convos.length === 0 && !loading && <div className="k-chat-hist__empty">No conversations yet</div>}
-      {convos.map(c => {
+      {groupConversations(convos).map(({ convo: c, depth }) => {
         const when = c.lastActivity || c.created || 0;
         const lit = c.id === activeId;
         return (
-          <div key={c.id} className={"k-chat-hist__row" + (lit ? " k-chat-hist__row--active" : "")}>
+          <div key={c.id} className={"k-chat-hist__row" + (lit ? " k-chat-hist__row--active" : "") + (depth ? " k-chat-hist__row--branch" : "")}
+            style={branchIndent(depth)}>
             <button type="button" role={role} className="k-chat-hist__open"
               aria-current={lit ? "true" : undefined}
               onClick={() => { onPick(c.id); close(); }}>
-              <Icon name="message-square" size={14} className="k-chat-hist__icon" />
+              <Icon name={depth ? "corner-down-right" : "message-square"} size={14} className="k-chat-hist__icon" />
               <span className="k-chat-hist__title">{conversationTitle(c)}</span>
               {when > 0 && <span className="k-chat-hist__time">{fmtRelative(new Date(when))}</span>}
             </button>

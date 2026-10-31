@@ -165,6 +165,7 @@ function waitingProposal(ev) {
     expiresAt: ev.expiresAt || null,
     kind: CHANGE_KINDS.has(ev.kind) ? ev.kind : "proposal",
     ...(CHANGE_KINDS.has(ev.kind) ? { edits: Array.isArray(ev.edits) ? ev.edits : [] } : {}),
+    ...(ev.conversationId ? { conversationId: ev.conversationId } : {}),
     state: "proposed",
   };
 }
@@ -506,16 +507,103 @@ function proposalMessage(ev, profile = NO_PROFILE) {
   };
 }
 
+// ---------- branches ----------
+// A branch is a conversation that holds everything before a message of another and continues from an
+// edit of it. The cut is the record id of the last turn it keeps; absent, it keeps nothing.
+
+/** @param {import("./types.js").HistoryEntry | null | undefined} e */
+const recordOf = (e) => (e ? (e.recordId || e.turnId) : undefined);
+
 /**
- * A stored conversation's entries rebuilt into transcript messages.
+ * The index of the entry that is the last one a cut keeps, or -1 when the cut keeps nothing or names
+ * an entry the history does not hold.
+ * @param {import("./types.js").HistoryEntry[]} entries
+ * @param {number | undefined} through
+ * @returns {number}
+ */
+function cutIndex(entries, through) {
+  if (through == null) return -1;
+  return entries.findIndex((e) => recordOf(e) != null && String(recordOf(e)) === String(through));
+}
+
+/**
+ * Where a branch's marker stands among the history's entries: before the first entry the branch wrote
+ * itself, which is the one after the cut.
+ * @param {import("./types.js").HistoryEntry[]} entries
+ * @param {import("./types.js").BranchedFrom} from
+ * @returns {number}
+ */
+function markerSlot(entries, from) {
+  if (from.throughRecordId == null) return 0;
+  const cut = cutIndex(entries, from.throughRecordId);
+  if (cut >= 0) return cut + 1;
+  const own = entries.findIndex((e) => e && !e.conversationId);
+  return own >= 0 ? own : entries.length;
+}
+
+/**
+ * The entry whose message follows each branch's cut, with the branches that part there.
+ * @param {import("./types.js").HistoryEntry[]} entries
+ * @param {import("./types.js").BranchTo[] | undefined} branches
+ * @returns {Map<number, import("./types.js").BranchTo[]>}
+ */
+function branchSlots(entries, branches) {
+  const slots = new Map();
+  for (const b of branches || []) {
+    if (!b) continue;
+    const cut = b.throughRecordId == null ? -1 : cutIndex(entries, b.throughRecordId);
+    if (b.throughRecordId != null && cut < 0) continue;
+    const at = entries.findIndex((e, i) => i > cut && e && e.kind !== "checkpoint" && e.turn);
+    if (at < 0) continue;
+    slots.set(at, (slots.get(at) || []).concat(b));
+  }
+  return slots;
+}
+
+/**
+ * The record id of the last turn a branch from the message at `index` keeps: the nearest recorded
+ * answer before it, or undefined when nothing recorded comes first.
+ * @param {import("./types.js").Message[]} messages
+ * @param {number} index
+ * @returns {number | undefined}
+ */
+function branchCut(messages, index) {
+  for (let i = index - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m && m.role === "assistant" && m.turnId != null) return m.turnId;
+  }
+  return undefined;
+}
+
+/**
+ * The message an answer replies to: the nearest person's message before it, or -1.
+ * @param {import("./types.js").Message[]} messages
+ * @param {number} index The answer's place in the transcript.
+ * @returns {number}
+ */
+function askedBy(messages, index) {
+  for (let i = index - 1; i >= 0; i--) if (messages[i] && messages[i].role === "user") return i;
+  return -1;
+}
+
+/**
+ * A stored conversation's entries rebuilt into transcript messages. A branch's `branchedFrom` puts its
+ * marker where the two chats part, and an original's `branches` put theirs under the message each was
+ * sent from.
  * @param {import("./types.js").HistoryEntry[] | undefined} entries
  * @param {import("./types.js").Profile} [profile]
+ * @param {{ branchedFrom?: import("./types.js").BranchedFrom | null, branches?: import("./types.js").BranchTo[] }} [branching]
  * @returns {import("./types.js").Message[]}
  */
-function scaffoldHistory(entries, profile = NO_PROFILE) {
+function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
   const out = [];
   if (!Array.isArray(entries)) return out;
+  const from = branching.branchedFrom || null;
+  const fromSlot = from ? markerSlot(entries, from) : -1;
+  const toSlots = branchSlots(entries, branching.branches);
+  const fromMarker = () => out.push({ role: "branchFrom", from });
   entries.forEach((e, ei) => {
+    if (from && ei === fromSlot) fromMarker();
     if (!e) return;
     if (e.kind === "checkpoint") {
       out.push({ role: "checkpoint", label: "Conversation compacted to save context", at: e.createdAt });
@@ -527,6 +615,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
     if (Array.isArray(t.attachments) && t.attachments.length > 0) userMsg.attachments = t.attachments;
     if (e.startedAt) userMsg.ts = Date.parse(e.startedAt) || undefined;
     out.push(userMsg);
+    const parted = toSlots.get(ei);
+    if (parted) out.push({ role: "branchTo", branches: parted });
     /** @type {import("./types.js").Message} */
     const bubble = { role: "assistant", content: t.final || "", ts: Date.parse(e.createdAt) || undefined };
     // How long the answer took, as the assistant recorded it: from the prompt arriving to the entry
@@ -568,6 +658,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
       if (!c) return;
       out.push(waitingProposal(c));
       const waiting = out[out.length - 1];
+      // A decision on a record the conversation inherits is taken against the conversation that made it.
+      if (e.conversationId) waiting.conversationId = e.conversationId;
       // What became of it rides on the confirmation, or beside it on the tool.
       const resolution = c.resolution || tl.resolution;
       if (resolution) {
@@ -580,6 +672,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
       }
     });
   });
+  if (from && fromSlot >= entries.length) fromMarker();
   return out;
 }
 
@@ -596,7 +689,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE) {
  * @returns {import("./types.js").Message[]}
  */
 function scaffoldConversation(data, profile = NO_PROFILE) {
-  const out = scaffoldHistory(data && data.entries, profile);
+  const out = scaffoldHistory(data && data.entries, profile, data || {});
   const pending = (data && data.pending) || [];
   for (const ev of pending) out.push(proposalMessage(ev, profile));
   return out;
@@ -692,10 +785,74 @@ function adoptServerConversation(s, hostId) {
     turns: typeof s.turnCount === "number" ? s.turnCount : undefined,
     think: typeof s.think === "boolean" ? s.think : undefined,
     autorun: typeof s.autorun === "boolean" ? s.autorun : undefined,
+    branchedFrom: s.branchedFrom || undefined,
     hostId,
     remote: true,
     loaded: false,
   };
+}
+
+// ---------- the list, with branches under their originals ----------
+/**
+ * One row of the conversation list.
+ * @typedef {object} ConversationRow
+ * @property {import("./types.js").Conversation} convo
+ * @property {number} depth 0 for a chat on its own or an original, 1 for a branch of it, and so on
+ */
+
+/**
+ * The conversation list as it is drawn: each branch directly under the chat it came from, indented by
+ * how far it is from the original. The list arrives newest activity first, and a family (an original
+ * with everything branched from it) takes the place of its newest member, so a busy branch brings its
+ * original up with it. A branch whose original is deleted or not in the list stands at the top level.
+ * @param {import("./types.js").Conversation[]} convos
+ * @returns {ConversationRow[]}
+ */
+function groupConversations(convos) {
+  const byId = new Map(convos.map((c) => [c.id, c]));
+  const order = new Map(convos.map((c, i) => [c.id, i]));
+  /** @type {Map<string, import("./types.js").Conversation[]>} */
+  const children = new Map();
+  const roots = [];
+  for (const c of convos) {
+    const parent = c.branchedFrom && !c.branchedFrom.deleted ? byId.get(c.branchedFrom.conversationId) : undefined;
+    if (parent && parent !== c) children.set(parent.id, (children.get(parent.id) || []).concat(c));
+    else roots.push(c);
+  }
+  /** @type {Map<string, number>} */
+  const first = new Map();
+  const reach = (c, seen) => {
+    if (first.has(c.id)) return first.get(c.id);
+    if (seen.has(c.id)) return order.get(c.id);
+    seen.add(c.id);
+    const at = Math.min(order.get(c.id), ...(children.get(c.id) || []).map((k) => reach(k, seen)));
+    first.set(c.id, at);
+    return at;
+  };
+  const byPlace = (a, b) => reach(a, new Set()) - reach(b, new Set());
+  /** @type {ConversationRow[]} */
+  const rows = [];
+  const placed = new Set();
+  const place = (c, depth) => {
+    if (placed.has(c.id)) return;
+    placed.add(c.id);
+    rows.push({ convo: c, depth });
+    (children.get(c.id) || []).slice().sort(byPlace).forEach((k) => place(k, depth + 1));
+  };
+  roots.sort(byPlace).forEach((c) => place(c, 0));
+  // A ring of branches has no original to start from: each stands on its own.
+  convos.forEach((c) => place(c, 0));
+  return rows;
+}
+
+/**
+ * The style that indents a list row by how far it is from its original (`--k-branch-depth`, read by
+ * the list sheets), or none for a chat that is not a branch. Depth stops growing at three levels.
+ * @param {number} depth
+ * @returns {import("react").CSSProperties | undefined}
+ */
+function branchIndent(depth) {
+  return depth > 0 ? /** @type {any} */ ({ "--k-branch-depth": Math.min(depth, 3) }) : undefined;
 }
 
 /**
@@ -717,6 +874,7 @@ function mergeServerConversations(local, serverList, hostId) {
       // The NAME overwrites, like the switches below and for the same reason: the assistant is what
       // names a conversation, and what is held here is only ever a record of what it last said.
       if (s.title) patch.title = s.title;
+      if (s.branchedFrom) patch.branchedFrom = s.branchedFrom;
       if (!existing.hostId) patch.hostId = hostId;
       // When it was last spoken in OVERWRITES: the assistant holds every surface's turns, and this
       // browser only ever saw its own. A conversation carried on from a phone is stale here by
@@ -752,4 +910,5 @@ export {
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,
+  groupConversations, branchIndent, branchCut, askedBy,
 };

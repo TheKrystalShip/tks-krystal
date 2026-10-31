@@ -109,4 +109,37 @@ function editTotals(edits) {
   return { added, removed };
 }
 
-export { isChange, changeStanding, changeWords, numberedDiff, editTotals };
+/**
+ * @typedef {object} Holding
+ * @property {import("./types.js").Message} msg The `command` entry that acted.
+ * @property {"Kept" | "Done"} outcome How it stands, in a word.
+ */
+
+/**
+ * What the conversation did after the message at `index` that still holds in the world, which a new
+ * chat starting from that message does not rewind: a change that is done and not undone, an edit that
+ * was kept, and a proposal that was confirmed and ran. An edit nobody decided was never written and a
+ * declined, expired or failed proposal never ran, so neither holds.
+ * @param {import("./types.js").Message[]} messages The open transcript.
+ * @param {number} index The message the new chat starts from.
+ * @returns {Holding[]}
+ */
+function holdsAfter(messages, index) {
+  /** @type {Holding[]} */
+  const held = [];
+  for (let i = index + 1; i < messages.length; i++) {
+    const m = messages[i];
+    if (!m || m.role !== "command") continue;
+    if (m.kind === "edit") {
+      if (m.state === "kept") held.push({ msg: m, outcome: "Kept" });
+    } else if (m.kind === "change") {
+      if (m.state !== "undone") held.push({ msg: m, outcome: m.state === "kept" ? "Kept" : "Done" });
+    } else if (m.state === "confirmed") {
+      const verdict = messages.find((v) => v.role === "verify" && v.cmdId != null && v.cmdId === m.cmdId);
+      if (!(verdict && verdict.result && verdict.result.ok === false)) held.push({ msg: m, outcome: "Done" });
+    }
+  }
+  return held;
+}
+
+export { isChange, changeStanding, changeWords, numberedDiff, editTotals, holdsAfter };

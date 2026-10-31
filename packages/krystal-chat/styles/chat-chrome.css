@@ -374,6 +374,11 @@
   background: var(--veil-1);
 }
 
+/* A branch stands under the chat it came from. */
+.k-chat-hist__row--branch {
+  margin-left: calc(var(--k-branch-depth, 0) * 14px);
+}
+
 .k-chat-hist__row--active,
 .k-chat-hist__row--active:hover {
   background: var(--krystal-teal-dim);

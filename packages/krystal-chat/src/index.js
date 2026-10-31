@@ -14,8 +14,9 @@ export {
   ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
 } from "./chat/ChatMessageParts.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
-export { isChange, changeStanding, changeWords, numberedDiff, editTotals } from "./chat/changes.js";
+export { isChange, changeStanding, changeWords, numberedDiff, editTotals, holdsAfter } from "./chat/changes.js";
 export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge } from "./chat/ChatCard.jsx";
+export { ChatBranchMarker } from "./chat/ChatBranch.jsx";
 export { ChatMessage } from "./chat/ChatMessage.jsx";
 export { ChatThread } from "./chat/ChatThread.jsx";
 export { ChatMessageAttachments, ComposerAttachments, ChatLightbox } from "./chat/ChatAttachments.jsx";
@@ -31,5 +32,5 @@ export {
   NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
   proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
-  adoptServerConversation, mergeServerConversations,
+  adoptServerConversation, mergeServerConversations, groupConversations, branchCut, askedBy,
 } from "./chat/conversation.js";

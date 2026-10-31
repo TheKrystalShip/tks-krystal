@@ -76,4 +76,5 @@ export const EXAMPLES = {
   "chat-card": E.ChatCardExamples,
   "chat-frame": E.ChatFrameExamples,
   "chat-changes": fromSection("chat-changes"),
+  "chat-branches": fromSection("chat-branches"),
 };

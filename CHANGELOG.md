@@ -1,5 +1,35 @@
 # Changelog
 
+## [10.13.0]
+
+### Added
+- **Edit a message and send it again as a branch.** Under a message of the person's: its time, Copy and
+  Edit, on hover and focus with a mouse and on a tap of the bubble on a touch screen. Edit puts the
+  message and its attachments in the composer, outlines the bubble it replaces and puts a strip, "Editing
+  a message", on the composer's top edge (below the changes dock when both show); the cross or Escape
+  stops editing, a draft that was in the composer comes back, and editing another message replaces the
+  edit. A voice message enters as its transcript.
+- **One warning on Send**, a `ConfirmDialog` "Send in a new chat?": the new chat starts from this message
+  and the original stays as it is; what the original did after the message that still holds, each with
+  its outcome (`holdsAfter(messages, index)`: changes not undone, kept edits, confirmed proposals, never
+  an undecided edit); and, when a turn is running, that it stops first. Confirming stops that turn the
+  way the composer's Stop does, creates the branch (`client.branchConversation`), switches to it and
+  posts the turn there. Cancel returns to the composer with the text kept.
+- **Retry** (`rotate-ccw`) in an answer's meta row beside Copy goes straight to the same warning and
+  branches with the message unchanged.
+- **`ChatBranchMarker`**, one component for both sides: "Branched from *title*" before the first message a
+  branch wrote itself, "Branched to *title*" under the message a branch was sent from, "N branches" opening
+  to them, and "Branched from a deleted chat", unlinked. `ChatThread` draws the `branchFrom` and
+  `branchTo` entries `scaffoldHistory` builds from a conversation's `branchedFrom` and `branches`, and
+  takes `onEdit`, `onRetry`, `editingIndex` and `onOpenConversation`.
+- **The conversation list groups branches** (`groupConversations`): a branch stands under its original,
+  indented, in the place its family's newest member gives it; one whose original is deleted or not listed
+  stands at the top level. The history popover and sheet, the rail and the site's list targets all draw it.
+- **`client.branchConversation(id, { throughRecordId })`** in `createAssistantClient`, sent once. A client
+  without it offers no Edit or Retry, and `Chat`'s `branchable(conversation)` narrows them further.
+- A decision on a change or proposal that a branch inherits is taken against the conversation that holds
+  it (`HistoryEntry.conversationId`, carried as the entry's `conversationId`).
+
 ## [10.12.2]
 
 ### Fixed

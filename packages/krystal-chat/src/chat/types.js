@@ -30,7 +30,7 @@ export {};
 /** @typedef {{ type: "tool.start", seq?: number, id: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartFrame */
 /** @typedef {{ type: "progress", seq?: number, id?: string | number, tool?: string, label: string, status: "active", key?: string }} ProgressFrame */
 /** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
-/** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[] }} ProposalFrame */
+/** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], conversationId?: string }} ProposalFrame */
 /** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
 /** @typedef {{ type: "error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} ErrorFrame */
@@ -112,7 +112,7 @@ export {};
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
 /** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null }} EventTurnStarted */
 /** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" }} EventTurnEnded */
-/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback" }} EventConversation */
+/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean, autorun?: boolean }} EventSwitches */
 /** @typedef {{ type: "proposal.staged" | "proposal.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventProposal */
 /** @typedef {{ type: "proposal.resolved", seq?: number, origin?: string, conversationId: string, handle: string, status: "confirmed" | "declined" | "expired" | "failed", result?: string, at?: number }} EventProposalResolved */
@@ -136,6 +136,25 @@ export {};
  * @property {number} turnCount
  * @property {boolean} think
  * @property {boolean} [autorun]
+ * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of; absent on a conversation that is not a branch
+ */
+
+/**
+ * Where a branch parted from the conversation it came from. `conversationId` and `title` are empty
+ * when that conversation is deleted.
+ * @typedef {object} BranchedFrom
+ * @property {string} conversationId
+ * @property {string} title
+ * @property {boolean} [deleted]
+ * @property {number} [throughRecordId] the record id of the last turn the branch keeps; absent when it keeps nothing
+ */
+
+/**
+ * A branch of a conversation, as the original lists it.
+ * @typedef {object} BranchTo
+ * @property {string} conversationId
+ * @property {string} title
+ * @property {number} [throughRecordId] the record id of the last turn the branch keeps; absent when it keeps nothing
  */
 
 /**
@@ -160,6 +179,7 @@ export {};
  * A proposal a stored tool left waiting on the person.
  * @typedef {object} StoredConfirmation
  * @property {string} handle
+ * @property {string} [conversationId] the conversation that holds it, when that is not the one that restates it
  * @property {string} verb
  * @property {string} [subject]
  * @property {string} [target]
@@ -216,6 +236,7 @@ export {};
  * @property {string} [createdAt]
  * @property {number} [recordId] the id feedback names
  * @property {number} [turnId]
+ * @property {string} [conversationId] the conversation that holds the record, on an entry a branch inherits from its original; absent on the conversation's own entries
  * @property {{ rating?: "up" | "down", note?: string | null }} [feedback]
  */
 
@@ -227,6 +248,8 @@ export {};
  * @property {boolean} [autorun]
  * @property {HistoryEntry[]} entries
  * @property {CommandProposedFrame[]} [pending]
+ * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
+ * @property {BranchTo[]} [branches] this conversation's own branches that are not deleted, oldest first
  */
 
 /**
@@ -473,6 +496,8 @@ export {};
  *   in as `verify`.
  * - `verify`: what a confirmed action came to: `id`, `cmdId`, `action`, `state`, `result`, `progress`, `at`.
  * - `question`: `id`, `questions`, `state`.
+ * - `branchFrom`: where a branch parted from its original: `from` (a `BranchedFrom`).
+ * - `branchTo`: where the original parted into branches, under the message each was sent from: `branches`.
  * - `system`, `scope`, `checkpoint`, `toggle`, `day`: events about the conversation: `kind`, `label`,
  *   `name`, `toggle`, `on`, `at`.
  * - `commandHelp`, `commandTools`: the cards `/help` and `/tools` leave: `commands`, `tools`.
@@ -501,6 +526,9 @@ export {};
  * @property {number} [waiting] turns ahead of this one
  * @property {"clearing" | "summarizing"} [compacting] the stage of a context compaction in progress
  * @property {string} [cmdId] correlates a proposal with its outcome
+ * @property {string} [conversationId] the conversation that holds a proposal, change or edit this conversation inherits; a decision on it is taken there
+ * @property {BranchedFrom} [from] what a `branchFrom` entry marks
+ * @property {BranchTo[]} [branches] what a `branchTo` entry lists
  * @property {string} [verb] what a proposed action does, as the assistant names it
  * @property {string} [subject] what a proposed action acts on, as a name
  * @property {string | null} [subjectId] the identifier of a proposal's subject
@@ -550,6 +578,7 @@ export {};
  * @property {boolean} [remote]
  * @property {boolean} [loaded] whether the transcript has been fetched
  * @property {boolean} [stale] whether the transcript is known to be behind
+ * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
  */
 
 /**
@@ -711,6 +740,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} deleteConversation
+ * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a branch of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Edit or Retry
  * @property {(id: string) => Promise<CompactResult>} compact
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands

@@ -227,6 +227,18 @@
   color: var(--fg-1);
 }
 
+/* A branch stands under the chat it came from. */
+.k-chat-rail__item--branch,
+.k-chat-list__item--branch,
+.k-chat-convos__item--branch {
+  margin-left: calc(var(--k-branch-depth, 0) * 14px);
+}
+
+.k-chat-convos__branch {
+  flex-shrink: 0;
+  color: var(--fg-3);
+}
+
 .k-chat-rail__item--active {
   background: var(--surface-3);
   color: var(--fg-1);

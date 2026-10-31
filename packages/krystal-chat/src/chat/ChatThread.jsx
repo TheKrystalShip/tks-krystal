@@ -11,11 +11,18 @@
 // between timestamped entries, and above the first one when that is not today.
 // `onUseCommand(name)` is handed to the /help card's Use buttons, and `loadAttachment(attachment)` reads
 // a sent attachment back for the bubble that shows it.
+//
+// Branching is offered through `onEdit(index)` and `onRetry(index)`: a person's message gains Edit and a
+// recorded answer gains Retry, each handed its place in `messages`. `editingIndex` outlines the message
+// being edited, and `onOpenConversation(id)` follows the branch markers (`branchFrom`, `branchTo`) to
+// the other conversation.
 
 import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
 import { ChatMessage } from "./ChatMessage.jsx";
 import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
+import { ChatBranchMarker } from "./ChatBranch.jsx";
+import { askedBy } from "./conversation.js";
 
 const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
 
@@ -33,10 +40,14 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {(msg: import("./types.js").Message, answers: import("./types.js").Answer[]) => void} [props.onAnswer] Called with the question message and the person's answers when they answer an asked question.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer; without it the line is only read.
+ * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
+ * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
+ * @param {number | null} [props.editingIndex] The place of the message being edited, outlined.
+ * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a branch marker names; without it the marker is only read.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, loadAttachment, onOpenMemory,
+  onAnswer, loadAttachment, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation,
 }) {
   // Questions are answerable while they are the last thing said: once the person has written
   // something else beneath them, they stay on the page as plain text.
@@ -65,7 +76,10 @@ function ChatThread({
     if (m.role !== "user") runLed = true;
     return (
       <ChatMessage key={i} msg={m} lead={lead} user={user} assistantName={assistantName}
-        renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment} />
+        renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
+        onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
+        editing={editingIndex === i}
+        onRetry={onRetry && m.role === "assistant" && m.turnId != null && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined} />
     );
   };
 
@@ -92,6 +106,10 @@ function ChatThread({
           ? <ChatCommandTools key={i} msg={m} />
         : m.role === "command"
           ? commandEntry(m, i)
+        : m.role === "branchFrom"
+          ? <ChatBranchMarker key={i} from={m.from} onOpen={onOpenConversation} />
+        : m.role === "branchTo"
+          ? <ChatBranchMarker key={i} branches={m.branches} onOpen={onOpenConversation} />
         : m.role === "question"
           ? <ChatQuestions key={i} msg={m} onAnswer={onAnswer}
               open={!!onAnswer && m.state === "open" && i > lastUser} />

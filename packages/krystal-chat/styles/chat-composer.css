@@ -197,9 +197,59 @@
   background: var(--surface-2);
 }
 
-.k-chat-changes + .k-chat-composer__box {
+.k-chat-changes + .k-chat-composer__box,
+.k-chat-composer__edit + .k-chat-composer__box {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+}
+
+/* The strip on the box's top edge while a message is edited: nearest the box when the dock is up too. */
+.k-chat-composer__edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 2px 2px 12px;
+  border: var(--edge-strong);
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+
+.k-chat-changes + .k-chat-composer__edit {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* What still holds after the message, in the warning that Send raises. */
+.k-chat-holds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-chat-holds__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.k-chat-holds__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.k-chat-holds__outcome {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
 }
 
 /* A press on the row or the sheet's head is a drag, never a text selection or a browser menu. */

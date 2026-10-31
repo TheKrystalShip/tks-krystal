@@ -64,15 +64,19 @@
   white-space: nowrap;
 }
 
-/* The time under your message is there when you look for it. */
-.k-chat-turn--user .k-chat-turn__time {
-  opacity: 0;
-  transition: opacity var(--d-fast) var(--ease-out);
+/* Under your message: its time, Copy and Edit, on the right and there when you look for them. */
+.k-chat-turn--user .k-chat-turn__meta {
+  justify-content: flex-end;
+  margin-top: 0;
 }
 
-.k-chat-turn--user:hover .k-chat-turn__time,
-.k-chat-turn--user:focus-within .k-chat-turn__time {
-  opacity: 1;
+.k-chat-turn--user .k-chat-turn__meta > .k-chat-turn__time {
+  margin: 0 6px 0 0;
+}
+
+/* The message being edited is outlined until the edit stops. */
+.k-chat-turn--user.k-is-editing .k-chat-turn__bubble {
+  outline: var(--edge-accent);
 }
 
 /* ---- the assistant's answer ---- */
@@ -587,6 +591,11 @@
     width: 30px;
     height: 30px;
   }
+
+  /* A touch screen has no pointing: the row under your message opens on a tap of the bubble. */
+  .k-chat-turn--user:not(.k-is-tapped):not(.k-is-editing) .k-chat-turn__meta {
+    display: none;
+  }
 }
 
 @container chatturn (max-width: 560px) {
@@ -714,4 +723,81 @@ span.k-chat-attachment--sent {
   .k-chat-turn__picture,
   .k-chat-turn__picture-wait { width: 104px; height: 104px; }
 }
+/* ---- where a conversation and its branch part ---- */
+.k-chat-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: var(--lh-snug);
+  color: var(--fg-3);
+}
+
+/* Under the message a branch was sent from, close to it. */
+.k-chat-turn--user + .k-chat-branch {
+  margin-top: -16px;
+}
+
+.k-chat-branch__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.k-chat-branch__line::before,
+.k-chat-branch__line::after {
+  content: "";
+  flex: 1;
+  height: 0;
+  border-top: var(--edge);
+}
+
+.k-chat-branch__mark {
+  flex-shrink: 0;
+}
+
+.k-chat-branch__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-chat-branch__title {
+  color: var(--fg-2);
+}
+
+.k-chat-branch__link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.k-chat-branch__link:hover {
+  color: var(--krystal-teal);
+}
+
+.k-chat-branch__link:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-chat-branch__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
 }

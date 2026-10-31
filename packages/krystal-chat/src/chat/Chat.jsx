@@ -2,7 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@thekrystalship/krystal";
 import { Button, IconButton } from "@thekrystalship/krystal";
-import { Notice } from "@thekrystalship/krystal";
+import { ConfirmDialog, Notice } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
 import { Toggle } from "@thekrystalship/krystal";
@@ -17,11 +17,11 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, answersText,
+  settleProposal, answersText, groupConversations, branchIndent, branchCut, askedBy,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
-import { isChange } from "./changes.js";
+import { holdsAfter, isChange } from "./changes.js";
 import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
 import { resolveCommand, suggestFor } from "./chatCommands.js";
@@ -294,6 +294,7 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
  * @param {string | string[]} [props.triggers] what a person says to address the assistant hands-free; several, comma-separated or a list, all equal
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
  * @param {string} [props.memoryKeyPlaceholder] The placeholder in the name field of a memory being written.
+ * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether Edit and Retry are offered in a conversation; they are offered in every conversation of an assistant whose client can branch (`branchConversation`), and a site excludes the ones keyed to a room.
  */
 function Chat({
   user, docked, seed, onClose,
@@ -359,6 +360,9 @@ function Chat({
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
   MemoryBodyEditor, memoryKeyPlaceholder,
+  // Edit and Retry start a branch, which an assistant whose client has `branchConversation` can do;
+  // `branchable` narrows that to the conversations a message may be edited in.
+  branchable,
 }) {
   const conn = connection || { tone: "muted", label: "No assistant", usable: false, message: null };
   const asPage = layout === "page";
@@ -461,6 +465,8 @@ function Chat({
 
   const scrollRef = React.useRef(null);
   const abortRef  = React.useRef(null);
+  // Resolvers of whoever waits for this surface's own turn request to end (a branch that stops it first).
+  const turnSettledRef = React.useRef(/** @type {(() => void)[]} */ ([]));
   // Read where a callback defined above `loadTurns` needs it, without rebuilding that callback.
   const loadTurnsRef = React.useRef(() => {});
 
@@ -1016,6 +1022,7 @@ function Chat({
         setConvos(prev => prev.map((x) => {
           if (x.id !== c.id) return x;
           const next = { ...x, think: !!(data && data.think), autorun: !!(data && data.autorun) };
+          if (data && data.branchedFrom) next.branchedFrom = data.branchedFrom;
           return wantsHistory
             ? { ...next, messages: scaffoldConversation(data, profile), loaded: true, stale: false }
             : next;
@@ -1293,6 +1300,9 @@ function Chat({
       setBusy(false);
       resumedRef.current = false;
       abortRef.current = null;
+      const waiting = turnSettledRef.current;
+      turnSettledRef.current = [];
+      waiting.forEach((resolve) => resolve());
       // The turn this request opened has ended for this surface; the event stream's word may follow, or
       // may not have been heard, and the composer must not wait on it.
       if (ownTurnIdRef.current) { noteTurnEnded(ownTurnIdRef.current); ownTurnIdRef.current = null; }
@@ -1316,6 +1326,8 @@ function Chat({
   };
 
   const send = async (override, voiceMeta) => {
+    // Send while a message is being edited asks once, then sends it in a new chat.
+    if (editing && typeof override !== "string" && !voiceMeta) { sendEdited(); return; }
     const text = (typeof override === "string" ? override : input).trim();
     // What is attached goes with a message typed here, never with a suggestion or a voice note sent
     // past it, and not while a file is still on its way.
@@ -1444,6 +1456,128 @@ function Chat({
     ? liveTurn.queued
     : openHere.filter(t => t.state === "queued" && t.turnId !== ownTurnIdRef.current)
       .map((t) => ({ turnId: t.turnId, prompt: t.prompt, ahead: openHere.indexOf(t) })));
+
+  // ===== Branching: Edit and Retry =====
+  // Sending an edited message, or a message again, starts a new conversation that holds everything
+  // before it (`POST /conversations/{id}/branches`) and posts the turn there as any turn is posted. The
+  // original stays as it was. Offered where the assistant's client can branch and the conversation may
+  // be (`branchable`); a transcript under review never gets here.
+  const branchClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
+  const canBranch = !!(branchClient && typeof branchClient.branchConversation === "function" && active
+    && (!branchable || branchable(active)));
+  // The message being edited, by its place among the person's messages: the transcript is rebuilt from
+  // the assistant's record on a re-read, which moves entries between messages and leaves their order.
+  // `{ convId, ordinal }`, or null.
+  const [editing, setEditing] = React.useState(null);
+  // The composer's text and files as they stood when editing began, put back when it stops.
+  const draftAside = React.useRef(null);
+  // The send waiting on the warning: `{ convId, ordinal, text, attachments }`, or null.
+  const [branchAsk, setBranchAsk] = React.useState(null);
+  const userAt = (messages, ordinal) => {
+    let n = -1;
+    for (let i = 0; i < messages.length; i++) if (messages[i].role === "user" && ++n === ordinal) return i;
+    return -1;
+  };
+  const ordinalOf = (messages, index) => messages.slice(0, index).filter(m => m.role === "user").length;
+  const editingIndex = editing && active && active.id === editing.convId ? userAt(active.messages, editing.ordinal) : -1;
+
+  // Files added to the composer while editing are the edit's own: stopping drops them, and sending
+  // keeps them (`sent`), since the message in the new chat shows their previews.
+  const dropAdded = () => attachedRef.current.forEach(a => {
+    if (a.edited) return;
+    a.ctrl.abort();
+    if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+  });
+  const stopEditing = (sent = false) => {
+    if (!editing) return;
+    if (!sent) dropAdded();
+    const aside = draftAside.current;
+    draftAside.current = null;
+    setEditing(null);
+    setInput(aside ? aside.input : "");
+    setAttached(aside ? aside.attached : []);
+    setTimeout(() => { if (taRef.current) taRef.current.style.height = "auto"; }, 0);
+  };
+  // Leaving the conversation leaves the edit.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the switch only; stopEditing reads the edit it is called with
+  React.useEffect(() => { if (editing && editing.convId !== activeId) stopEditing(); }, [activeId]);
+
+  const startEdit = (index) => {
+    const msg = active && active.messages[index];
+    if (!canBranch || !msg || msg.role !== "user") return;
+    // A draft is set aside once: editing another message replaces the edit, not the draft.
+    if (!editing) draftAside.current = { input, attached: attachedRef.current };
+    else dropAdded();
+    setEditing({ convId: active.id, ordinal: ordinalOf(active.messages, index) });
+    setAttached((msg.attachments || []).filter(a => a.id).map(a => ({
+      key: uid(), name: a.name, kind: a.kind, previewUrl: null, status: "ready", progress: 1, info: a,
+      ctrl: new AbortController(), edited: true,
+    })));
+    draft(msg.content || "");
+  };
+
+  // The warning is raised for the message at `ordinal` with the words and files it is to be sent with.
+  const askBranch = (ordinal, text, attachments) => {
+    if (!canBranch) return;
+    setBranchAsk({ convId: activeId, ordinal, text, attachments });
+  };
+  const sendEdited = () => {
+    if (!editing || !canSend) return;
+    askBranch(editing.ordinal, input.trim(), readyAttached.map(a => ({ ...a.info, localUrl: a.previewUrl || undefined })));
+  };
+  const retry = (answerIndex) => {
+    const at = askedBy(active.messages, answerIndex);
+    const asked = at >= 0 ? active.messages[at] : null;
+    if (!asked) return;
+    askBranch(ordinalOf(active.messages, at), asked.content || "", (asked.attachments || []).filter(a => a.id));
+  };
+
+  // What the warning says: where the new chat starts, what still holds from after it, and whether a
+  // turn is stopped first.
+  const askedAt = branchAsk && active && active.id === branchAsk.convId ? userAt(active.messages, branchAsk.ordinal) : -1;
+  const holds = askedAt >= 0 ? holdsAfter(active.messages, askedAt) : [];
+
+  // Stops the turn running on the open conversation the way the composer's Stop does, and waits for
+  // this surface's own request for it to end, so the new turn does not share its bookkeeping.
+  const stopForBranch = async () => {
+    const own = abortRef.current;
+    const ended = own ? new Promise((resolve) => { turnSettledRef.current.push(() => resolve(undefined)); }) : null;
+    stop();
+    if (own) { own.abort(); await ended; }
+  };
+
+  const confirmBranch = async () => {
+    const hostId = assistantHost && assistantHost.id;
+    const ask = branchAsk;
+    const from = active;
+    const at = ask && from && from.id === ask.convId ? userAt(from.messages, ask.ordinal) : -1;
+    if (!hostId || at < 0) return { refusal: "That message is no longer in this chat." };
+    const client = clientFor(hostId);
+    // Where the new chat parts is decided before anything stops: the last recorded turn before the message.
+    const through = branchCut(from.messages, at);
+    if (turnRunning) await stopForBranch();
+    let branch;
+    try {
+      const info = await client.branchConversation(from.id, through === undefined ? {} : { throughRecordId: through });
+      const adopted = adoptServerConversation(info, hostId);
+      const data = await client.conversation(adopted.id);
+      branch = {
+        ...adopted, loaded: true, stale: false,
+        think: !!(data && data.think), autorun: !!(data && data.autorun),
+        branchedFrom: (data && data.branchedFrom) || adopted.branchedFrom,
+        messages: scaffoldConversation(data, profile),
+      };
+    } catch (e) {
+      return { refusal: (e && e.userMessage) || "The new chat couldn\u2019t be started." };
+    }
+    setConvos(prev => [branch, ...prev.filter(c => c.id !== branch.id)]);
+    setActiveId(branch.id);
+    stopEditing(true);
+    sendLive(branch.id, ask.text, { role: "user", content: ask.text, ts: Date.now(),
+      ...(ask.attachments.length ? { attachments: ask.attachments } : {}) },
+      undefined, ask.attachments.map(a => a.id));
+    return undefined;
+  };
 
   // Run one command at the assistant and render what it answered. The assistant performs every command it
   // lists, so there is no client-side branch on WHAT a command does — only on what its result
@@ -1606,7 +1740,7 @@ function Chat({
       resolveVerify({ ok: false, headline: "This action has expired \u2014 ask the assistant to propose it again.", lines: [] });
       return;
     }
-    clientFor(hostId).confirm({ token: card.token, conversationId: activeId }, { onProgress }).then(
+    clientFor(hostId).confirm({ token: card.token, conversationId: card.conversationId || activeId }, { onProgress }).then(
       resp => resolveVerify(profile.verdict(card, serverName, resp)),
       err => {
         const expired = err && err.code === 401;
@@ -1639,7 +1773,7 @@ function Chat({
     const patch = (fields) => setMessages(msgs =>
       msgs.map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, ...fields } : m)));
     if (!hostId || !card.token) { patch({ state: "expired" }); return; }
-    clientFor(hostId).confirm({ token: card.token, decision: "decline", conversationId: activeId }).then(
+    clientFor(hostId).confirm({ token: card.token, decision: "decline", conversationId: card.conversationId || activeId }).then(
       () => patch({ state: "declined", error: null }),
       err => {
         const refusal = err && err.envCode;
@@ -1648,7 +1782,8 @@ function Chat({
       });
   };
 
-  // Keep or undo a change or an edit: the decision goes back with its handle and its conversation, by
+  // Keep or undo a change or an edit: the decision goes back with its handle and the conversation that
+  // holds it (an entry a branch inherits is held by the original), by
   // which the assistant finds it however long ago it was made, and the entry says how it ended,
   // `failed` with the reason included. An undo streams its steps under the spinner. A refusal leaves
   // it undecided with the reason. Each patch lands on the conversation the entry is in, whichever is
@@ -1663,7 +1798,7 @@ function Chat({
     if (!hostId || !card.token) { patch({ error: "This can’t be decided here." }); return Promise.resolve("proposed"); }
     patch({ state: "deciding", decision, progress: null, error: null });
     const onProgress = (evt) => patch({ progress: (evt && evt.label) || null });
-    return clientFor(hostId).confirm({ token: card.token, decision, conversationId: convId }, { onProgress }).then(
+    return clientFor(hostId).confirm({ token: card.token, decision, conversationId: card.conversationId || convId }, { onProgress }).then(
       resp => {
         const status = resp && resp.status;
         const state = status === "kept" || status === "undone" || status === "failed" ? status : "failed";
@@ -1841,6 +1976,7 @@ function Chat({
         }
       }
     }
+    if (e.key === "Escape" && editing) { e.preventDefault(); stopEditing(); return; }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
   };
 
@@ -2065,14 +2201,16 @@ function Chat({
         <div className="k-chat-convos">
           {convos.length > 0 && <div className="k-sidebar__group-label k-chat-convos__label">Recent</div>}
           <div className="k-chat-convos__list">
-            {convos.map(c => {
+            {groupConversations(convos).map(({ convo: c, depth }) => {
               const lit = conversationShown && c.id === activeId;
               return (
                 <div key={c.id}
-                  className={"k-nav-item k-chat-convos__item" + (lit ? " k-nav-item--active" : "")}
+                  className={"k-nav-item k-chat-convos__item" + (lit ? " k-nav-item--active" : "") + (depth ? " k-chat-convos__item--branch" : "")}
+                  style={branchIndent(depth)}
                   role="link" tabIndex={0} aria-current={lit ? "page" : undefined}
                   onClick={shown(() => pickChat(c.id))}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); shown(() => pickChat(c.id))(); } }}>
+                  {depth > 0 && <Icon name="corner-down-right" size={13} className="k-chat-convos__branch" />}
                   <span className="k-nav-item__label">{conversationTitle(c)}</span>
                   <button type="button" className="k-chat-convos__del" onClick={(e) => deleteChat(c.id, e)}
                     title="Delete" aria-label={"Delete " + conversationTitle(c)}>
@@ -2090,15 +2228,16 @@ function Chat({
             ? <EmptyState icon="messages-square" title="No conversations yet" />
             : (
               <div className="k-chat-list__rows">
-                {convos.map(c => {
+                {groupConversations(convos).map(({ convo: c, depth }) => {
                   // The open one is marked on the page whatever is on screen: it is a list of conversations, and
                   // which one you are in is part of what it says.
                   const lit = c.id === activeId;
                   return (
-                    <div key={c.id} className={"k-chat-list__item" + (lit ? " k-chat-list__item--active" : "")}>
+                    <div key={c.id} className={"k-chat-list__item" + (lit ? " k-chat-list__item--active" : "") + (depth ? " k-chat-list__item--branch" : "")}
+                      style={branchIndent(depth)}>
                       <button type="button" className="k-chat-list__open" aria-current={lit ? "page" : undefined}
                         onClick={shown(() => pickChat(c.id))}>
-                        <Icon name="message-square" size={16} />
+                        <Icon name={depth ? "corner-down-right" : "message-square"} size={16} />
                         <span className="k-chat-list__title">{conversationTitle(c)}</span>
                       </button>
                       <IconButton icon="trash-2" label={"Delete " + conversationTitle(c)} variant="ghost"
@@ -2113,11 +2252,12 @@ function Chat({
       {!railTarget && <aside className="k-chat-rail">
         <div className="k-chat-rail__list">
           {convos.length === 0 && <div className="k-chat-rail__empty">No conversations yet.</div>}
-          {convos.map(c => (
+          {groupConversations(convos).map(({ convo: c, depth }) => (
             <div key={c.id}
-              className={"k-chat-rail__item" + (c.id === activeId ? " k-chat-rail__item--active" : "")}
+              className={"k-chat-rail__item" + (c.id === activeId ? " k-chat-rail__item--active" : "") + (depth ? " k-chat-rail__item--branch" : "")}
+              style={branchIndent(depth)}
               onClick={() => pickChat(c.id)}>
-              <Icon name="message-square" size={14} />
+              <Icon name={depth ? "corner-down-right" : "message-square"} size={14} />
               <span className="k-chat-rail__title">{conversationTitle(c)}</span>
               <button className="k-chat-rail__del" onClick={(e) => deleteChat(c.id, e)} title="Delete">
                 <Icon name="trash-2" size={13} />
@@ -2234,7 +2374,10 @@ function Chat({
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions}
-              loadAttachment={loadOwnAttachment} onOpenMemory={openMemoryKey} />
+              loadAttachment={loadOwnAttachment} onOpenMemory={openMemoryKey}
+              onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
+              editingIndex={editingIndex >= 0 ? editingIndex : null}
+              onOpenConversation={openConversationFromInbox} />
           )}
         </div>
 
@@ -2272,6 +2415,12 @@ function Chat({
           {active && (
             <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
               onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt} />
+          )}
+          {editing && voice.phase === "idle" && (
+            <div className="k-chat-composer__edit" role="status">
+              <span className="k-chat-composer__edit-text">Editing a message</span>
+              <IconButton icon="x" label="Stop editing" variant="ghost" size="xs" onClick={() => stopEditing()} />
+            </div>
           )}
           {voice.phase === "idle" ? (
             <div className={"k-chat-composer__box" + (dragging ? " k-chat-composer__box--drop" : "")} ref={composerRef}
@@ -2338,7 +2487,7 @@ function Chat({
                 {!busy && !input.trim() && attached.length === 0 && assistantUsable && (
                   <IconButton icon="mic" label="Record a voice note" variant="ghost" size="sm" onClick={startVoice} />
                 )}
-                {turnRunning
+                {turnRunning && !(editing && (input.trim() || attached.length > 0))
                   ? <IconButton icon="square" label="Stop the answer" variant="outline" size="sm" onClick={stop} />
                   : !input.trim() && attached.length === 0 ? null
                   : <Button variant="primary" size="sm" icon="arrow-up" onClick={() => send()}
@@ -2352,6 +2501,26 @@ function Chat({
             </div>
           )}
           {empty && assistantHost && <p className="k-chat-composer__note">{CHAT_PRIVACY_NOTICE}</p>}
+          {branchAsk && (
+            <ConfirmDialog title="Send in a new chat?" confirm="Send in a new chat" busyLabel="Starting"
+              onConfirm={confirmBranch} onClose={() => setBranchAsk(null)}>
+              <p>The new chat starts from this message. This one stays as it is.</p>
+              {holds.length > 0 && (
+                <>
+                  <p>These happened after this message and still hold:</p>
+                  <ul className="k-chat-holds">
+                    {holds.map(({ msg, outcome }) => (
+                      <li key={msg.cmdId} className="k-chat-holds__item">
+                        <span className="k-chat-holds__title">{changeView(msg).title}</span>
+                        <span className="k-chat-holds__outcome">{outcome}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {turnRunning && <p>The answer in progress stops first.</p>}
+            </ConfirmDialog>
+          )}
           <ChatMenu open={attachOpen} setOpen={setAttachOpen} anchorRef={attachRef} label="Attach"
             align={asPage ? undefined : "start"} className="k-chat-menu--attach">
             <Button variant="ghost" size="sm" wide icon="image" role="menuitem" className="k-chat-menu__item"

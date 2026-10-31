@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useConversationStream`, `ChatCard` (the card a product draws under an answer) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit as one row in the answer: an action already made, kept or undone, or an edit not yet applied, applied or discarded), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useConversationStream`, `ChatCard` (the card a product draws under an answer) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit as one row in the answer: an action already made, kept or undone, or an edit not yet applied, applied or discarded), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -956,6 +956,15 @@ whether this surface can redeem it — with an optional `title` where its button
 ahead of the target — and `verdict(msg, name, response)` words its outcome; a verdict's `tone`
 (`"warn"` ran but its end state was not seen, `"danger"` failed) picks how a card that did not
 succeed reads.
+Branching: under your message, Edit puts it in the composer (its attachments with it, the draft that
+was there set aside) and Send raises one warning, "Send in a new chat?", listing what the original did
+after the message that still holds; under an answer, Retry raises the same warning. Confirming creates
+a branch (`POST /conversations/{id}/branches`), switches to it and sends the turn there; the original
+is untouched, and a marker at the point where the two part links one to the other. The chat offers Edit
+and Retry when the client has `branchConversation` (`createAssistantClient` does), and `branchable(conversation)`
+narrows them to the conversations a message may be edited in. The conversation list indents a branch
+under its original.
+
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
 
