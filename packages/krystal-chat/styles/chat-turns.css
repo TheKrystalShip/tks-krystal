@@ -334,25 +334,23 @@
 }
 
 .k-chat-activity__detail {
-  flex-shrink: 0;
   color: var(--fg-3);
   font-size: 12px;
-  white-space: nowrap;
 }
 
-/* A call's title, what came of it, its fold and its time, on one line; the title gives way first. */
+/* A call's title and what came of it run on as one text, which wraps in a narrow column; its fold and
+   its time stand beside the first line. */
 .k-chat-activity__line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   min-width: 0;
 }
 
-.k-chat-activity__line > .k-chat-activity__label {
+.k-chat-activity__head {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .k-chat-activity__value {
@@ -362,7 +360,6 @@
 
 .k-chat-activity__time {
   flex-shrink: 0;
-  margin-left: auto;
   padding-left: 8px;
   color: var(--fg-3);
   font-size: 11.5px;

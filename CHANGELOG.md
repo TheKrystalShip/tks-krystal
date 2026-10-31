@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.11.1]
+
+### Fixed
+- **A call's title wraps instead of being cut** in a narrow column: the title and its outcome run on as
+  one text across lines, with the fold and the time beside the first line, so the value that tells two
+  calls apart (a year, a region) stays readable in a docked chat.
+
 ## [10.11.0]
 
 ### Added

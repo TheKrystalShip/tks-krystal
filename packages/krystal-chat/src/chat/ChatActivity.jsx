@@ -9,6 +9,8 @@
 //
 // A row is a call: its mark (running, done, failed, refused, or a loaded skill), its title with the
 // values that came from its arguments in bold, the tool's own line on what came of it, and its time. The
+// title and the outcome run on as one text that wraps in a narrow column, with the time on its first
+// line. The
 // text the model read sits folded behind the row and opens on its tail; a short text with no outcome line
 // stands in for one, and a failure shows its reason in place.
 //
@@ -181,15 +183,17 @@ function ToolRowItem({ row, now }) {
       <span className="k-chat-activity__mark"><RowMark row={row} /></span>
       <div className="k-chat-activity__row-body">
         <div className="k-chat-activity__line">
-          {row.skill ? (
-            <span className="k-chat-activity__label">
-              {"Skill "}<b className="k-chat-activity__value">{skillTitle(row.skill.name)}</b>
-            </span>
-          ) : (
-            <Title label={row.label} values={row.values} />
-          )}
-          {row.skill && row.skill.file && <span className="k-chat-activity__detail">· {baseName(row.skill.file)}</span>}
-          {!row.skill && inline && <span className="k-chat-activity__detail">· {inline}</span>}
+          <span className="k-chat-activity__head">
+            {row.skill ? (
+              <span className="k-chat-activity__label">
+                {"Skill "}<b className="k-chat-activity__value">{skillTitle(row.skill.name)}</b>
+              </span>
+            ) : (
+              <Title label={row.label} values={row.values} />
+            )}
+            {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
+            {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}
+          </span>
           {folded && (
             <IconButton variant="ghost" size="xs" className="k-chat-activity__fold-toggle"
               icon={open ? "chevron-down" : "chevron-right"}
