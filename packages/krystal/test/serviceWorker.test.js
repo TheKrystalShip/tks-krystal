@@ -177,9 +177,45 @@ describe("the worker's page loads", () => {
     expect((await load(w)).body).toBe("index");
   });
 
-  it("is the build's index when the network answers an error, a gateway's for a server that is down", async () => {
+  it("is the build's index when the network answers a gateway's 502 for a server that is down", async () => {
     const w = await worker(() => answer(502, { body: "bad gateway" }));
     expect((await load(w)).body).toBe("index");
+  });
+
+  it("lets a redirect through as it came: a page load reaches the worker as opaqueredirect", async () => {
+    const redirect = answer(0, { type: "opaqueredirect", contentType: null });
+    const w = await worker(() => redirect);
+    expect(await load(w, "/auth/sign-in")).toBe(redirect);
+  });
+
+  it("lets a 404 or a 401 page a route answers deliberately through", async () => {
+    for (const status of [404, 401, 403, 410]) {
+      const page = answer(status, { body: "deliberate " + status });
+      const w = await worker(() => page);
+      expect(await load(w, "/somewhere")).toBe(page);
+    }
+  });
+
+  it("is the build's index for every 5xx", async () => {
+    for (const status of [500, 502, 503, 504]) {
+      const w = await worker(() => answer(status, { body: "gateway" }));
+      expect((await load(w)).body).toBe("index");
+    }
+  });
+
+  it("is the error answer itself for a 5xx when there is no index to give", async () => {
+    const w = await worker(() => answer(502, { body: "gateway" }));
+    w.storage.get("krystal-build-v1").delete("/");
+    expect((await load(w)).body).toBe("gateway");
+  });
+
+  it("lets a redirect, a refusal and a missing page a route gives on purpose go through as they came", async () => {
+    const redirect = await worker(() => answer(0, { type: "opaqueredirect" }));
+    expect((await load(redirect, "/auth/login")).type).toBe("opaqueredirect");
+    for (const status of [401, 403, 404]) {
+      const w = await worker(() => answer(status, { body: "refused " + status }));
+      expect((await load(w, "/api/v1/export")).body).toBe("refused " + status);
+    }
   });
 
   it("never replaces the cached index with a page it loaded", async () => {

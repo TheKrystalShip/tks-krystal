@@ -16,12 +16,14 @@
 //    other request, another origin's among them, reaches the network untouched. No API answer, media
 //    segment or any other file the origin serves is kept: a cached authenticated 200 hides an ended
 //    session from the page and can hand one person's data to whoever opens the app next.
-//  - A page load goes to the network first. When that fails, or answers with an error (a gateway's for
-//    a server that is down), the build's index answers: the server answers every page with the same
-//    index, so the one copy stands for all of them. The cached index is never replaced from a page
-//    load; it is the index whose chunks this build's cache holds. When even the index is missing, the
-//    offline page answers, if the site has one. A file opened by a link, such as an app's package, is a
-//    page load answered with no page and goes through as it came.
+//  - A page load goes to the network first, and what the network answers goes through as it came: a
+//    redirect (a page load reaches a worker with `redirect: "manual"`, so it arrives as
+//    `opaqueredirect`), a 401 or 404 page a route answers deliberately, a file opened by a link such as
+//    an app's package. The build's index answers only when the network fails or answers a 5xx (a
+//    gateway's for a server that is down). The server answers every page with the same index, so the
+//    one copy stands for all of them, and a page load never replaces it: it is the index whose chunks
+//    this build's cache holds. When even the index is missing, the offline page answers, if the site has
+//    one.
 //  - A push is shown as the product worded it and a tap opens the page it names
 //    (`self.krystalNotifications`), with the site's title, icon and badge.
 //
@@ -42,10 +44,6 @@
   const offline = () => (config.offline
     ? caches.match(config.offline, { cacheName: OFFLINE_CACHE }).then((page) => page || Response.error())
     : Promise.resolve(Response.error()));
-
-  // A successful same-origin HTML document: the site's index, which the server answers for every page.
-  const isShell = (res) => !!res && res.status === 200 && res.type === "basic"
-    && (res.headers.get("content-type") || "").startsWith("text/html");
 
   const fetched = (url) => new Request(url, { cache: "reload" });
 
@@ -72,7 +70,7 @@
     if (req.mode === "navigate") {
       event.respondWith(
         fetch(req)
-          .then((res) => (isShell(res) || (res.ok && res.type === "basic") ? res : shell().then((held) => held || res)))
+          .then((res) => (res.status >= 500 ? shell().then((held) => held || res) : res))
           .catch(() => shell().then((held) => held || offline())),
       );
       return;

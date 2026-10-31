@@ -1,5 +1,14 @@
 # Changelog
 
+## [11.1.1]
+
+### Fixed
+- **The worker no longer swaps a page load's answer for the index.** A service worker's page load carries
+  `redirect: "manual"`, so a same-origin route that answers a navigation with a 3xx arrived as
+  `opaqueredirect` and was replaced by the cached index; a 401 or 404 page a route answers on purpose was
+  replaced as well. The index now answers only when the network fails or answers a 5xx; every other answer,
+  `opaqueredirect` included, goes through as it came.
+
 ## [11.1.0]
 
 ### Added

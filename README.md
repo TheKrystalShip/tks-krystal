@@ -747,10 +747,10 @@ app opens and gets around with no connection:
 - **It holds one whole build.** The plugin lists every file the build wrote (the index as the base path)
   under a version that is a hash of their names and content. The worker fetches them all, past the HTTP
   cache, into a cache named by that version and installs only when every one arrived.
-- **A page load goes to the network first.** On a failure or an error answer (a gateway's for a server
-  that is down) the build's index answers, and with `offline` set and the index missing, the offline page.
-  The cached index is never replaced by a page load. A file opened by a link (an app's package) is a page
-  load answered with no page and goes through as it came.
+- **A page load goes to the network first**, and what the network answers goes through as it came: a
+  redirect, a 401 or a 404 page, a file opened by a link (an app's package). The build's index answers only
+  when the network fails or answers a 5xx (a gateway's for a server that is down), and with `offline` set
+  and the index missing, the offline page. The cached index is never replaced by a page load.
 - **A push** is shown through `self.krystalNotifications` with the site's `push` marks, and a tap opens
   the page it names. A notification the page draws through the worker's registration is opened by the
   same tap handler.
