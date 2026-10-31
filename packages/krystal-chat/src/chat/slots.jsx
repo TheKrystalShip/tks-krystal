@@ -52,13 +52,19 @@ function renderSlot(slot, chat) {
   return typeof slot === "function" ? slot(chat) : slot;
 }
 
-/** The assistant's mark and the greeting; or that there is no assistant to talk to. */
-function ChatGreeting() {
+/**
+ * The assistant's mark and the greeting; or that there is no assistant to talk to.
+ * @param {object} props
+ * @param {string} [props.icon] A Lucide name for the mark in the disc; `bot` by default.
+ * @param {import("react").ReactNode} [props.greeting] The words, in place of the chat's own greeting (a product that addresses the person by name).
+ * @param {import("react").ReactNode} [props.unavailable] The heading when there is no assistant; `No assistant available` by default.
+ */
+function ChatGreeting({ icon = "bot", greeting, unavailable = "No assistant available" }) {
   const chat = useChat();
   return (
     <>
-      <span className="k-chat-start__disc"><Icon name="bot" size={24} /></span>
-      <h3 className="k-chat-start__greeting">{chat.assistant ? chat.greeting : "No assistant available"}</h3>
+      <span className="k-chat-start__disc"><Icon name={icon} size={24} /></span>
+      <h3 className="k-chat-start__greeting">{chat.assistant ? (greeting ?? chat.greeting) : unavailable}</h3>
       {!chat.assistant && chat.noAssistant && <p className="k-chat-start__primer">{chat.noAssistant}</p>}
     </>
   );

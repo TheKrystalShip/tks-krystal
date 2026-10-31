@@ -1,5 +1,27 @@
 # Changelog
 
+## [11.1.0]
+
+### Added
+- **One assistant surface.** `useAssistantSurface` and `AssistantSurface` (`@thekrystalship/krystal-chat`)
+  own the dock (`useDock`, `Dock`, `DockFab`), the one chat moved between the dock, the page slot and a
+  parking element without remounting, the stand-in the open dock shows offline (the launcher is hidden),
+  and the dock's restore on a wide screen. `AssistantPageSlot` is the assistant's page, filling the column
+  (`.k-assistant-page`, with the loading spinner's `.k-assistant-loading`). `renderChat` receives the frame
+  props to spread onto `Chat`.
+- **One hand-off to the assistant.** `askAssistant(text, { send })` from any page opens the assistant (the
+  dock on a wide screen, `openPage` on a phone). By default the words go in the composer (`Chat`'s `seed`);
+  with `send: true` they are sent at once as the first message of a new conversation, through `Chat`'s new
+  `handoff` and `onHandoff` props, and dropped if nothing took them within `HANDOFF_MS`.
+- **`NotificationTray` draws its own opener.** With no `trigger` it is a button (`NavItem`, or with
+  `triggerVariant="icon"` a ghost `IconButton` with a dot) with `aria-haspopup`, `aria-expanded`, a name
+  carrying the unread count and a tooltip. A custom `trigger` is also given `label` and `triggerProps` to
+  spread.
+- **`ChatCard` as a link, with artwork.** `href` and `onClick` make the whole card an anchor with no open
+  button; `art` puts a thumbnail at a poster's shape in the icon's place.
+- **`ChatGreeting` takes `icon`, `greeting` and `unavailable`**, so a site's own mark and words need no copy
+  of the component.
+
 ## [11.0.0]
 
 ### Breaking

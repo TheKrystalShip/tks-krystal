@@ -271,6 +271,8 @@ function connectionOf(standing, labels) {
  * @param {object} props
  * @param {any} [props.user] the signed-in person, handed on to the renderers of the thread
  * @param {boolean} [props.docked] drawn in the dock's window
+ * @param {{ text: string }} [props.handoff] words to send at once as the first message of a new conversation, once the assistant answers (`AssistantSurface` hands one over from `askAssistant`); the open conversation is set aside for a new one when it has anything in it
+ * @param {(handoff: any) => void} [props.onHandoff] Called with the `handoff` when the chat takes it, so nothing sends it twice.
  * @param {{ prompt?: string, nonce?: number | string }} [props.seed] words put in the composer once per `nonce`
  * @param {() => void} [props.onClose] Called by a docked chat's hide button; absent, a docked chat has none.
  * @param {import("./types.js").AssistantHost} [props.assistantHost] the assistant addressed
@@ -314,7 +316,7 @@ function connectionOf(standing, labels) {
  * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether Edit and Retry are offered in a conversation; they are offered in every conversation of an assistant whose client can branch (`branchConversation`), and a site excludes the ones keyed to a room.
  */
 function Chat({
-  user, docked, seed, onClose,
+  user, docked, seed, handoff, onHandoff, onClose,
   assistantHost, assistantHosts = [], onSelectAssistantHost,
   showPin, pinned, pinDisabled, onTogglePin, review, onExitReview,
   // ---- the assistant ----
@@ -2056,6 +2058,16 @@ function Chat({
     open: pickChat,
     client: () => (assistantHost ? clientFor(assistantHost.id) : null),
   };
+  // Words handed over to be sent: sent once as the first message of a new conversation, as soon as the
+  // assistant answers and the open conversation is empty (an open one with anything in it is set aside).
+  React.useEffect(() => {
+    if (!handoff || review || !assistantUsable || !assistantAuthed) return;
+    if (!chat.empty) { newChat(); return; }
+    if (onHandoff) onHandoff(handoff);
+    send(handoff.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a handoff is taken when the chat is ready for it
+  }, [handoff, assistantUsable, assistantAuthed, chat.empty, !!review]);
+
   // A transcript under review offers nothing to act on.
   const reviewChat = { ...chat, usable: false, ask: () => {}, draft: () => {}, newChat: () => {}, open: () => {} };
 

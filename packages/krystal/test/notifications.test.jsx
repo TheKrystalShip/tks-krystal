@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NotificationList, createNotificationInbox, createNotificationsClient } from "@thekrystalship/krystal";
+import { NotificationList, NotificationTray, createNotificationInbox, createNotificationsClient } from "@thekrystalship/krystal";
 
 const row = (id, extra = {}) => ({ id, kind: "ready", text: "Row " + id, createdAt: new Date().toISOString(), read: false, ...extra });
 
@@ -82,5 +82,50 @@ describe("NotificationList", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /Row a/ }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
+  });
+});
+
+describe("NotificationTray's opener", () => {
+  const inboxWith = (unread) => ({
+    useInbox: () => ({ unread, items: [], more: false, kinds: [], error: null }),
+    markRead: vi.fn(), loadMore: vi.fn(),
+  });
+
+  it("is a button that opens a dialog, says whether it is open, and carries the unread count in its name", async () => {
+    const user = userEvent.setup();
+    render(<NotificationTray inbox={inboxWith(3)} />);
+    const bell = screen.getByRole("button", { name: "Notifications, 3 unread" });
+    expect(bell.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(bell.getAttribute("aria-expanded")).toBe("false");
+    expect(bell.getAttribute("data-tip")).toBe("Notifications · 3");
+    await user.click(bell);
+    expect(bell.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("is named by its title alone with nothing unread", () => {
+    render(<NotificationTray inbox={inboxWith(0)} title="Avisos" />);
+    expect(screen.getByRole("button", { name: "Avisos" })).toBeTruthy();
+  });
+
+  it("is an icon button with a dot while something is unread, and a tooltip", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<NotificationTray inbox={inboxWith(2)} triggerVariant="icon" />);
+    const bell = screen.getByRole("button", { name: "Notifications, 2 unread" });
+    expect(bell.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".k-notification-tray__dot")).not.toBeNull();
+    await user.hover(bell);
+    expect(await screen.findByRole("tooltip")).toBeTruthy();
+    rerender(<NotificationTray inbox={inboxWith(0)} triggerVariant="icon" />);
+    expect(container.querySelector(".k-notification-tray__dot")).toBeNull();
+  });
+
+  it("hands a site's own opener the attributes to spread, so it cannot leave them out", () => {
+    render(
+      <NotificationTray inbox={inboxWith(1)}
+        trigger={({ toggle, triggerProps }) => <button type="button" onClick={toggle} {...triggerProps}>bell</button>} />,
+    );
+    const bell = screen.getByRole("button", { name: "Notifications, 1 unread" });
+    expect(bell.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(bell.getAttribute("aria-expanded")).toBe("false");
   });
 });

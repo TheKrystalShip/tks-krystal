@@ -11,6 +11,12 @@ import { Icon } from "@thekrystalship/krystal";
 // confirmed (measured), likely (inferred from correlation) or possible (cannot be measured), drawn as
 // a dot and a word. `onOpen` with `openLabel` is the way to the full context; `action` is any other
 // node for the head's right end, and wins over it.
+//
+// A card that is a link to a page of the site: `href` makes the whole card an anchor (`onClick` is the
+// site's router taking the press, as a router's link props give it, `{ ...linkProps(path) }`), and then
+// it has no open button. `art` is a thumbnail in the place of the icon tile, a poster or a cover: a
+// node (an `<img>`, or an `Icon` for a title with none) held at the shape of a poster, 2:3, and
+// `sub={…}` with `subMono={false}` is its note.
 const CONFIDENCE = {
   confirmed: { label: "Confirmed", title: "Directly measured" },
   likely: { label: "Likely", title: "Inferred from correlation" },
@@ -34,6 +40,9 @@ function ConfidenceBadge({ level }) {
 /**
  * @param {object} props
  * @param {string | import("react").ReactNode} [props.icon] a Lucide name or a node
+ * @param {import("react").ReactNode} [props.art] A thumbnail at a poster's shape in the icon's place, such as an `<img>`.
+ * @param {string} [props.href] Makes the whole card a link to this address; the card then has no open button.
+ * @param {(event: import("react").MouseEvent<HTMLAnchorElement>) => void} [props.onClick] With `href`, called on the press, for a router that takes the navigation itself.
  * @param {"neutral" | "accent" | "ok" | "warn" | "danger" | "muted"} [props.tone] The head's colour; `neutral` by default.
  * @param {import("react").ReactNode} [props.title] The card's heading.
  * @param {import("react").ReactNode} [props.sub] The line under the title, monospace unless `subMono` is false.
@@ -46,20 +55,23 @@ function ConfidenceBadge({ level }) {
  * @param {import("react").ReactNode} [props.children] The card's body.
  */
 function ChatCard({
-  icon, tone = "neutral", title, sub, subMono = true, confidence, onOpen, openLabel = "Open", action,
+  icon, art, href, onClick, tone = "neutral", title, sub, subMono = true, confidence, onOpen, openLabel = "Open", action,
   className, children,
 }) {
   const right = action !== undefined
     ? action
-    : onOpen && (
+    : !href && onOpen && (
       <Button variant="ghost" size="xs" iconRight="arrow-right" className="k-chat-card__open" onClick={onOpen}>
         {openLabel}
       </Button>
     );
+  const Root = /** @type {any} */ (href ? "a" : "div");
   return (
-    <div className={"k-chat-card k-chat-card--" + tone + (className ? " " + className : "")}>
+    <Root className={"k-chat-card k-chat-card--" + tone + (href ? " k-chat-card--link" : "") + (className ? " " + className : "")}
+      href={href} onClick={href ? onClick : undefined}>
       <div className="k-chat-card__head">
-        {icon && (
+        {art && <span className="k-chat-card__art">{art}</span>}
+        {!art && icon && (
           <span className="k-chat-card__icon">
             {typeof icon === "string" ? <Icon name={icon} size={14} strokeWidth={2} /> : icon}
           </span>
@@ -76,7 +88,7 @@ function ChatCard({
         )}
       </div>
       {children}
-    </div>
+    </Root>
   );
 }
 

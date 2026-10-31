@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useConversationStream`, `ChatCard` (the card a product draws under an answer) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit as one row in the answer: an action already made, kept or undone, or an edit not yet applied, applied or discarded), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit as one row in the answer: an action already made, kept or undone, or an edit not yet applied, applied or discarded), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -686,8 +686,11 @@ design system draws it:
   loadMore(), store }`. `useInbox()` is `{ unread, items, more, kinds, error }`, read on an interval (a
   minute by default) and whenever the page is shown again, and a mark shows at once.
 - `NotificationTray` is the opener and the list it opens, beside the sidebar on a wide screen and in a
-  `Drawer` on a phone, or at any width with `drawer`, with *Mark all read* in its head. `trigger` draws the opener from
-  `{ open, toggle, unread }`; `onOpen(item)` is called after the tray closes, and `footer` (a node, or a
+  `Drawer` on a phone, or at any width with `drawer`, with *Mark all read* in its head. With no `trigger` it draws
+  the opener itself: a sidebar `NavItem` (`triggerVariant="icon"` is a ghost `IconButton` with a dot while
+  something is unread) that is a button with `aria-haspopup="dialog"`, `aria-expanded`, a name carrying the count
+  ("Notifications, 3 unread") and a tooltip. A site that draws its own passes `trigger`, given
+  `{ open, toggle, unread, label, triggerProps }`, and spreads `triggerProps` onto it; `onOpen(item)` is called after the tray closes, and `footer` (a node, or a
   function of `{ close }`) is drawn under the rows.
 - `NotificationList` is the rows alone: an icon in a square toned by the row's kind, the line, a second
   line, how long ago, the words of its link and a mark while unread, under a heading for each day.
@@ -708,11 +711,7 @@ const inbox = createNotificationInbox(client);
 
 <NotificationTray inbox={inbox} onOpen={(n) => navigate(n.url)}
   footer={({ close }) => <Button variant="ghost" size="sm" icon="settings-2"
-    onClick={() => { close(); navigate("/settings/notifications"); }}>Notification settings</Button>}
-  trigger={({ open, toggle, unread }) => (
-    <NavItem icon="bell" label="Notifications" badge={unread} active={open} onClick={toggle} role="button"
-      aria-haspopup="dialog" aria-expanded={open} />
-  )} />
+    onClick={() => { close(); navigate("/settings/notifications"); }}>Notification settings</Button>} />
 
 <NotificationSettings client={client} />
 ```
@@ -810,7 +809,9 @@ the palette the page shows when the app leaves the screen.
 
 ## The frame
 
-A site is a sidebar beside a scrolling main column, with a dock that slides in from the right:
+A site is a sidebar beside a scrolling main column, with a dock that slides in from the right (a site with
+the assistant chat uses `useAssistantSurface` and `AssistantSurface` of the chat package for the dock, its
+launcher and the chat, below):
 
 ```jsx
 const [collapsed, setCollapsed] = useStoredFlag("site:sidebar:collapsed");
@@ -1030,6 +1031,38 @@ nothing. A different person is a different copy, and a `user` that changes under
 copy. When the chat loads it removes every stored list under a key that names no person
 (`krystal:chat:conversations`, `<site>:chat:<anything>`). A site calls `forgetConversations()` when the
 person signs out, which removes every copy this browser holds.
+
+**The surface.** A site has one chat, in the dock beside a page on a wide screen and as a page of its own,
+and `useAssistantSurface` and `AssistantSurface` own the way it moves between them:
+
+```jsx
+const surface = useAssistantSurface({ storageKey: "site:dock", available: signedIn && hasAssistant,
+  onPage: route.view === "assistant", openPage: () => navigate("/assistant"), online });
+
+<AppShell dockPush={surface.dockPush}
+  aside={<AssistantSurface surface={surface} fabLabel="Open assistant"
+    renderChat={(frame) => <Chat {...frame} user={user} assistantHost={HOST} clientFor={clientFor} authed={signedIn} />}
+    unreachable={({ close }) => <Unreachable onClose={close} />} />}>
+  {route.view === "assistant" ? <AssistantPageSlot surface={surface} /> : <Page />}
+</AppShell>
+
+askAssistant("Create a blueprint for Valheim");                    // from any page: put the words in the composer
+askAssistant("A film I half remember", { send: true });          // or send them at once, in a new conversation
+```
+
+`useAssistantSurface` holds the dock's state (`useDock`), which of the dock and the page shows the chat,
+and the pending request; `dockPush` is what the shell pads by. `AssistantSurface` draws the dock, its
+launcher and the one chat, which it moves between the dock, the page's slot and a parking element
+without mounting it again, so a streaming reply survives navigation; `renderChat` gets the frame props it
+decides (`docked`, `layout`, `framed`, `showPin`, `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`,
+`handoff`, `onHandoff`) to spread onto `Chat`. `AssistantPageSlot` is the page: the area the chat is drawn
+in, filling the column (`className` lets a site's wrappers find it). `available: false` draws no dock and
+drops requests; `online: false` hides the launcher and draws `unreachable` in the open dock; `autoOpen`
+restores the dock on a wide screen unless it was last closed; `framePage: "phone"` frames the page chat on
+a phone only. On a phone, where there is no dock, a request calls `openPage`. `askAssistant(text, { send })`
+puts the words in the composer, or with `send: true` sends them as the first message of a new
+conversation once the assistant answers (`Chat`'s `handoff`/`onHandoff`); a request to send that nothing
+took within `HANDOFF_MS` is dropped.
 
 A site's own client is the same shape, and the chat reads its members only where they are present:
 `declines: true` gives a proposal card a Decline button, `wakeSpeech()` is called when the microphone

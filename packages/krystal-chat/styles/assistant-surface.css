@@ -1,0 +1,28 @@
+/* ============================================================================
+   assistant-surface.css — the assistant's page (`<AssistantPage>`): the area the one chat is drawn in
+   while the route shows it, filling the column from the top of the page to the tab bar; and the
+   spinner the chat shows while it loads.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-assistant-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The scrolling column keeps no gutter beside the chat, which brings its own. */
+.k-app__main:has(.k-assistant-page) {
+  scrollbar-gutter: auto;
+}
+
+.k-assistant-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--fg-3);
+}
+}

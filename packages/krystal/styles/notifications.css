@@ -8,6 +8,12 @@
 
 /* ---- the tray ------------------------------------------------------------ */
 
+.k-notification-tray__bell { position: relative; display: inline-flex; }
+.k-notification-tray__dot {
+  position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; pointer-events: none;
+  border-radius: var(--r-pill); background: var(--krystal-teal); border: 2px solid var(--canvas);
+}
+
 .k-notification-tray__panel {
   width: min(380px, calc(100vw - 24px));
   max-height: min(560px, calc(100vh - 32px));
