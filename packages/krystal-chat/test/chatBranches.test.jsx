@@ -355,6 +355,23 @@ describe("Chat editing a message", () => {
     expect(screen.queryByText("Editing a message")).toBeNull();
   });
 
+  it("reads the original again once the branch has answered, so it shows the branch under the message", async () => {
+    const client = branchingClient();
+    const withBranch = { ...ORIGINAL, branches: [{ conversationId: "br", title: "edited", throughRecordId: 11 }] };
+    renderChat(client);
+    await loaded();
+    fireEvent.click(editButtons()[1]);
+    fireEvent.change(composer(), { target: { value: "edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send in a new chat" }));
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
+    client.conversation.mockImplementation((id) => Promise.resolve(id === "orig" ? withBranch : { id }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "my first question" }));
+    await waitFor(() => expect(document.querySelector(".k-chat-branch")?.textContent).toBe("Branched to edited"));
+    expect(client.conversation.mock.calls.filter(([id]) => id === "orig").length).toBe(2);
+  });
+
   it("branches with nothing kept when the first message is edited, and asks for no list when nothing holds", async () => {
     const client = branchingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer")] } });
     renderChat(client);

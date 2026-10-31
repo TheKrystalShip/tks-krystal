@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.13.2]
+
+### Fixed
+- **The original shows a branch sent from it as soon as it is opened again.** A branch's finished turn
+  marks the original this browser holds as behind, so opening it reads it again and draws "Branched to"
+  under the message, without a reload.
+
 ## [10.13.1]
 
 ### Fixed

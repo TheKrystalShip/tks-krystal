@@ -1250,8 +1250,15 @@ function Chat({
           ? { ...prev, queued: ev.queued || [] } : prev));
         return;
       }
-      setConvos(prev => prev.map(c =>
-        c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
+      setConvos(prev => {
+        const next = prev.map(c =>
+          c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c);
+        // A branch's finished turn is what lists it under the message it was sent from, so the original
+        // this browser holds is behind from here and is read again when it is next opened.
+        const here = ev.type === "done" ? next.find(c => c.id === convId) : null;
+        const parent = here && here.branchedFrom && here.branchedFrom.conversationId;
+        return parent ? next.map(c => (c.id === parent ? { ...c, stale: true } : c)) : next;
+      });
     };
 
     try {
