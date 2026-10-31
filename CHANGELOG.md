@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.13.1]
+
+### Fixed
+- **A branch marker's title shrinks to an ellipsis of its own** in a narrow chat, such as a docked panel.
+  It stood inside a clipped run of text as a button, and the run replaced the whole button with the
+  ellipsis, leaving "Branched from …".
+
 ## [10.13.0]
 
 ### Added

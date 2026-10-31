@@ -758,7 +758,18 @@ span.k-chat-attachment--sent {
   flex-shrink: 0;
 }
 
+/* A row of its own, so the title shrinks to an ellipsis of its own: a button inside a clipped run of text
+   is one box, and the run would replace all of it with the ellipsis. */
 .k-chat-branch__text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.k-chat-branch__title,
+.k-chat-branch__text .k-chat-branch__link {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
