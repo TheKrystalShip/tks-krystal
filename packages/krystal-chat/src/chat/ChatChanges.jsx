@@ -15,7 +15,7 @@ import { ChatDiff } from "./ChatDiff.jsx";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
 
-const OPEN_SHARE = 0.75; // the open sheet stands this share of the chat's height
+const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
 
 /**
  * The title with each of `marks` found in it drawn in bold.
@@ -112,14 +112,14 @@ function ChangeHead({ title, marks, msg, standing, end }) {
   const paths = pathsOf(msg);
   return (
     <>
-      <span className={"k-chat-change__pen" + (standing === "undone" ? " k-chat-change__pen--muted" : "")}>
-        <Icon name={standing === "undone" ? "undo-2" : "pen-line"} size={14} strokeWidth={2} />
-      </span>
-      <span className="k-chat-change__titles">
-        <span className="k-chat-change__title"><ChangeTitle title={title} marks={marks} /></span>
-        {paths && <span className="k-chat-change__path">{paths}</span>}
-      </span>
-      {end !== undefined ? end : <ChangeCount totals={totals} />}
+        <span className={"k-chat-change__pen" + (standing === "undone" ? " k-chat-change__pen--muted" : "")}>
+          <Icon name={standing === "undone" ? "undo-2" : "pen-line"} size={14} strokeWidth={2} />
+        </span>
+        <span className="k-chat-change__titles">
+          <span className="k-chat-change__title"><ChangeTitle title={title} marks={marks} /></span>
+          {paths && <span className="k-chat-change__path">{paths}</span>}
+        </span>
+        {end !== undefined ? end : <ChangeCount totals={totals} />}
     </>
   );
 }
@@ -160,7 +160,7 @@ function ChatChange({ msg, title, marks, onOpen }) {
  */
 
 /**
- * The changes dock on top of the composer: drawn while any change is undecided, gone once all are decided.
+ * The changes dock joined to the top of the composer's box: drawn while any change is undecided, gone once all are decided. It renders the scrim and then the dock, and stands directly above the box, in a positioned composer inside a positioned frame.
  * @param {object} props
  * @param {ChangesDockItem[]} props.changes Every change and edit in the conversation, oldest first.
  * @param {(msg: import("./types.js").Message) => unknown} props.onKeep Keeps one change; Keep all waits on what it returns before the next, oldest first, and stops at the first that resolves to `failed` or rejects.
@@ -199,22 +199,33 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const summary = React.useRef(/** @type {any} */ (null));
   const returning = React.useRef(false);
   const placed = React.useRef(false);
+  const content = React.useRef(/** @type {any} */ (null));
   const totals = editTotals(undecided.flatMap((c) => c.msg.edits || []));
 
   const drag = useDockDrag({
     open,
     onOpenChange,
     eager: false,
-    // The sheet stands on the chat's bottom edge. Closed it covers the dock's row and what is under it;
-    // open, three quarters of the chat.
+    // The sheet stands on the composer's top edge, where the row ends. Closed it is the row's height;
+    // open, as tall as its changes, at most three quarters of the room above the composer: from the
+    // row's bottom up to the top of the frame the composer stands in (the composer's positioned
+    // ancestor). The scrim covers that frame down to the box, so its reach is set here too.
     measure: ({ edge }) => {
-      const sheet = drag.panel.current;
-      const frame = sheet && sheet.offsetParent;
+      const scrim = drag.scrim.current;
+      const composer = scrim && scrim.offsetParent;
+      const frame = composer && (composer.offsetParent || composer);
       if (!frame || !bar.current) return null;
-      const f = frame.getBoundingClientRect();
-      const top = bar.current.getBoundingClientRect().top;
-      const full = Math.round(f.height * OPEN_SHARE);
-      return { shut: Math.max(edge, Math.round(f.bottom - top)), natural: full, cap: full };
+      const top = frame.getBoundingClientRect().top;
+      const row = bar.current.getBoundingClientRect();
+      const at = composer.getBoundingClientRect().top;
+      scrim.style.setProperty("--k-chat-changes-above", Math.max(0, Math.round(at - top)) + "px");
+      scrim.style.setProperty("--k-chat-changes-reach", Math.max(0, Math.round(row.bottom - at)) + "px");
+      const head = drag.head.current;
+      return {
+        shut: Math.max(edge, Math.round(row.height)),
+        natural: head && content.current ? edge + head.offsetHeight + content.current.offsetHeight : null,
+        cap: Math.round((row.bottom - top) * OPEN_SHARE),
+      };
     },
   });
   const { measure, rest, grabbing } = drag;
@@ -227,14 +238,15 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     };
     place();
     window.addEventListener("resize", place);
-    const frame = drag.panel.current && drag.panel.current.offsetParent;
+    const composer = drag.scrim.current && drag.scrim.current.offsetParent;
+    const frame = composer && composer.offsetParent;
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
-    if (observer) for (const node of [bar.current, frame]) if (node) observer.observe(node);
+    if (observer) for (const node of [bar.current, composer, frame, drag.head.current, content.current]) if (node) observer.observe(node);
     return () => {
       window.removeEventListener("resize", place);
       if (observer) observer.disconnect();
     };
-  }, [measure, rest, grabbing, drag.panel]);
+  }, [measure, rest, grabbing, drag.scrim, drag.head, drag.live]);
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -293,7 +305,11 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const decided = items.filter((c) => c.standing !== "undecided" && c.standing !== "deciding");
   const waiting = items.filter((c) => c.standing === "undecided" || c.standing === "deciding");
 
+  // The scrim stands in the composer, over the room above it; the row and its sheet stand on the
+  // composer's box.
   return (
+    <>
+    <div ref={drag.scrim} className={"k-chat-changes__scrim" + (open ? " k-is-open" : "")} aria-hidden="true" onClick={() => onOpenChange(false)} />
     <div className="k-chat-changes">
       <div ref={bar} className="k-chat-changes__bar" {...drag.grip}>
         <DockHandle className="k-chat-changes__handle" label="Open changes" tabIndex={-1} aria-hidden="true" onClick={toggle} />
@@ -304,7 +320,6 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
         </button>
         <span className="k-chat-changes__actions">{both}</span>
       </div>
-      <div ref={drag.scrim} className={"k-chat-changes__scrim" + (open ? " k-is-open" : "")} aria-hidden="true" onClick={() => onOpenChange(false)} />
       <div ref={drag.panel} id={sheetId} role={drag.live ? "dialog" : undefined} aria-labelledby={drag.live ? titleId : undefined}
         className={"k-chat-changes__sheet" + (drag.live ? "" : " k-is-idle")}>
         {drag.live && (
@@ -319,6 +334,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
               <span className="k-chat-changes__actions">{both}</span>
             </div>
             <div ref={drag.body} className="k-chat-changes__body">
+              <div ref={content} className="k-chat-changes__content">
               {waiting.map((c) => (
                 <div key={c.msg.cmdId} className="k-chat-changes__item" data-change={c.msg.cmdId} tabIndex={-1}
                   role="group" aria-label={c.title}>
@@ -359,11 +375,13 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                   </div>
                 );
               })}
+              </div>
             </div>
           </div>
         )}
       </div>
     </div>
+    </>
   );
 }
 

@@ -2239,10 +2239,6 @@ function Chat({
         </div>
 
         <div className="k-chat-composer" hidden={!!panel}>
-          {active && (
-            <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
-              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt} />
-          )}
           {!assistantUsable && (
             <div className="k-chat-composer__downhint" role="status">
               <Icon name="triangle-alert" size={14} />
@@ -2272,6 +2268,11 @@ function Chat({
             </div>
           )}
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
+          {/* The changes dock is joined to the box's top edge, so nothing stands between them. */}
+          {active && (
+            <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
+              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt} />
+          )}
           {voice.phase === "idle" ? (
             <div className={"k-chat-composer__box" + (dragging ? " k-chat-composer__box--drop" : "")} ref={composerRef}
               onPaste={onComposerPaste}

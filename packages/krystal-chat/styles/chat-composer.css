@@ -13,7 +13,9 @@
 
 @layer krystal.components {
 
+/* Relative, so the changes dock's scrim stands on its top edge. */
 .k-chat-composer {
+  position: relative;
   container: chat-composer / inline-size;
   flex-shrink: 0;
   padding: 0 16px 20px;
@@ -177,17 +179,27 @@
   white-space: nowrap;
 }
 
-/* ---- the changes dock: a row on the composer while any change is undecided, growing into a sheet ---- */
+/* ---- the changes dock: a drawer pulled out of the box's top while any change is undecided ---- */
+/* The row and its sheet stand on the box: the same width, no gap, one border between them. */
+.k-chat-changes {
+  position: relative;
+}
+
 .k-chat-changes__bar {
   position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 8px;
   padding: 10px 2px 2px 4px;
-  border: var(--edge);
-  border-radius: var(--r-sm);
+  border: var(--edge-strong);
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   background: var(--surface-2);
+}
+
+.k-chat-changes + .k-chat-composer__box {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* A press on the row or the sheet's head is a drag, never a text selection or a browser menu. */
@@ -243,10 +255,19 @@
   margin-left: auto;
 }
 
-/* Over the chat above the sheet, darker the further it is open; it takes a tap only while open. */
+/* Over the chat down to the box, darker the further the sheet is open; it takes a tap only while
+   open. The dock measures how far it reaches above the composer and into it. */
+.k-chat-composer > .k-chat-changes__scrim {
+  max-width: none;
+  margin: 0;
+}
+
 .k-chat-changes__scrim {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: calc(0px - var(--k-chat-changes-above, 0px));
+  height: calc(var(--k-chat-changes-above, 0px) + var(--k-chat-changes-reach, 0px));
   z-index: 2;
   background: color-mix(in srgb, var(--scrim-base) 60%, transparent);
   opacity: var(--dock-p);
@@ -258,8 +279,9 @@
   pointer-events: auto;
 }
 
-/* The sheet stands on the chat's bottom edge at the thread's measure, its height set by useDockDrag.
-   Its pane is as tall as the sheet open, so growing the sheet uncovers the pane from the head down. */
+/* The sheet grows up from the box's top edge, over the row, as wide as it; useDockDrag sets its
+   height. Its pane is as tall as the sheet open, so growing the sheet uncovers the pane from the head
+   down. The box below stays where it is and can be written in. */
 .k-chat-changes__sheet {
   position: absolute;
   left: 0;
@@ -267,12 +289,12 @@
   bottom: 0;
   z-index: 3;
   box-sizing: border-box;
-  max-width: 760px;
   height: 0;
-  margin: 0 auto;
   overflow: hidden;
   background: var(--surface-1);
-  border-top: var(--edge-strong);
+  border: var(--edge-strong);
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   box-shadow: var(--shadow-pop);
   color: var(--fg-1);
 }
@@ -304,7 +326,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 6px 4px 16px;
+  padding: 12px 2px 2px 12px;
   border-bottom: 1px solid var(--border-subtle);
   cursor: grab;
 }
@@ -328,12 +350,15 @@
 .k-chat-changes__body {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-x pan-y;
+}
+
+.k-chat-changes__content {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px 16px;
-  overflow-y: auto;
-  touch-action: pan-x pan-y;
+  padding: 12px 12px 12px;
 }
 
 .k-chat-changes__item {

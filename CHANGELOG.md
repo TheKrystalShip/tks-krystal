@@ -1,5 +1,13 @@
 # Changelog
 
+## [10.12.1]
+
+### Fixed
+- **The changes dock is joined to the composer.** Collapsed, its row stands on the box's top edge, as wide
+  as the box, with one border between them and the handle on the row's top edge. Opened, the sheet grows up
+  from that edge to at most three quarters of the room above the composer, and the composer stays in view
+  and usable below it; the scrim covers the chat above, never the box.
+
 ## [10.12.0]
 
 ### Added
