@@ -105,3 +105,43 @@ describe("the key", () => {
     expect(conversationsKey("a:b", "c")).not.toBe(conversationsKey("a", "b:c"));
   });
 });
+
+describe("the lines about the connection", () => {
+  it("say once that the assistant stopped answering, and are gone when it is back, with no line saying so", async () => {
+    keep("alice", "hello");
+    const health = vi.fn(() => Promise.resolve({ status: "ok", registered: true }));
+    const c = new Proxy({ health }, {
+      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    });
+    render(chat("alice", c));
+    await waitFor(() => expect(health).toHaveBeenCalled());
+    await screen.findByText("hello");
+
+    health.mockImplementation(() => Promise.reject(new Error("down")));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByText(/The assistant stopped answering/);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(health.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(screen.getAllByText(/The assistant stopped answering/)).toHaveLength(1);
+    expect(localStorage.getItem(conversationsKey("alice", "a"))).not.toContain("assistant-down");
+
+    health.mockImplementation(() => Promise.resolve({ status: "ok", registered: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByText(/The assistant stopped answering/)).toBeNull());
+    expect(screen.queryByText(/Reconnected/)).toBeNull();
+  });
+
+  it("are never read back from a kept copy", () => {
+    localStorage.setItem(conversationsKey("alice", "a"), JSON.stringify([{
+      id: "c1", title: "Dinner", hostId: "a", loaded: true,
+      messages: [
+        { role: "user", content: "hello", ts: 1 },
+        { role: "system", kind: "assistant-down", at: 2 },
+        { role: "system", kind: "reconnected", at: 3 },
+      ],
+    }]));
+    render(chat("alice"));
+    expect(screen.getByText("hello")).toBeTruthy();
+    expect(screen.queryByText(/The assistant stopped answering/)).toBeNull();
+  });
+});

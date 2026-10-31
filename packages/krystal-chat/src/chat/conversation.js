@@ -107,9 +107,31 @@ function loadConversations(key) {
   if (!key) return [];
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw);
+    if (raw) return withoutConnectionNotes(JSON.parse(raw));
   } catch { /* storage refused or unreadable */ }
   return [];
+}
+
+/**
+ * Whether an entry is the chat's own line about the connection to the assistant: something said about
+ * this moment, which no stored copy keeps.
+ * @param {import("./types.js").Message} msg
+ * @returns {boolean}
+ */
+function isConnectionNote(msg) {
+  return !!msg && msg.role === "system";
+}
+
+/**
+ * The conversations without the lines about the connection.
+ * @param {import("./types.js").Conversation[]} convos
+ * @returns {import("./types.js").Conversation[]}
+ */
+function withoutConnectionNotes(convos) {
+  return Array.isArray(convos)
+    ? convos.map(c => (c && Array.isArray(c.messages) && c.messages.some(isConnectionNote)
+      ? { ...c, messages: c.messages.filter(m => !isConnectionNote(m)) } : c))
+    : [];
 }
 // An attachment's `localUrl` is this page's copy of what it sent, which a reload does not keep: what
 // is stored reads the attachment back from the assistant instead.
@@ -120,7 +142,7 @@ function loadConversations(key) {
 function saveConversations(key, convos) {
   if (!key) return;
   try {
-    localStorage.setItem(key, JSON.stringify(convos, (k, v) => (k === "localUrl" ? undefined : v)));
+    localStorage.setItem(key, JSON.stringify(withoutConnectionNotes(convos), (k, v) => (k === "localUrl" ? undefined : v)));
   } catch { /* storage refused */ }
 }
 
@@ -960,5 +982,5 @@ export {
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,
-  groupConversations, branchIndent, branchCut, askedBy,
+  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
 };

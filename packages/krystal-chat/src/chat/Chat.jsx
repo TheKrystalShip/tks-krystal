@@ -18,7 +18,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, answersText, groupConversations, branchIndent, branchCut, askedBy,
+  settleProposal, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -1098,13 +1098,19 @@ function Chat({
   const prevHostRef = React.useRef(assistantHost && assistantHost.id);
   React.useEffect(() => {
     const hostId = assistantHost && assistantHost.id;
-    if (prevHostRef.current === hostId && prevUsableRef.current !== assistantUsable && activeId) {
-      const others = (assistantHosts || []).filter(h => h.id !== hostId).map(h => h.name);
-      const note = assistantUsable
-        ? { role: "system", kind: "assistant-up", host: (assistantHost && assistantHost.name) || "The", at: Date.now() }
-        : { role: "system", kind: "assistant-down", host: (assistantHost && assistantHost.name) || "This host", others: others, at: Date.now() };
-      setConvos(prev => prev.map(c =>
-        (c.id === activeId && c.messages.length > 0) ? { ...c, messages: [...c.messages, note] } : c));
+    // The assistant going away is said once, in the conversation on screen; its coming back says nothing
+    // and takes that line away, so an unsteady connection leaves no trail of notices behind it.
+    if (prevHostRef.current === hostId && prevUsableRef.current !== assistantUsable) {
+      if (assistantUsable) {
+        setConvos(prev => prev.map(c => (c.messages.some(isConnectionNote)
+          ? { ...c, messages: c.messages.filter(m => !isConnectionNote(m)) } : c)));
+      } else if (activeId) {
+        const others = (assistantHosts || []).filter(h => h.id !== hostId).map(h => h.name);
+        const note = { role: "system", kind: "assistant-down", host: (assistantHost && assistantHost.name) || "This host", others: others, at: Date.now() };
+        setConvos(prev => prev.map(c =>
+          (c.id === activeId && c.messages.length > 0 && !c.messages.some(isConnectionNote))
+            ? { ...c, messages: [...c.messages, note] } : c));
+      }
     }
     prevUsableRef.current = assistantUsable;
     prevHostRef.current = hostId;
@@ -2491,8 +2497,9 @@ function Chat({
                 ref={taRef}
                 rows={1}
                 value={input}
-                placeholder={"Message the assistant"
-                  + (commandCatalog.length > 0 ? " \u00b7 / for commands" : "")}
+                placeholder={commandCatalog.length > 0
+                  ? ["Message the assistant \u00b7 / for commands", "Message the assistant"]
+                  : "Message the assistant"}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown} />
               <ChatCommandMenu

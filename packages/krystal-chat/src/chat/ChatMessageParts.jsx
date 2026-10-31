@@ -372,13 +372,11 @@ function ChatEvent({ msg }) {
     case "checkpoint":
       return <ChatEventRow icon="history" at={at}>Earlier messages summarized</ChatEventRow>;
     case "system":
-      return msg.kind === "assistant-down"
-        ? (
-          <ChatEventRow icon="alert-triangle" alert at={at}>
-            The assistant stopped answering · messages wait until it’s back
-          </ChatEventRow>
-        )
-        : <ChatEventRow icon={<span className="k-chat-event__dot" />} at={at}>Reconnected</ChatEventRow>;
+      return (
+        <ChatEventRow icon="alert-triangle" alert at={at}>
+          The assistant stopped answering · messages wait until it’s back
+        </ChatEventRow>
+      );
     case "day":
       return <ChatDaySeparator at={at} />;
     default:

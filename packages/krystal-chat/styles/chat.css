@@ -835,6 +835,14 @@
   color: var(--fg-4);
 }
 
+/* The words shown in an empty field are one line: the composer chooses words that fit
+   (MarkdownTextarea), and words that still do not are clipped rather than wrapped, so an empty field
+   never scrolls or grows. */
+.k-chat-composer__box textarea:placeholder-shown {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 /* Toolbar row beneath the input: context scope on the left, mic/send on the right. */
 .k-chat-composer__bar {
   display: flex;
@@ -1145,10 +1153,19 @@
   padding: 32px 24px;
 }
 
+.k-chat-page {
+  --chat-composer-fade: 24px;
+}
+
 .k-chat-page .k-chat-composer {
   position: relative;
   padding: 0 12px 12px;
   background: var(--canvas);
+}
+
+/* The thread's end stands clear of the fade the composer draws over it, so its last entry reads whole. */
+.k-chat-page .k-chat-thread {
+  padding-bottom: calc(var(--chat-composer-fade) + 12px);
 }
 
 .k-chat-page .k-chat-composer::before {
@@ -1157,7 +1174,7 @@
   left: 0;
   right: 0;
   bottom: 100%;
-  height: 24px;
+  height: var(--chat-composer-fade);
   background: linear-gradient(to bottom, transparent, var(--canvas));
   pointer-events: none;
 }

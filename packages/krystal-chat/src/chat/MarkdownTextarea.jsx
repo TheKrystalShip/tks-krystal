@@ -22,7 +22,7 @@ const MarkdownTextarea = React.forwardRef(/**
  * The composer's input: a highlight layer behind a real textarea.
  * @param {object} props
  * @param {string} [props.value] The composer's text.
- * @param {string} [props.placeholder] The words shown while it is empty.
+ * @param {string | string[]} [props.placeholder] The words shown while it is empty; several, longest first, and the first that fits on the field's one line is shown (the last when none does).
  * @param {number} [props.rows] How many lines the textarea shows before it scrolls.
  * @param {(event: import("react").ChangeEvent<HTMLTextAreaElement>) => void} [props.onChange] Called with the change event when the person edits the text.
  * @param {(event: import("react").KeyboardEvent<HTMLTextAreaElement>) => void} [props.onKeyDown] Called with the key event for every key pressed in the textarea.
@@ -35,6 +35,7 @@ function MarkdownTextarea(
   const taRef = React.useRef(null);
   const hlRef = React.useRef(null);
   const [composing, setComposing] = React.useState(false);
+  const shown = useFittingPlaceholder(taRef, placeholder);
 
   // Both refs on one node: the caller's and this component's own need for the element.
   const setTaRef = (node) => {
@@ -63,7 +64,7 @@ function MarkdownTextarea(
         ref={setTaRef}
         rows={rows}
         value={value}
-        placeholder={placeholder}
+        placeholder={shown}
         onChange={onChange}
         onKeyDown={onKeyDown}
         onScroll={syncScroll}
@@ -74,5 +75,37 @@ function MarkdownTextarea(
     </div>
   );
 });
+
+// The words an empty field shows: of several, longest first, the first that fits the field's one line
+// in the field's own font, measured again whenever the field changes width; the last when none fits.
+// One string is shown as it is.
+function useFittingPlaceholder(taRef, placeholder) {
+  const choices = Array.isArray(placeholder) ? placeholder : null;
+  const key = choices ? choices.join("\u0000") : "";
+  const [fitting, setFitting] = React.useState(choices ? choices[choices.length - 1] : placeholder);
+
+  React.useLayoutEffect(() => {
+    if (!choices) return undefined;
+    const ta = taRef.current;
+    if (!ta) return undefined;
+    const canvas = document.createElement("canvas");
+    const pen = canvas.getContext && canvas.getContext("2d");
+    const choose = () => {
+      const style = getComputedStyle(ta);
+      const room = ta.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0");
+      if (!pen || !(room > 0)) { setFitting(choices[choices.length - 1]); return; }
+      pen.font = style.font || (style.fontSize + " " + style.fontFamily);
+      setFitting(choices.find((words) => pen.measureText(words).width <= room) || choices[choices.length - 1]);
+    };
+    choose();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(choose);
+    watch.observe(ta);
+    return () => watch.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the words themselves; the array is rebuilt each render
+  }, [key]);
+
+  return choices ? fitting : placeholder;
+}
 
 export { MarkdownTextarea };

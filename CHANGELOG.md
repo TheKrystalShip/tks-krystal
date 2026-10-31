@@ -1,5 +1,23 @@
 # Changelog
 
+## [12.0.0]
+
+### Removed
+- **`.k-chat-event__dot`**, the mark of the Reconnected line, which the chat no longer draws.
+
+### Changed
+- **The chat says the assistant stopped answering once, and nothing when it is back.** The line goes when
+  the assistant answers again, no "Reconnected" line is written, and lines about the connection are never
+  kept in the browser's copy of a conversation (a copy that holds some is read without them).
+- **An empty composer shows words that fit its one line.** `MarkdownTextarea`'s `placeholder` takes several
+  words, longest first, and shows the first that fits the field in its own font, measured again as the
+  field changes width; the chat offers "Message the assistant · / for commands", then "Message the
+  assistant". Words that still do not fit are clipped rather than wrapped, so an empty field never scrolls.
+
+### Fixed
+- **The last entry of a conversation on a page reads whole above the composer.** The thread ends clear of
+  the fade the composer draws over it (`--chat-composer-fade` and 12px).
+
 ## [11.2.2]
 
 ### Fixed

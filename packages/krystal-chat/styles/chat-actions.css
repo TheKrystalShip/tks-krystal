@@ -375,15 +375,6 @@ button.k-chat-change__head:focus-visible {
   color: var(--warning-fg);
 }
 
-/* The reconnected mark. */
-.k-chat-event__dot {
-  width: 6px;
-  height: 6px;
-  margin: 0 4px;
-  border-radius: var(--r-pill);
-  background: var(--success);
-}
-
 .k-chat-event--day {
   font-weight: var(--w-medium);
   color: var(--fg-3);

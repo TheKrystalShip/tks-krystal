@@ -554,7 +554,7 @@ export {};
  * @property {Verdict} [result] what a confirmed action came to, in the product's words
  * @property {string | null} [progress] the latest step of a pending action
  * @property {Question[]} [questions] the questions an asked `question` entry holds
- * @property {string} [kind] `assistant-down` or `reconnected` on a `system` entry; `proposal`, `change` or `edit` on a `command` entry
+ * @property {string} [kind] `assistant-down` on a `system` entry, the line saying the assistant stopped answering, which goes when it is back; `proposal`, `change` or `edit` on a `command` entry
  * @property {string} [label] the words of an event line, or the heading of a `/help` or `/tools` card
  * @property {string} [name] the assistant a `scope` entry names
  * @property {"thinking" | "actions"} [toggle] which switch a `toggle` entry records
