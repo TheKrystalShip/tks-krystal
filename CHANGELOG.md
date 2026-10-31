@@ -1,5 +1,11 @@
 # Changelog
 
+## [10.12.2]
+
+### Fixed
+- **The folded activity line counts an edit or a change as one** ("1 read · 1 change"), where it said
+  "1 tool" for a call of the `reversible` class.
+
 ## [10.12.1]
 
 ### Fixed

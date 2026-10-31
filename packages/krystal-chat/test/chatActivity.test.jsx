@@ -58,6 +58,15 @@ describe("ChatActivity", () => {
     expect(console_.querySelector("pre").textContent.startsWith("line 1\n")).toBe(true);
   });
 
+  it("counts a call that changes or edits something as a change", () => {
+    const msg = { role: "assistant", content: "", startedAt: 1000, endedAt: 32000, tools: [
+      { id: "1", tool: "server_status", label: "Status of DeepCave", values: [], cls: "read", state: "done", summary: "" },
+      { id: "2", tool: "change_setting", label: "Set executable_arguments", values: [], cls: "reversible", state: "done", summary: "" },
+    ] };
+    render(<ChatActivity msg={msg} />);
+    expect(screen.getByRole("button", { expanded: false }).textContent).toBe("Used 1 read · 1 change· 31s");
+  });
+
   it("names the call in hand by its title while it runs", () => {
     const running = {
       role: "assistant", content: "",

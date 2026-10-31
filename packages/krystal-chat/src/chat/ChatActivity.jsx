@@ -42,6 +42,7 @@ const KIND_WORDS = {
   fetch: ["page fetched", "pages fetched"],
   write: ["change", "changes"],
   staged: ["proposal", "proposals"],
+  reversible: ["change", "changes"],
 };
 
 function baseName(path) {
