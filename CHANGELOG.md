@@ -1,5 +1,12 @@
 # Changelog
 
+## [11.2.1]
+
+### Fixed
+- **The assistant's page mounts no chat without an assistant.** `useAssistantSurface` reads `onPage` as
+  shown only while `available`, so a route that shows the page in a build or session with no assistant
+  mounts nothing, and a site needs no guard of its own.
+
 ## [11.2.0]
 
 ### Added

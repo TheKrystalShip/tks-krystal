@@ -60,6 +60,13 @@ describe("the assistant surface: where the one chat stands", () => {
     expect(document.querySelector(".k-assistant-dock")).toBeNull();
   });
 
+  it("mounts no chat on the assistant's page without an assistant", () => {
+    const site = mount({ available: false, onPage: true });
+    expect(screen.queryByTestId("chat")).toBeNull();
+    expect(site.mounts.count).toBe(0);
+    expect(site.surface().onPage).toBe(false);
+  });
+
   it("opens the chat in the dock from the launcher, as a panel", () => {
     mount();
     act(() => screen.getByRole("button", { name: "Open assistant" }).click());

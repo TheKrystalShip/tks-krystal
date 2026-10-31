@@ -77,8 +77,11 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
  * @returns {AssistantSurfaceState}
  */
 function useAssistantSurface({
-  storageKey, available = true, onPage = false, openPage, online = true, autoOpen = false, framePage = "always", contentFloor,
+  storageKey, available = true, onPage: onPageRoute = false, openPage, online = true, autoOpen = false, framePage = "always", contentFloor,
 }) {
+  // The assistant's page shows the chat only where there is an assistant; without one the route draws
+  // nothing of it, and no chat is mounted anywhere.
+  const onPage = available && onPageRoute;
   const dock = useDock({ storageKey, ...(contentFloor != null ? { contentFloor } : {}) });
   const request = useAskRequest();
   const [seed, setSeed] = React.useState(/** @type {{ prompt: string, nonce: number } | null} */ (null));
