@@ -206,24 +206,28 @@ function SidebarGroup({ label, children }) {
  * @param {boolean} [props.compact] The sub-row form: the icon on a tile, a smaller label, a quieter active state.
  * @param {import("react").ReactNode} [props.aside] A node at the row's end, such as a StatusDot.
  * @param {"link" | "button"} [props.role] The row's role: `link` (the default) for a page, `button` for a row that acts.
+ * @param {boolean} [props.disabled] Powers the row off (`k-is-off`, as a Live region off): dimmed, not lit as the current page, and it cannot be pressed or focused. A page that needs the network takes it while the site is offline.
  * @param {string} [props.className] Extra class names on the root element.
  * @param {Record<string, any>} [props.rest] Any other prop (`aria-*`, `data-*`, `id`) reaches the root element.
  */
-function NavItem({ icon, label, active, onClick, badge = 0, tone = "info", tip, iconSize, compact = false, aside, role = "link", className, ...rest }) {
+function NavItem({ icon, label, active, onClick, badge = 0, tone = "info", tip, iconSize, compact = false, aside, role = "link", disabled = false, className, ...rest }) {
+  const press = disabled ? undefined : onClick;
+  const lit = active && !disabled;
   const onKeyDown = (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick && onClick(e); }
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press && press(e); }
   };
   return (
     <div
       data-tip={tip || label}
       aria-label={label}
       {...rest}
-      className={"k-nav-item" + (active ? " k-nav-item--active" : "") + (compact ? " k-nav-item--compact" : "") + (className ? " " + className : "")}
-      onClick={onClick}
+      className={"k-nav-item" + (lit ? " k-nav-item--active" : "") + (compact ? " k-nav-item--compact" : "") + (disabled ? " k-is-off" : "") + (className ? " " + className : "")}
+      onClick={press}
       onKeyDown={onKeyDown}
       role={role}
-      tabIndex={0}
-      aria-current={active && role === "link" ? "page" : undefined}>
+      tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled || undefined}
+      aria-current={lit && role === "link" ? "page" : undefined}>
       {compact
         ? <span className="k-nav-item__tile"><Icon name={icon} size={iconSize || 13} /></span>
         : <Icon name={icon} size={iconSize || 16} />}

@@ -1,5 +1,15 @@
 # Changelog
 
+## [12.2.0]
+
+### Added
+- **`Live`**, a region powered down while what it shows cannot be reached, such as the site's API while
+  the site is offline. Off (`on={false}`), its content stays in place, dimmed and greyed (`k-is-off`),
+  `inert` and marked disabled, with its animations held still; a screen reader is told `label`
+  ("Offline" by default). Back on, it flickers to life once (`k-power-on`; a fade under reduced motion).
+- **`NavItem` takes `disabled`**: powered off the same way, never lit as the current page, and it cannot
+  be pressed or focused. A place whose page needs the network takes it while the site is offline.
+
 ## [12.1.0]
 
 ### Added

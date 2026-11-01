@@ -43,7 +43,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 | Labels | `Pill` (a count, a state or a kind as a small non-interactive label), `Kbd` (a key, or a chord with `keys`, in mono) |
 | Layout | `Stack` (a column), `Cluster` (a wrapping row), `Grid` (columns of a `min` width, or `cols`), `Container` (the centred page column, `size` sm to xl or full); each takes `gap` as a spacing step or `xs` to `xl`, and `as` |
 | Lists | `List`, `ListRow` (a framed list of rows with a lead, pills, an aside and actions) |
-| Data | `Table` (a real table with sortable headers, rows that open, row actions and a card per row at phone width), `sortRows`, `StatTile` and `StatTiles` (one measured figure, and the grid of them), `Card` (a framed surface with a head, a foot and an optional open target), `DataState` (draws loading, failed, empty or loaded from what the site says) |
+| Data | `Table` (a real table with sortable headers, rows that open, row actions and a card per row at phone width), `sortRows`, `StatTile` and `StatTiles` (one measured figure, and the grid of them), `Card` (a framed surface with a head, a foot and an optional open target), `DataState` (draws loading, failed, empty or loaded from what the site says), `Live` (a region powered down while what it shows cannot be reached) |
 | Sign-in screens | `CardScreen` (the centred card on the page background), `CopyField` (a read-only value with a copy button) |
 | Sign-in | `ProviderMark`, `providerLabel`, `ProviderButton` (a provider's mark and name, and a button carrying them) |
 | Forms | `useForm` (values, per-field rules and async `validate`, dirty and submitting state, server field errors from a returned or thrown `{ errors, message }`), `Form`, `FormScope`, `FormField`, `FormError`, `FormSubmit` |
@@ -558,7 +558,7 @@ classes (the Stylelint config reports them). What the components offer beyond th
 - **`Input`**: `narrow` (a number's width) and `align="end"`. **`Button`**: `grow`. **`RadioGroup`**: `fill`.
   **`Disclosure`**: `flush`, and a summary that lays its children out in a row. **`EmptyState`**: `spin`.
   **`StatusDot`**: `size` as a number. **`Avatar`**: `imagePosition`. **`ChatCardRows`**: `flush`.
-- **`StatTile`**: `emphasis` (the hairline on every tone), `stale`, `tone="off"`, `wrapSub`, `deltaEnd`.
+- **`NavItem`**: `disabled` (powered off, as a `Live` region off). **`StatTile`**: `emphasis` (the hairline on every tone), `stale`, `tone="off"`, `wrapSub`, `deltaEnd`.
   **`Meter`**: `stale`.
 - **`Rail`**: `perView` (a count, or stops keyed by the rail's own width), `className`, `style`; `--rail-per-view`
   set on the rail or an ancestor is the default.
@@ -805,6 +805,28 @@ the palette the page shows when the app leaves the screen.
 
 ```json
 { "scripts": { "icons": "krystal-icons" } }
+```
+
+## A site offline
+
+A site's pages load with no connection: the service worker holds the build. What a page cannot have is
+what only the API answers, and the page says so by powering that down, never by writing it. The flag
+the page reads is the site's own, kept true by `@thekrystalship/auth-client/connectivity`.
+
+- **`Live`** wraps a region whose content needs the API: `<Live on={online}>`. Off, the region stays in
+  place dimmed and greyed, it cannot be pressed or focused (`inert`), and its animations hold still, so a
+  skeleton waiting for an answer that cannot come stops shimmering. Back on, it flickers to life once (a
+  fade under reduced motion). A screen reader is told `label` ("Offline" by default). A figure kept from
+  before is a `StatTile` with `stale` inside it.
+- **A place that needs the API** is a `NavItem` with `disabled` in the sidebar and a `TabDock` item with
+  `disabled` on the phone: dimmed, never lit as the current page, and it cannot be pressed.
+- **What the device keeps stays lit**: a downloaded film, a recipe kept for offline, the settings the
+  browser stores. The difference between lit and dark is the whole message.
+
+```jsx
+const online = useOnline(connectivity);   // @thekrystalship/auth-client/react
+<NavItem icon="compass" label="Discover" disabled={!online} onClick={…} />
+<Live on={online}><Shelf title="For you">…</Shelf></Live>
 ```
 
 ## The router

@@ -169,6 +169,11 @@ export const PAGES = [
     summary: "Draws loading, failed, empty or loaded from what the site says it read.",
   },
   {
+    id: "live", name: "Live", group: "Labels and data", exports: ["Live"], examples: ["live"],
+    summary: "A region powered down while what it shows cannot be reached: dimmed, greyed and inert in place, and flickering back to life when it returns.",
+    versus: "DataState for a read that failed or came back empty; Live for content the page cannot reach at all right now, such as the API while the site is offline.",
+  },
+  {
     id: "avatar", name: "Avatar", group: "Labels and data", exports: ["Avatar", "AccountAvatar", "AssistantFabIcon"], examples: ["avatar"],
     summary: "A person or a thing as a picture or its initials, with a status dot.",
   },

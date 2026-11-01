@@ -1,0 +1,66 @@
+/* ============================================================================
+   live.css — a region powered down while what it shows cannot be reached (Live), and any element in
+   that state (`k-is-off`: a NavItem whose page needs the network). Off, the content stays in place,
+   dimmed and greyed, and its animations hold still; coming back, it flickers to life once.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+
+.k-is-off {
+  filter: grayscale(1);
+  opacity: 0.45;
+  cursor: default;
+  transition: filter 0.55s ease, opacity 0.55s ease;
+}
+
+.k-is-off,
+.k-is-off * {
+  animation-play-state: paused !important;
+}
+
+.k-live__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Power-on: a couple of stutters and a false start, then it catches and holds. Opacity and brightness
+   on the region's own colours, no glow. */
+@keyframes k-power-on {
+  0% { opacity: 0.14; filter: brightness(0.6); }
+  6% { opacity: 0.55; filter: brightness(1.1); }
+  9% { opacity: 0.16; filter: brightness(0.6); }
+  16% { opacity: 0.78; filter: brightness(1.15); }
+  20% { opacity: 0.2; filter: brightness(0.7); }
+  29% { opacity: 0.92; filter: brightness(1.2); }
+  34% { opacity: 0.38; filter: brightness(0.85); }
+  42% { opacity: 1; filter: brightness(1.25); }
+  48% { opacity: 0.62; filter: brightness(0.95); }
+  56% { opacity: 1; filter: brightness(1.1); }
+  66% { opacity: 0.84; filter: brightness(1); }
+  100% { opacity: 1; filter: brightness(1); }
+}
+
+.k-live.k-is-powering-on {
+  animation: k-power-on 1.5s linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes k-power-on {
+    from { opacity: 0.3; }
+    to { opacity: 1; }
+  }
+
+  .k-live.k-is-powering-on {
+    animation-duration: 0.5s;
+    animation-timing-function: ease;
+  }
+}
+
+}

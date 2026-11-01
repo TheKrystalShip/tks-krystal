@@ -37,6 +37,7 @@ export const EXAMPLES = {
   "stat-tile": StatTileExamples,
   card: CardExamples,
   "data-state": DataStateExamples,
+  live: fromSection("live"),
   avatar: AvatarExamples,
   layout: fromSection("layout"),
   list: E.ListExamples,

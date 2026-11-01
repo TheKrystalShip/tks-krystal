@@ -34,6 +34,7 @@ export { Kbd } from "./components/Kbd.jsx";
 export { Menu, MenuCheckboxItem, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "./components/Menu.jsx";
 export { Meter } from "./components/Meter.jsx";
 export { Modal } from "./components/Modal.jsx";
+export { Live } from "./components/Live.jsx";
 export { Notice } from "./components/Notice.jsx";
 export { Pill } from "./components/Pill.jsx";
 export { NotificationList } from "./components/NotificationList.jsx";
