@@ -7,10 +7,11 @@
    (data-k-splash), so a page read without script shows what it carries, and it hides itself at
    4s whatever happens, so a bundle that never runs never leaves it standing; lib/splash.js lets it go
    sooner.
+   Its rules sit outside every cascade layer. The first stylesheet in the document to name a layer
+   fixes that layer's place in the order, and this one is the first, so a layer named here would set
+   the package's layers ahead of the site's own order statement; unlayered, it leaves the order to the
+   site's bundle. Its rules select only the splash's own elements.
    ============================================================================ */
-@layer krystal.tokens, krystal.base, krystal.components;
-
-@layer krystal.base {
 #k-splash {
   display: none;
 }
@@ -63,5 +64,4 @@
   :root[data-k-splash] #k-splash {
     transition: none;
   }
-}
 }

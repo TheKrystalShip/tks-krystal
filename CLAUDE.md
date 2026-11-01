@@ -55,7 +55,10 @@ document and element rules in `krystal.base`; the scrollbar and motion sheets ar
 every component sheet, the chat's included, is `krystal.components`. A sheet wraps all its rules in its
 `@layer` block and opens with `@layer krystal.tokens, krystal.base, krystal.components;`, so it is
 layered however it is imported (`@font-face` rules stay outside, a layer does not affect them). A
-site's unlayered rules therefore win over the package without raising specificity.
+site's unlayered rules therefore win over the package without raising specificity. `splash.css` is the
+one sheet outside every layer: a page links it ahead of the bundle, the first sheet to name a layer
+fixes that layer's place in the order, and a layer named there would set the package's layers ahead of
+the site's own order statement.
 
 Each package's `styles.css` imports its sheets in the order they assume. A site with its own cascade
 imports `styles/<sheet>.css` individually at the position its rules need. `check:tokens` and

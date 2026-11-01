@@ -1,5 +1,14 @@
 # Changelog
 
+## [12.0.1]
+
+### Fixed
+- **A site's cascade order holds on a page with the splash.** `krystal-splash.css`, linked ahead of the
+  bundle, named the package's layers first and so placed them below every layer the site's own order
+  statement named, its resets and element rules included: a site's `a { color: inherit }` beat a
+  `Button` drawn as a link, whose label took the text colour instead of the theme's ink on the accent.
+  The splash's rules sit outside every layer.
+
 ## [12.0.0]
 
 ### Removed
