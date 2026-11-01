@@ -1,5 +1,17 @@
 # Changelog
 
+## [13.0.0]
+
+### Removed
+- **`AssistantSurface`'s `unreachable`.** Offline there is nothing in the dock's place to draw.
+
+### Changed
+- **Offline, the assistant's dock is not drawn** (`useAssistantSurface({ online: false })`): no dock, no
+  launcher, and the page is not pushed. The dock keeps whether it was open and stands where it was, the
+  chat in it unremounted, when the connection returns.
+- **A disabled `TabDock` tab or tile is powered off** (`k-is-off`): greyed with its badge, as a disabled
+  `NavItem` is, where its badge kept its colour.
+
 ## [12.2.0]
 
 ### Added

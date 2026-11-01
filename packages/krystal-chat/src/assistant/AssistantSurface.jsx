@@ -9,15 +9,15 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
 // (the assistant's tab on a phone, or its route on a wide screen); it moves between them without
 // remounting, so a reply that is streaming keeps streaming wherever the person goes. The surface owns
 // that: the dock's state (open, width, pin, push), the dock and its launcher, the page slot, the chat
-// moved between them, the stand-in the dock shows when the assistant cannot be reached, and the hand-off
-// of words from other pages (`askAssistant`, `assistantAsk.js`).
+// moved between them, and the hand-off of words from other pages (`askAssistant`, `assistantAsk.js`).
+// While the site is offline there is no dock and no launcher, and the page is not pushed; the dock keeps
+// whether it was open, and stands where it was when the connection returns, the chat in it unremounted.
 //
 //   const surface = useAssistantSurface({ storageKey: "site:dock", available: signedIn, onPage: route.view === "assistant",
 //     openPage: () => navigate("/assistant"), online });
 //
 //   <AppShell dockPush={surface.dockPush}
-//     aside={<AssistantSurface surface={surface} renderChat={(frame) => <Chat {...frame} ... />}
-//       unreachable={({ close }) => <Unreachable onClose={close} />} />}>
+//     aside={<AssistantSurface surface={surface} renderChat={(frame) => <Chat {...frame} ... />} />}>
 //     {route.view === "assistant" ? <AssistantPageSlot surface={surface} /> : ...}
 //   </AppShell>
 //
@@ -31,7 +31,7 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
  * @property {boolean} [available] Whether this build and this session have an assistant. Without one there is no dock, no launcher, and a request is dropped.
  * @property {boolean} [onPage] Whether the route shows the assistant's page; the dock is not drawn beside it.
  * @property {() => void} [openPage] Takes the person to the assistant's page; asked where there is no dock (a phone).
- * @property {boolean} [online] False draws the stand-in in the dock in the chat's place and hides the launcher.
+ * @property {boolean} [online] False draws no dock and no launcher and pushes nothing; the dock keeps whether it was open for when it is true again.
  * @property {boolean} [autoOpen] Opens the dock on a wide screen once there is an assistant, unless the person last closed it.
  * @property {"always" | "phone"} [framePage] Whether the chat on the assistant's page is framed (fills the area edge to edge) on every width or on a phone only.
  * @property {number} [contentFloor] Pixels the page keeps for a pinned dock to push it.
@@ -156,7 +156,7 @@ function useAssistantSurface({
 
   return {
     dock, docked, onPage, available, online, kept, chatShown, frame,
-    dockPush: docked && dock.pushing ? dock.width : 0,
+    dockPush: docked && online && dock.pushing ? dock.width : 0,
     open,
     dockSlot, setDockSlot, pageSlot, setPageSlot,
   };
@@ -167,10 +167,9 @@ function useAssistantSurface({
  * @param {object} props
  * @param {AssistantSurfaceState} props.surface What `useAssistantSurface` returned.
  * @param {(frame: AssistantFrame) => import("react").ReactNode} props.renderChat Draws the site's `Chat`, spreading the frame props the surface decides onto it.
- * @param {import("react").ReactNode | ((api: { close: () => void }) => import("react").ReactNode)} [props.unreachable] Drawn in the open dock in the chat's place while the surface is offline.
  * @param {string} [props.fabLabel] The launcher's accessible name.
  */
-function AssistantSurface({ surface, renderChat, unreachable = null, fabLabel }) {
+function AssistantSurface({ surface, renderChat, fabLabel }) {
   const { dock, docked, online, kept, dockSlot, pageSlot } = surface;
   const [host] = React.useState(() => {
     const el = document.createElement("div");
@@ -187,14 +186,11 @@ function AssistantSurface({ surface, renderChat, unreachable = null, fabLabel })
     to.appendChild(host);
   }, [slot, host, kept]);
 
-  const close = React.useCallback(() => dock.setOpen(false), [dock]);
   return (
     <>
-      {docked && (
+      {docked && online && (
         <Dock dock={dock}>
-          {online
-            ? <div ref={surface.setDockSlot} style={{ display: "contents" }} />
-            : dock.open && (typeof unreachable === "function" ? unreachable({ close }) : unreachable)}
+          <div ref={surface.setDockSlot} style={{ display: "contents" }} />
         </Dock>
       )}
       {docked && !dock.open && online && <DockFab onClick={surface.open} label={fabLabel} />}

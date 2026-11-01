@@ -819,7 +819,10 @@ the page reads is the site's own, kept true by `@thekrystalship/auth-client/conn
   fade under reduced motion). A screen reader is told `label` ("Offline" by default). A figure kept from
   before is a `StatTile` with `stale` inside it.
 - **A place that needs the API** is a `NavItem` with `disabled` in the sidebar and a `TabDock` item with
-  `disabled` on the phone: dimmed, never lit as the current page, and it cannot be pressed.
+  `disabled` on the phone: powered off with its badge, never lit as the current page, and it cannot be
+  pressed.
+- **The assistant's dock** is not drawn while the surface is offline (`useAssistantSurface({ online })`),
+  and comes back as it was.
 - **What the device keeps stays lit**: a downloaded film, a recipe kept for offline, the settings the
   browser stores. The difference between lit and dark is the whole message.
 
@@ -1092,8 +1095,7 @@ const surface = useAssistantSurface({ storageKey: "site:dock", available: signed
 
 <AppShell dockPush={surface.dockPush}
   aside={<AssistantSurface surface={surface} fabLabel="Open assistant"
-    renderChat={(frame) => <Chat {...frame} user={user} assistantHost={HOST} clientFor={clientFor} authed={signedIn} />}
-    unreachable={({ close }) => <Unreachable onClose={close} />} />}>
+    renderChat={(frame) => <Chat {...frame} user={user} assistantHost={HOST} clientFor={clientFor} authed={signedIn} />} />}>
   {route.view === "assistant" ? <AssistantPageSlot surface={surface} /> : <Page />}
 </AppShell>
 
@@ -1108,7 +1110,8 @@ without mounting it again, so a streaming reply survives navigation; `renderChat
 decides (`docked`, `layout`, `framed`, `showPin`, `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`,
 `handoff`, `onHandoff`) to spread onto `Chat`. `AssistantPageSlot` is the page: the area the chat is drawn
 in, filling the column (`className` lets a site's wrappers find it). `available: false` draws no dock and
-drops requests; `online: false` hides the launcher and draws `unreachable` in the open dock; `autoOpen`
+drops requests; `online: false` draws no dock and no launcher and pushes nothing, and the dock stands where
+it was, the chat in it unremounted, when the connection returns; `autoOpen`
 restores the dock on a wide screen unless it was last closed; `framePage: "phone"` frames the page chat on
 a phone only. On a phone, where there is no dock, a request calls `openPage`. `askAssistant(text, { send })`
 puts the words in the composer, or with `send: true` sends them as the first message of a new

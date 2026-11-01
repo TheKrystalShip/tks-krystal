@@ -49,7 +49,7 @@ const DEFAULT_STRINGS = {
  * @property {() => void} [onClick] Called when the tab or the tile is pressed.
  * @property {number} [badge] Drawn on the icon when above zero.
  * @property {"info" | "warn" | "danger"} [tone] Colours the badge; warn by default.
- * @property {boolean} [disabled] Dims the tab or tile and blocks it.
+ * @property {boolean} [disabled] Powers the tab or tile off (`k-is-off`, as a Live region off): dimmed and greyed, its badge with it, and it cannot be pressed.
  */
 /**
  * @typedef {object} TabDockSection
@@ -254,7 +254,7 @@ function TabDock({ home, sections, slots, defaultSlots, onSlotsChange, open: ope
     return (
       <button key={position} type="button" data-tab={position}
         className={"k-tabbar__tab k-tabdock__tab" + (lit ? " k-tabbar__tab--active" : "") + (picked ? " k-tabbar__tab--active k-tabdock__tab--chosen" : "")
-          + (editing && !locked ? " k-tabdock__tab--slot" : "") + (editing && locked ? " k-tabdock__tab--locked" : "")}
+          + (editing && !locked ? " k-tabdock__tab--slot" : "") + (editing && locked ? " k-tabdock__tab--locked" : "") + (item.disabled ? " k-is-off" : "")}
         aria-current={lit ? "page" : undefined}
         disabled={item.disabled}
         onClick={editing ? (locked ? undefined : () => setChosen(slot)) : () => go(item)}>
@@ -282,7 +282,7 @@ function TabDock({ home, sections, slots, defaultSlots, onSlotsChange, open: ope
     const inSlot = editing && chosen !== null && resolved[chosen] === item.id;
     return (
       <button key={item.id} type="button"
-        className={"k-tabdock__tile" + (lit ? " k-tabdock__tile--active" : "") + (inSlot ? " k-tabdock__tile--chosen" : "") + (editing && locked ? " k-tabdock__tile--locked" : "")}
+        className={"k-tabdock__tile" + (lit ? " k-tabdock__tile--active" : "") + (inSlot ? " k-tabdock__tile--chosen" : "") + (editing && locked ? " k-tabdock__tile--locked" : "") + (item.disabled ? " k-is-off" : "")}
         aria-current={lit ? "page" : undefined}
         disabled={item.disabled || (editing && locked)}
         onClick={editing ? () => assign(item.id) : () => go(item)}>

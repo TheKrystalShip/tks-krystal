@@ -13,13 +13,13 @@ function Probe({ frame, mounts }) {
   );
 }
 
-function Site({ options, mounts, unreachable, onSurface }) {
+function Site({ options, mounts, onSurface }) {
   const surface = useAssistantSurface({ storageKey: "test:dock", ...options });
   onSurface(surface);
   return (
     <div data-testid="shell" data-push={surface.dockPush}>
       <div data-testid="main">{options.onPage ? <AssistantPageSlot surface={surface} className="site-chat" /> : "a page"}</div>
-      <AssistantSurface surface={surface} unreachable={unreachable}
+      <AssistantSurface surface={surface}
         renderChat={(frame) => <Probe frame={frame} mounts={mounts} />} />
     </div>
   );
@@ -146,14 +146,17 @@ describe("the assistant surface: where the one chat stands", () => {
 });
 
 describe("the assistant surface offline", () => {
-  it("hides the launcher and shows the stand-in in the open dock in the chat's place", () => {
-    const site = mount({ online: false }, { unreachable: ({ close }) => <button onClick={close}>Unreachable</button> });
-    expect(screen.queryByRole("button", { name: "Open assistant" })).toBeNull();
+  it("draws no dock and no launcher and pushes nothing, keeping whether the dock was open", () => {
+    width = 1600;
+    const site = mount({ online: true });
     act(() => site.surface().dock.setOpen(true));
-    expect(screen.getByRole("button", { name: "Unreachable" })).toBeTruthy();
-    expect(screen.queryByTestId("chat")).toBeNull();
-    act(() => screen.getByRole("button", { name: "Unreachable" }).click());
-    expect(site.surface().dock.open).toBe(false);
+    act(() => site.surface().dock.setPin(true));
+    expect(Number(screen.getByTestId("shell").dataset.push)).toBeGreaterThan(0);
+    site.update({ online: false });
+    expect(document.querySelector(".k-assistant-dock")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open assistant" })).toBeNull();
+    expect(screen.getByTestId("shell").dataset.push).toBe("0");
+    expect(site.surface().dock.open).toBe(true);
   });
 
   it("brings the chat back, not remounted, when the connection returns", () => {

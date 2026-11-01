@@ -94,6 +94,16 @@ describe("TabDock bar", () => {
     expect(bar().querySelector(".k-tabbar__badge--info").textContent).toBe("3");
     expect(sheet().querySelector(".k-tabdock__tile-badge--info").textContent).toBe("3");
   });
+
+  it("powers a disabled page's tab and tile off, badge and all", () => {
+    const sections = [{ id: "a", label: "A", items: [{ id: "movies", icon: "film", label: "Movies", badge: 3, tone: "info", disabled: true }, { id: "home", icon: "house", label: "Home" }] }];
+    render(<TabDock home={{ id: "home", icon: "house", label: "Home" }} sections={sections} defaultSlots={["movies", "", "", ""]} />);
+    const badgeTab = bar().querySelector(".k-tabbar__badge--info").closest("button");
+    expect(badgeTab.disabled).toBe(true);
+    expect(badgeTab.classList.contains("k-is-off")).toBe(true);
+    expect(tile("Movies").classList.contains("k-is-off")).toBe(true);
+    expect(tile("Home").classList.contains("k-is-off")).toBe(false);
+  });
 });
 
 describe("TabDock slots", () => {
