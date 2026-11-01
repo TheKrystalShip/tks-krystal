@@ -375,6 +375,10 @@ export const PAGES = [
     summary: "The reactive container every site keeps its state in, and the theme store behind the picker.",
   },
   {
+    id: "router", name: "Router", group: "State and helpers", exports: ["createRouter", "createPathParser"], examples: [],
+    summary: "The History-API router a path-addressed site shares: the visit store, navigate, goBack, useRoute and linkProps, and a parser for a table of path patterns.",
+  },
+  {
     id: "helpers", name: "Helpers", group: "State and helpers", exports: ["copyText", "pushBrowser", "fmtRelative", "registerServiceWorker"], examples: [],
     summary: "Copy to the clipboard, the browser half of Web Push, a relative time, and the registration of the site's service worker.",
   },

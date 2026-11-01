@@ -58,7 +58,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 | Telling a person | `Toasts` and `toast` (the outcome of what a person just did: a live stack, no history), `NotificationTray`, `NotificationList`, `NotificationSettings`, `createNotificationsClient`, `createNotificationInbox` (what a person is told, kept by the product's server) |
 | The splash | `holdSplash` (keeps the splash up until the function it hands back is called), `settleSplash` (lets it go a frame after a commit nothing holds it through), `SPLASH_CAP_MS` |
 | Marks | `Icon` (Lucide, by kebab-case name), `Avatar` (an image or initials, with a status dot), `AccountAvatar`, `AssistantFabIcon` |
-| State and helpers | `createStore`/`useStore`, `themeStore` + `THEME_OPTS` + `registerThemes` + `themeConfig`, `buzz` + `HAPTIC` + `hapticsStore` + `useHaptics` (the phone's vibration and the one preference that turns it off), `copyText`, `pushBrowser`, `fmtRelative`, and `lib/datetime` (the local date, time and moment keys the date controls read and write, and `nextStep`) |
+| State and helpers | `createStore`/`useStore`, `createRouter` and `createPathParser` (the History-API router a path-addressed site shares), `themeStore` + `THEME_OPTS` + `registerThemes` + `themeConfig`, `buzz` + `HAPTIC` + `hapticsStore` + `useHaptics` (the phone's vibration and the one preference that turns it off), `copyText`, `pushBrowser`, `fmtRelative`, and `lib/datetime` (the local date, time and moment keys the date controls read and write, and `nextStep`) |
 
 `@thekrystalship/krystal-chat`:
 
@@ -805,6 +805,35 @@ the palette the page shows when the app leaves the screen.
 
 ```json
 { "scripts": { "icons": "krystal-icons" } }
+```
+
+## The router
+
+`createRouter({ parse, canonical, home })` is the History-API router a site whose pages are paths shares.
+A site calls it once, at module level, and exports what it returns: `navigate(to, { replace })`,
+`goBack(fallback)`, `useRoute()` and `linkProps(to)`.
+
+- **The site owns its pages.** `parse(href)` returns the site's route object, and it must carry `href`.
+  `createPathParser(routes)` builds a `parse` from a table of `{ view, pattern, public }` entries, a
+  `:name` segment a parameter, and returns `{ view, params, public, path, href, query }`; a path no
+  pattern owns is `notfound`, public, and keeps the address as typed. A site whose addresses need more
+  (a canonical spelling, a category, a tab) writes its own `parse`.
+- **`canonical(href)` is the one spelling of an address.** An address with another canonical spelling is
+  rewritten to it on load, on Back and on `navigate`, without a history entry. It defaults to the address
+  as given.
+- **`useRoute()` is the parsed route and the visit.** It adds `entry`, the history entry's id, and
+  `move`, how the page was arrived at: `load`, `push`, `replace` or `pop`. One address arrived at twice
+  is two visits, so a site keys scroll memory and transitions by `entry` and `move`.
+- **`goBack(fallback)`** goes back only through an entry this page pushed, so it never leaves the site;
+  a page opened directly replaces itself with `fallback`, which defaults to `home`.
+- **`linkProps(to)`** is an anchor's `href` and a click that navigates in place; a modified click or one
+  something else handled is left to the browser.
+
+```js
+import { createPathParser, createRouter } from "@thekrystalship/krystal";
+
+const parse = createPathParser([{ view: "home", pattern: "/" }, { view: "item", pattern: "/items/:id" }]);
+export const { navigate, goBack, useRoute, linkProps } = createRouter({ parse, home: "/" });
 ```
 
 ## The frame

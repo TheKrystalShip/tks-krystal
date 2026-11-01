@@ -53,6 +53,7 @@ export { ProviderButton, ProviderMark, providerLabel } from "./components/Provid
 export { OptionList } from "./components/OptionList.jsx";
 export { PersonArea } from "./components/PersonArea.jsx";
 export { accountHref, activeTab, checkPerson, definePerson, personPlaces, placesLit, STANDARD_TABS } from "./lib/person.js";
+export { createPathParser, createRouter } from "./lib/router.js";
 export { PageHeader } from "./components/PageHeader.jsx";
 export { PosterCard } from "./components/PosterCard.jsx";
 export { Pagination, paginationWindow, useDebouncedValue } from "./components/Pagination.jsx";

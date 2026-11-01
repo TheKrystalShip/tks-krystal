@@ -1,5 +1,14 @@
 # Changelog
 
+## [12.1.0]
+
+### Added
+- **`createRouter` and `createPathParser`**, the History-API router a path-addressed site shares. The
+  router holds the visit store, `navigate`, `goBack`, `useRoute` and `linkProps`; the site hands it its
+  own `parse`, an optional `canonical` spelling of an address and the `home` `goBack` falls to.
+  `useRoute()` adds the history entry's `entry` id and the `move` (`load`, `push`, `replace`, `pop`) to
+  the route. `createPathParser` parses a table of `{ view, pattern, public }` entries.
+
 ## [12.0.2]
 
 ### Fixed
