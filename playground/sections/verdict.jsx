@@ -17,6 +17,13 @@ export default function VerdictSection() {
           <Held start={-1} />
         </Cluster>
       </Sub>
+      <Sub title="love: Dislike, Like, Love (unlit, loved, liked)">
+        <Cluster gap="md">
+          <Held start={0} love />
+          <Held start={2} love />
+          <Held start={1} love />
+        </Cluster>
+      </Sub>
       <Sub title="Not known, disabled">
         <Cluster gap="md">
           <Verdict label="Not known" />
@@ -39,6 +46,7 @@ export default function VerdictSection() {
           <Held start={0} onArt />
           <Held start={1} onArt />
           <Held start={-1} onArt />
+          <Held start={2} onArt love />
         </div>
       </Sub>
       <Sub title="Own words">

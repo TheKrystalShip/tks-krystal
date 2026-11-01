@@ -143,8 +143,8 @@ export const PAGES = [
   },
   {
     id: "verdict", name: "Verdict", group: "Controls", exports: ["Verdict"], examples: ["verdict"],
-    summary: "A frameless Like and Dislike pair: the lit option draws its icon filled, pressing it clears the verdict and pressing the other moves it.",
-    versus: "Toggle for one on/off setting; Verdict is two exclusive opinions the person can also withdraw.",
+    summary: "A frameless Dislike and Like, and with `love` a Love after them: the lit option draws its icon filled, pressing it clears the verdict and pressing another moves it.",
+    versus: "Toggle for one on/off setting; Verdict is exclusive opinions on one scale that the person can also withdraw.",
   },
   {
     id: "kbd", name: "Kbd", group: "Labels and data", exports: ["Kbd"], examples: ["kbd"],

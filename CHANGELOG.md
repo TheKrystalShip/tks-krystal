@@ -1,5 +1,16 @@
 # Changelog
 
+## [14.0.0]
+
+### Changed
+- **`Verdict` reads from the least to the most liked: Dislike, then Like.**
+
+### Added
+- **`Verdict` takes `love`**: a third option, Love, after Like, with the value `2` and the names
+  `loveLabel` and `lovedLabel` ("Love" and "Loved").
+- **`Icon` draws `thumbs-up-double`**, two thumbs up, the package's own glyph on Lucide's grid. The thumb
+  behind is cut clear of the one in front, so the two stay apart when the icon is drawn filled.
+
 ## [13.0.0]
 
 ### Removed

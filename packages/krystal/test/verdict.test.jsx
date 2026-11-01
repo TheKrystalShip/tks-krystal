@@ -41,13 +41,36 @@ describe("Verdict", () => {
     expect(screen.getByRole("button", { name: "Bad" })).toBeTruthy();
   });
 
-  it("disables both options when the value is not known", async () => {
+  it("disables every option when the value is not known", async () => {
     const onChange = vi.fn();
     render(<Verdict label="Verdict" onChange={onChange} />);
     const buttons = screen.getAllByRole("button");
     expect(buttons.every((b) => b.disabled)).toBe(true);
     await userEvent.setup().click(buttons[0]);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("orders its options from Dislike to Like, with no Love unless asked", () => {
+    render(<Verdict label="Verdict" value={0} />);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Dislike", "Like"]);
+  });
+
+  it("adds Love after Like, and presses it to 2", async () => {
+    const onChange = vi.fn();
+    render(<Verdict label="Verdict" value={1} onChange={onChange} love />);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Dislike", "Liked", "Love"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Love" }));
+    expect(onChange).toHaveBeenCalledWith(2);
+  });
+
+  it("lights Love for 2 and clears it when pressed again", async () => {
+    const onChange = vi.fn();
+    render(<Verdict label="Verdict" value={2} onChange={onChange} love />);
+    const loved = screen.getByRole("button", { name: "Loved" });
+    expect(loved.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Like" }).getAttribute("aria-pressed")).toBe("false");
+    await userEvent.setup().click(loved);
+    expect(onChange).toHaveBeenCalledWith(0);
   });
 
   it("marks the group when it grows and when it lies over art", () => {

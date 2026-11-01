@@ -1,5 +1,5 @@
 /* ============================================================================
-   verdict.css — the Like / Dislike pair (Verdict): two frameless icon buttons. A lit option keeps no
+   verdict.css — the Dislike / Like / Love scale (Verdict): frameless icon buttons. A lit option keeps no
    frame and no fill, only a brighter, filled icon; the accent tint every pressed Button gets is not
    drawn here. A focused option keeps the focus every button has: the ring, and on a television the
    light pill from tv.css, which the lit look below never matches.
@@ -14,7 +14,7 @@
   flex-shrink: 0;
 }
 
-/* grow — the pair fills its container and the two options split it equally, each as tall as its size. */
+/* grow — the group fills its container and its options split it equally, each as tall as its size. */
 .k-verdict--grow {
   display: flex;
   width: 100%;
