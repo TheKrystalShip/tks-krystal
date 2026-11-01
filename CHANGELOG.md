@@ -1,5 +1,12 @@
 # Changelog
 
+## [12.0.2]
+
+### Fixed
+- **A shelf bled to the screen's edge ends there.** `Shelf`'s row reached out past the shelf by the bleed
+  and its few pixels of room for a focus ring together, so on a phone it ran 4px past the screen and the
+  page scrolled sideways; it reaches out by the larger of the two.
+
 ## [12.0.1]
 
 ### Fixed

@@ -11,6 +11,8 @@
    sides, so on a phone it scrolls to the screen's edge; in an AppShell's main column at phone width
    that is the page gutter. A few pixels of room around the items keep a focus ring or a lifted card
    from being cut by the scroll container, taken back by a negative margin so the layout is unmoved.
+   At the sides the row runs out by the larger of the bleed and that room, never their sum, so a row
+   bled to the screen's edge ends there and the page never scrolls sideways.
    ============================================================================ */
 @layer krystal.tokens, krystal.base, krystal.components;
 
@@ -111,7 +113,7 @@
 .k-shelf__track {
   --k-shelf-gap: var(--s-4);
   --k-shelf-room: 4px;
-  --k-shelf-out: calc(var(--k-shelf-bleed, 0px) + var(--k-shelf-room));
+  --k-shelf-out: max(var(--k-shelf-bleed, 0px), var(--k-shelf-room));
   --k-shelf-fade: 32px;
   /* An edge fades only where there is content past it. */
   --k-shelf-fade-l: var(--k-shelf-fade);
