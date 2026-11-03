@@ -2437,7 +2437,7 @@ function Chat({
               loadAttachment={loadOwnAttachment} onOpenMemory={openMemoryKey}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
-              onOpenConversation={openConversationFromInbox} />
+              onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt} />
           )}
         </div>
 

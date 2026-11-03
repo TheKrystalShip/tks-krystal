@@ -16,6 +16,12 @@
 // recorded answer gains Retry, each handed its place in `messages`. `editingIndex` outlines the message
 // being edited, and `onOpenConversation(id)` follows the branch markers (`branchFrom`, `branchTo`) to
 // the other conversation.
+//
+// A change or an edit is drawn on the row of the call that made it, in its answer's activity list:
+// the answer is the assistant entry it stands beside, after the command and question entries between
+// them (behind it once the turn is done, ahead of it while the turn streams), and the row is the one
+// whose id is the change's `toolId`. `onOpenChange(msg)` opens the changes dock at one from that row.
+// A change with no such row is drawn by `renderCommand` where it stands.
 
 import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
 import { ChatMessage } from "./ChatMessage.jsx";
@@ -23,6 +29,34 @@ import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
 import { askedBy } from "./conversation.js";
+import { isChange } from "./changes.js";
+
+const BESIDE = new Set(["command", "question"]);
+
+/**
+ * Each change drawn on a row, by the place of the answer it belongs to, keyed by that row's id.
+ * @param {import("./types.js").Message[]} messages
+ * @returns {{ byAnswer: Map<number, Map<string | number, import("./types.js").Message>>, placed: Set<import("./types.js").Message> }}
+ */
+function changesOnRows(messages) {
+  const byAnswer = new Map();
+  const placed = new Set();
+  const owns = (at, id) => at >= 0 && at < messages.length && messages[at].role === "assistant"
+    && (messages[at].tools || []).some((t) => t.id === id);
+  messages.forEach((m, i) => {
+    if (!isChange(m) || m.toolId == null) return;
+    let back = i - 1;
+    while (back >= 0 && BESIDE.has(messages[back].role)) back--;
+    let ahead = i + 1;
+    while (ahead < messages.length && BESIDE.has(messages[ahead].role)) ahead++;
+    const at = owns(back, m.toolId) ? back : owns(ahead, m.toolId) ? ahead : -1;
+    if (at < 0) return;
+    if (!byAnswer.has(at)) byAnswer.set(at, new Map());
+    byAnswer.get(at).set(m.toolId, m);
+    placed.add(m);
+  });
+  return { byAnswer, placed };
+}
 
 const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
 
@@ -44,11 +78,13 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
  * @param {number | null} [props.editingIndex] The place of the message being edited, outlined.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a branch marker names; without it the marker is only read.
+ * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, loadAttachment, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation,
+  onAnswer, loadAttachment, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
 }) {
+  const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
   // something else beneath them, they stay on the page as plain text.
   let lastUser = -1;
@@ -79,6 +115,7 @@ function ChatThread({
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
+        changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
         onRetry={onRetry && m.role === "assistant" && m.turnId != null && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined} />
     );
   };
@@ -96,6 +133,7 @@ function ChatThread({
     if (own !== undefined) { out.push(own); return; }
 
     if (m.role === "verify" && m.cmdId != null && folded.has(m.cmdId)) return;
+    if (onRows.placed.has(m)) return;
 
     out.push(
       EVENT_ROLES.has(m.role)

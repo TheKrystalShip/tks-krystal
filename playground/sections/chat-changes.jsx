@@ -1,5 +1,5 @@
 import React from "react";
-import { ChatChange, ChatChangesDock, ChatCommand } from "@thekrystalship/krystal-chat";
+import { ChatActivity, ChatChange, ChatChangesDock, ChatCommand, ChatThread } from "@thekrystalship/krystal-chat";
 import { Section, Sub } from "../kit.jsx";
 
 // A server.properties long enough that its unchanged runs fold.
@@ -63,26 +63,47 @@ const STATES = [
   ["An edit whose apply failed", { ...FILE, cmdId: "apply-failed", state: "failed", decision: "keep", outcome: "server.properties changed since the edit was written; nothing was applied" }],
 ];
 
+// The call each change came from, as its row in the answer's activity list.
+const callOf = (m, i) => ({
+  id: "call-" + m.cmdId, tool: m.kind === "edit" ? "edit_file" : "set_setting", label: m.summary, values: marksOf(m),
+  state: "done", summary: m.summary + " on " + m.target + ".\n" + (m.edits || []).map((e) => e.path).join("\n"),
+  ...(m.kind === "edit" ? {} : { outcome: m.subject }), cls: m.kind === "edit" ? "staged" : "reversible", durationMs: 180 + 40 * i,
+});
+const onRow = (m) => ({ ...m, toolId: "call-" + m.cmdId });
+
+// One answer whose calls made a change in every way one stands.
+const STATE_TURN = (() => {
+  const changes = STATES.map(([, m]) => onRow(m));
+  return {
+    msg: { role: "assistant", content: "", startedAt: 0, endedAt: 21_000, tools: STATES.map(([, m], i) => callOf(m, i)) },
+    changes: new Map(changes.map((m) => [m.toolId, m])),
+  };
+})();
+
 const RESTART = { role: "command", kind: "proposal", state: "proposed", verb: "restart", target: "Survival", summary: "Restarts the server so the new limit and difficulty apply. The 3 players online are disconnected." };
 
-/** A chat's frame at a given height: the thread with its rows over the composer with the dock on it. */
+/** A chat's frame at a given height: the answer, its calls carrying their changes, over the composer with the dock on it. */
 function ChangesFrame({ height, startOpen, at }) {
-  const [messages, setMessages] = React.useState([PLAYERS, DIFFICULTY, FILE, { ...ARGS, state: "kept", at: Date.now() - 600000 }]);
+  const [changes, setChanges] = React.useState([PLAYERS, DIFFICULTY, FILE].map(onRow));
   const [open, setOpen] = React.useState(!!startOpen);
   const [focus, setFocus] = React.useState(at || null);
-  const decide = (msg, state) => { setMessages((ms) => ms.map((m) => (m.cmdId === msg.cmdId ? { ...m, state, at: Date.now() } : m))); return state; };
-  const items = messages.map((m) => ({ msg: m, title: m.summary, marks: marksOf(m) }));
+  const decide = (msg, state) => { setChanges((ms) => ms.map((m) => (m.cmdId === msg.cmdId ? { ...m, state, at: Date.now() } : m))); return state; };
+  const messages = [
+    { role: "user", content: "raise survival to 20 players and make it normal difficulty" },
+    { role: "assistant", content: "I raised the player limit to 20 and set the difficulty to normal. Both apply when Survival restarts; it has 3 players on it now, so the restart waits for you.",
+      startedAt: 0, endedAt: 14_000, tools: changes.map(callOf) },
+    ...changes,
+    RESTART,
+  ];
+  const items = changes.map((m) => ({ msg: m, title: m.summary, marks: marksOf(m) }));
   return (
     <div className="k-chat-main" style={{ height, maxWidth: 760 }}>
       <div className="k-chat-scroll">
-        <div className="k-chat-thread">
-          <p style={{ margin: 0 }}>I raised the player limit to 20 and set the difficulty to normal. Both apply when Survival restarts; it has 3 players on it now, so the restart waits for you.</p>
-          {messages.map((m) => (
-            <ChatChange key={m.cmdId} msg={m} title={m.summary} marks={marksOf(m)}
-              onOpen={(msg) => { setFocus(msg.cmdId); setOpen(true); }} />
-          ))}
-          <ChatCommand msg={RESTART} onRun={() => {}} onDecline={() => {}} meta={{ label: "Restart", icon: "rotate-cw" }} title="Restart Survival" />
-        </div>
+        <ChatThread messages={messages} assistantName="KGSM"
+          onOpenChange={(msg) => { setFocus(msg.cmdId); setOpen(true); }}
+          renderCommand={(m, k) => (
+            <ChatCommand key={k} msg={m} onRun={() => {}} onDecline={() => {}} meta={{ label: "Restart", icon: "rotate-cw" }} title="Restart Survival" />
+          )} />
       </div>
       <div className="k-chat-composer">
         <ChatChangesDock changes={items} open={open} onOpenChange={setOpen} at={focus}
@@ -96,7 +117,12 @@ function ChangesFrame({ height, startOpen, at }) {
 export default function ChatChangesSection() {
   return (
     <Section id="chat-changes" title="Changes">
-      <Sub title="ChatChange: a change in the answer, by how it stands">
+      <Sub title="On the row of the call that made it, by how it stands (open the line, then a row's chevron for its diff)">
+        <div style={{ maxWidth: 560 }}>
+          <ChatActivity msg={STATE_TURN.msg} changes={STATE_TURN.changes} onOpenChange={() => {}} />
+        </div>
+      </Sub>
+      <Sub title="ChatChange: a change whose call has no row in the answer, by how it stands">
         <div style={{ display: "grid", gap: 10, maxWidth: 520 }}>
           {STATES.map(([label, msg]) => (
             <div key={msg.cmdId} style={{ display: "grid", gap: 4 }}>
@@ -106,7 +132,7 @@ export default function ChatChangesSection() {
           ))}
         </div>
       </Sub>
-      <Sub title="ChatChangesDock, collapsed: Keep all, Undo all, or press the row or a change to open it">
+      <Sub title="ChatChangesDock, collapsed: Keep all, Undo all, or press the row, or a call's counts, to open it">
         <ChangesFrame height={560} />
       </Sub>
       <Sub title="ChatChangesDock, open at a change">

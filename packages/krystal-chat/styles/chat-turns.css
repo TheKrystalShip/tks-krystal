@@ -411,6 +411,89 @@
   color: var(--danger-fg);
 }
 
+/* A call that made a change: a pencil while it stands, its lines added and removed after the title,
+   how it ended after them, and its diff behind the fold. */
+.k-chat-activity__row--change.k-is-done .k-chat-activity__mark {
+  background: var(--krystal-teal-dim);
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__row.k-is-undone .k-chat-activity__mark {
+  background: var(--surface-3);
+  color: var(--fg-3);
+}
+
+.k-chat-activity__count {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.k-chat-activity__count .k-chat-change__count {
+  margin-left: 0;
+}
+
+button.k-chat-activity__count {
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+button.k-chat-activity__count:hover .k-chat-change__count {
+  text-decoration: underline;
+}
+
+button.k-chat-activity__count:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-chat-activity__row.k-is-undone .k-chat-activity__count .k-chat-change__count {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.k-chat-activity__ended {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.k-chat-activity__ended--kept {
+  color: var(--success-fg);
+}
+
+.k-chat-activity__ended--undone {
+  color: var(--fg-2);
+}
+
+.k-chat-activity__ended--failed {
+  color: var(--danger-fg);
+}
+
+.k-chat-activity__ended--deciding {
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__reason--note {
+  color: var(--fg-3);
+}
+
+.k-chat-activity__diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.k-chat-activity__diffs > .k-chat-diff {
+  border: var(--edge);
+  border-radius: var(--r-sm);
+}
+
 .k-chat-activity__thought {
   margin: 2px 0 0;
   color: var(--fg-3);

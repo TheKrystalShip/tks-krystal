@@ -1,5 +1,21 @@
 # Changelog
 
+## [15.0.0]
+
+### Changed
+- **An edit or a change is drawn on the row of the call that made it**, in the answer's activity list,
+  rather than as a row of its own under the answer. The row carries the lines it added and removed and,
+  once decided, how it ended (with an undo's or a failure's reason under it); its chevron opens the diff,
+  and pressing the counts of an undecided one opens the changes dock at it. The folded activity line counts
+  those calls as edits with their lines, `· 2 edits +2 −2`. `ChatThread` draws through `renderCommand` only
+  an edit whose call has no row in its answer.
+
+### Added
+- **`ChatThread`'s `onOpenChange(msg)`**, which opens the changes dock at an edit from its row; `ChatMessage`
+  and `ChatActivity` take `changes` (by the id of the row of the call that made each) and `onOpenChange`.
+- **A change entry's `toolId`**: the id of the call that made it, from the `proposal` frame's `id`, or the
+  tool record a stored confirmation rides on.
+
 ## [14.0.0]
 
 ### Changed

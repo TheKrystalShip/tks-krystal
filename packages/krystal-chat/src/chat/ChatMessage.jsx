@@ -76,7 +76,7 @@ function UserTurn({ msg, loadAttachment, onEdit, editing }) {
   );
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnlyFeedback, onRetry }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnlyFeedback, onRetry, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const answer = errorOnly ? "" : msg.content;
@@ -91,7 +91,7 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
           <span className="k-chat-turn__name">{assistantName}</span>
         </div>
       )}
-      <ChatActivity msg={msg} />
+      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
       {answer && <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>}
       {errorText && (
         <div className="k-chat-turn__warning" role="alert">
@@ -136,12 +136,15 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
+ * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
+ * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, onEdit, editing, onRetry }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, onEdit, editing, onRetry, changes, onOpenChange }) {
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry} />
+      renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
+      changes={changes} onOpenChange={onOpenChange} />
   );
 }
 

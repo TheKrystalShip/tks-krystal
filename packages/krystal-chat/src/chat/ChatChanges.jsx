@@ -1,7 +1,8 @@
 // What a change or an edit looks like in the chat (see changes.js for the two kinds). In the answer
-// each is one compact row (ChatChange): a pencil, what it does, what it edits, and how many lines go in
-// and out; pressed while undecided it opens the changes dock at it, and once decided it says how it
-// ended and opens to its diff. The dock (ChatChangesDock) stands on top of the composer while any of
+// each is the row of the call that made it, in the turn's activity list (ChatActivity); one whose call
+// has no row there is a compact row of its own (ChatChange): a pencil, what it does, what it edits, and
+// how many lines go in and out; pressed while undecided it opens the changes dock at it, and once
+// decided it says how it ended and opens to its diff. The dock (ChatChangesDock) stands on top of the composer while any of
 // the conversation's is undecided, for as long as that lasts: collapsed, a row counting them with Keep
 // all and Undo all; pulled up or tapped, a sheet of every one with its diff and its own Keep and Undo,
 // the decided ones folded below with how they ended.
@@ -385,4 +386,4 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   );
 }
 
-export { ChatChange, ChatChangeDiff, ChatChangesDock };
+export { ChangeCount, ChatChange, ChatChangeDiff, ChatChangesDock };

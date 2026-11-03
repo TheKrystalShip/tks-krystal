@@ -14,6 +14,11 @@
 // text the model read sits folded behind the row and opens on its tail; a short text with no outcome line
 // stands in for one, and a failure shows its reason in place.
 //
+// A call that made a change or an edit (changes.js) is that change's place in the answer: its row
+// carries the lines it added and removed, how it ended once the changes dock decided it, and its diff
+// behind the fold; pressing the counts of an undecided one opens the dock at it. The folded line counts
+// those calls as edits, with their lines, rather than by their class.
+//
 // The turn's duration is the answer's own `endedAt − startedAt`, taken where the turn was watched or
 // recorded; a turn with either stamp missing shows none rather than one measured from the wrong moment.
 
@@ -24,6 +29,8 @@ import { Icon } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
 import { skillTitle } from "./conversation.js";
+import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
+import { changeStanding, changeWords, editTotals } from "./changes.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -63,21 +70,25 @@ function formatCallTime(ms) {
 }
 
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
-// kind, and how many failed.
-function summarize(thought, tools) {
+// kind, how many failed, and the edits it made with their lines.
+function summarize(thought, tools, changes) {
   const parts = [];
   const skills = tools.filter((t) => t.skill);
   if (skills.length) parts.push(skillTitle(skills[skills.length - 1].skill.name));
   if (thought) parts.push(parts.length ? "thought" : "Thought");
   const counts = new Map();
+  const edits = [];
   for (const t of tools) {
     if (t.skill) continue;
+    const change = changes && changes.get(t.id);
+    if (change) { edits.push(change); continue; }
     const words = KIND_WORDS[t.cls] || ["tool", "tools"];
     counts.set(words, (counts.get(words) || 0) + 1);
   }
   for (const [[one, many], n] of counts) parts.push(parts.length ? plural(n, one, many) : "Used " + plural(n, one, many));
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
-  return { words: parts.join(" · "), failed };
+  const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
+  return { words: parts.join(" · "), failed, edits: made };
 }
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
@@ -137,8 +148,11 @@ function Title({ label, values }) {
   return <span className="k-chat-activity__label">{out}</span>;
 }
 
-function RowMark({ row }) {
-  if (row.state === "pending") return <Spinner size={10} />;
+function RowMark({ row, standing }) {
+  if (row.state === "pending" || standing === "deciding") return <Spinner size={10} />;
+  if (standing === "undone") return <Icon name="undo-2" size={11} strokeWidth={2.4} />;
+  if (standing === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
+  if (standing) return <Icon name="pen-line" size={11} strokeWidth={2.2} />;
   if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
@@ -162,9 +176,22 @@ function Fold({ id, text }) {
   );
 }
 
-function ToolRowItem({ row, now }) {
+// What a change's row says after its counts once it is decided, or while a decision is carried out.
+function ChangeEnded({ change, standing }) {
+  if (standing === "undecided") return null;
+  return (
+    <span className={"k-chat-activity__ended k-chat-activity__ended--" + standing}
+      role={standing === "deciding" ? "status" : undefined}>
+      {" · " + (standing === "deciding" && change.progress ? change.progress : changeWords(change, standing).toLowerCase())}
+    </span>
+  );
+}
+
+function ToolRowItem({ row, now, change, onOpenChange }) {
   const [open, setOpen] = React.useState(false);
   const foldId = React.useId();
+  const standing = change ? changeStanding(change) : null;
+  const edits = (change && change.edits) || [];
   const pending = row.state === "pending";
   const failed = row.state === "failed" || row.state === "refused";
   const summary = row.summary || "";
@@ -172,16 +199,22 @@ function ToolRowItem({ row, now }) {
   const inline = row.outcome || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded.
   const reason = failed && isShort(summary) ? summary : null;
-  const folded = !pending && summary && summary !== inline && summary !== reason ? summary : null;
+  const folded = edits.length ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
+  const foldable = edits.length > 0 || !!folded;
+  // A decided change's own words under the row: why it failed, or what undoing it left.
+  const changeNote = change && (standing === "failed" || standing === "undone") && change.outcome ? change.outcome : null;
+  const totals = change ? editTotals(edits) : null;
   const time = pending
     ? (row.startedAt ? formatDuration(Math.max(0, now - row.startedAt)) : null)
     : (row.durationMs && !row.skill ? formatCallTime(row.durationMs) : null);
-  const stateClass = pending ? " k-is-active" : row.state === "failed" ? " k-is-failed"
-    : row.state === "refused" ? " k-is-refused" : " k-is-done";
+  const stateClass = pending || standing === "deciding" ? " k-is-active"
+    : row.state === "failed" || standing === "failed" ? " k-is-failed"
+    : row.state === "refused" ? " k-is-refused" : standing === "undone" ? " k-is-undone" : " k-is-done";
 
   return (
-    <li className={"k-chat-activity__row" + stateClass + (row.skill ? " k-chat-activity__row--skill" : "")}>
-      <span className="k-chat-activity__mark"><RowMark row={row} /></span>
+    <li className={"k-chat-activity__row" + stateClass + (row.skill ? " k-chat-activity__row--skill" : "")
+      + (change ? " k-chat-activity__row--change" : "")}>
+      <span className="k-chat-activity__mark"><RowMark row={row} standing={standing} /></span>
       <div className="k-chat-activity__row-body">
         <div className="k-chat-activity__line">
           <span className="k-chat-activity__head">
@@ -194,24 +227,40 @@ function ToolRowItem({ row, now }) {
             )}
             {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
             {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}
+            {change && (standing === "undecided" && onOpenChange ? (
+              <button type="button" className="k-chat-activity__count" aria-haspopup="dialog"
+                aria-label={"Open the changes at this one, " + totals.added + " added, " + totals.removed + " removed"}
+                onClick={() => onOpenChange(change)}>
+                <ChangeCount totals={totals} />
+              </button>
+            ) : (
+              <span className="k-chat-activity__count"><ChangeCount totals={totals} /></span>
+            ))}
+            {change && <ChangeEnded change={change} standing={standing} />}
           </span>
-          {folded && (
+          {foldable && (
             <IconButton variant="ghost" size="xs" className="k-chat-activity__fold-toggle"
               icon={open ? "chevron-down" : "chevron-right"}
-              label={open ? "Hide what it read" : "Show what it read"}
+              label={edits.length ? (open ? "Hide the diff" : "Show the diff") : open ? "Hide what it read" : "Show what it read"}
               aria-expanded={open} aria-controls={open ? foldId : undefined}
               onClick={() => setOpen((o) => !o)} />
           )}
           {time && <span className="k-chat-activity__time">{time}</span>}
         </div>
         {reason && <div className="k-chat-activity__reason">{reason}</div>}
+        {changeNote && <div className={"k-chat-activity__reason" + (standing === "undone" ? " k-chat-activity__reason--note" : "")}>{changeNote}</div>}
         {open && folded && <Fold id={foldId} text={folded} />}
+        {open && edits.length > 0 && (
+          <div className="k-chat-activity__diffs" id={foldId}>
+            {edits.map((edit, i) => <ChatChangeDiff key={i} edit={edit} />)}
+          </div>
+        )}
       </div>
     </li>
   );
 }
 
-function ActivityList({ id, msg, now }) {
+function ActivityList({ id, msg, now, changes, onOpenChange }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   return (
@@ -225,7 +274,8 @@ function ActivityList({ id, msg, now }) {
           </div>
         </li>
       )}
-      {tools.map((t, i) => <ToolRowItem key={(t.id || "t") + ":" + i} row={t} now={now} />)}
+      {tools.map((t, i) => <ToolRowItem key={(t.id || "t") + ":" + i} row={t} now={now}
+        change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} />)}
       {steps.map((s, i) => {
         const active = s.status === "active";
         return (
@@ -246,8 +296,10 @@ function ActivityList({ id, msg, now }) {
 /**
  * @param {object} props
  * @param {import("./types.js").Message} props.msg The assistant message whose thinking, tool rows, steps and compaction state the line summarizes.
+ * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the turn's calls made, by the id of the row of the call that made each.
+ * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
  */
-function ChatActivity({ msg }) {
+function ChatActivity({ msg, changes, onOpenChange }) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
 
@@ -263,7 +315,7 @@ function ChatActivity({ msg }) {
 
   const duration = !work && msg.startedAt && msg.endedAt && msg.endedAt >= msg.startedAt
     ? formatDuration(msg.endedAt - msg.startedAt) : null;
-  const done = work ? null : summarize(thought, tools);
+  const done = work ? null : summarize(thought, tools, changes);
 
   const lead = work
     ? <Spinner size={12} />
@@ -276,6 +328,12 @@ function ChatActivity({ msg }) {
       {work && work.count && <span className="k-chat-activity__aside">· {work.count}</span>}
       {work && work.since && <span className="k-chat-activity__aside">· {formatDuration(Math.max(0, now - work.since))}</span>}
       {done && done.failed > 0 && <span className="k-chat-activity__failed">· {done.failed} failed</span>}
+      {done && done.edits && (
+        <span className="k-chat-activity__aside">
+          {(done.words ? "· " : "Made ") + plural(done.edits.count, "edit", "edits") + " "}
+          <ChangeCount totals={done.edits.totals} />
+        </span>
+      )}
       {duration && <span className="k-chat-activity__aside">· {duration}</span>}
     </>
   );
@@ -291,7 +349,7 @@ function ChatActivity({ msg }) {
       ) : (
         <div className="k-chat-activity__toggle k-chat-activity__toggle--static">{lead}{words}</div>
       )}
-      {open && hasList && <ActivityList id={listId} msg={msg} now={now} />}
+      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} />}
     </div>
   );
 }

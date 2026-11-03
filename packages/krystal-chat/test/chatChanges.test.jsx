@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
-  Chat, ChatChange, ChatChangeDiff, ChatChangesDock, ChatCommand, numberedDiff, reduceTurnFrame, scaffoldHistory, settleProposal,
+  Chat, ChatChange, ChatChangeDiff, ChatChangesDock, ChatCommand, ChatThread, numberedDiff, reduceTurnFrame, scaffoldHistory, settleProposal,
 } from "@thekrystalship/krystal-chat";
 
 import { conversationsKey } from "../src/chat/conversation.js";
@@ -284,5 +284,72 @@ describe("ChatCommand's icon buttons", () => {
     expect(decline.className).toContain("k-iconbtn");
     fireEvent.click(decline);
     expect(onDecline).toHaveBeenCalledWith(msg);
+  });
+});
+
+describe("a change on the row of the call that made it", () => {
+  const row = (id, extra = {}) => ({ id, tool: "set_setting", label: "Set max-players of Survival", values: ["max-players", "Survival"],
+    state: "done", summary: "Set it.", cls: "reversible", durationMs: 200, ...extra });
+  const answer = (tools, extra = {}) => ({ role: "assistant", content: "Raised it.", startedAt: 1_000, endedAt: 15_000, tools, ...extra });
+  const thread = (messages, props = {}) => render(<ChatThread messages={messages} {...props} />);
+
+  it("keeps the id of the call that made it, live and restated", () => {
+    const live = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "proposal", id: "c7", handle: "h", kind: "change", edits: [EDIT] });
+    expect(live[0].toolId).toBe("c7");
+    const plain = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "proposal", id: "c8", handle: "p", verb: "restart" });
+    expect(plain[0].toolId).toBeUndefined();
+    const out = scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "done", tools: [
+      { tool: "server_status", summary: "up" },
+      { tool: "set_setting", summary: "", confirmation: { handle: "x", verb: "set", kind: "change", edits: [EDIT] } },
+    ] } }]);
+    const bubble = out.find((m) => m.role === "assistant");
+    expect(out.find((m) => m.role === "command").toolId).toBe(bubble.tools[1].id);
+  });
+
+  it("is not drawn in the thread; the folded line counts it as an edit with its lines", () => {
+    thread([{ role: "user", content: "raise it" }, answer([row("c1")]), change("a", { toolId: "c1" })]);
+    expect(screen.queryByRole("button", { name: /Set max-players of Survival/ })).toBeNull();
+    const toggle = screen.getByRole("button", { expanded: false });
+    expect(toggle.textContent).toBe("Made 1 edit +1 −1· 14s");
+  });
+
+  it("carries its counts and opens to its diff; pressing the counts of an undecided one opens the dock at it", () => {
+    const onOpenChange = vi.fn();
+    const msg = change("a", { toolId: "c1" });
+    thread([answer([row("r0", { cls: "read", tool: "server_status", label: "Status of Survival" }), row("c1")]), msg], { onOpenChange });
+    const toggle = screen.getByRole("button", { expanded: false });
+    expect(toggle.textContent).toContain("Used 1 read· 1 edit +1 −1");
+    fireEvent.click(toggle);
+    const item = screen.getAllByRole("listitem")[1];
+    expect(within(item).getByText("+1")).toBeTruthy();
+    fireEvent.click(within(item).getByRole("button", { name: "Show the diff" }));
+    expect(within(item).getByRole("group", { name: "Changes to server.properties" })).toBeTruthy();
+    fireEvent.click(within(item).getByRole("button", { name: /Open the changes at this one/ }));
+    expect(onOpenChange).toHaveBeenCalledWith(msg);
+  });
+
+  it("says how it ended after its counts, with an undo's reason under it", () => {
+    const { rerender } = thread([answer([row("c1")]), change("a", { toolId: "c1", state: "kept" })], { onOpenChange: () => {} });
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    let item = screen.getByRole("listitem");
+    expect(item.textContent).toContain("· kept");
+    expect(within(item).queryByRole("button", { name: /Open the changes/ })).toBeNull();
+    rerender(<ChatThread messages={[answer([row("c1")]), change("a", { toolId: "c1", state: "failed", outcome: "max-players changed since" })]} />);
+    item = screen.getByRole("listitem");
+    expect(item.textContent).toContain("· undo failed");
+    expect(within(item).getByText("max-players changed since")).toBeTruthy();
+  });
+
+  it("finds its answer ahead of it while the turn streams", () => {
+    const renderCommand = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
+    thread([{ role: "user", content: "raise it" }, change("a", { toolId: "c1" }), answer([row("c1", { state: "pending" })], { endedAt: undefined, content: "" })],
+      { renderCommand });
+    expect(screen.queryByText("saves/server.properties")).toBeNull();
+  });
+
+  it("is drawn where it stands when no row of its answer made it", () => {
+    const renderCommand = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
+    thread([answer([row("c1")]), change("a", { toolId: "c9" }), change("b")], { renderCommand });
+    expect(screen.getAllByText("saves/server.properties")).toHaveLength(2);
   });
 });

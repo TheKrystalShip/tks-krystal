@@ -219,12 +219,15 @@ function withoutCompacting(bubble) {
 // `subject`, `target`, `summary`, `expiresAt` — and the `handle` that redeems it, held as `token`.
 // Their `kind` says whether it waits to run (`proposal`), or waits to be kept or undone (`change`,
 // already made, or `edit`, written out and not applied, with the `edits` either makes); see changes.js.
+// A change or an edit keeps the id of the call that made it, `toolId`, which is its row's id in the
+// turn's activity list.
 /**
  * A proposal a tool left waiting on the person, as the transcript holds it: from a live `proposal` frame or a stored tool's `confirmation`.
  * @param {import("./types.js").ProposalFrame | import("./types.js").StoredConfirmation} ev
+ * @param {string | number | null} [toolId] the id of the call that left it, which is its row's id
  * @returns {import("./types.js").Message}
  */
-function waitingProposal(ev) {
+function waitingProposal(ev, toolId = null) {
   return {
     role: "command",
     cmdId: uid(),
@@ -237,6 +240,7 @@ function waitingProposal(ev) {
     expiresAt: ev.expiresAt || null,
     kind: CHANGE_KINDS.has(ev.kind) ? ev.kind : "proposal",
     ...(CHANGE_KINDS.has(ev.kind) ? { edits: Array.isArray(ev.edits) ? ev.edits : [] } : {}),
+    ...(CHANGE_KINDS.has(ev.kind) && toolId != null && toolId !== "" ? { toolId } : {}),
     ...(ev.conversationId ? { conversationId: ev.conversationId } : {}),
     state: "proposed",
   };
@@ -500,7 +504,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "proposal":
       // An action a tool proposed and left waiting on the person. Held with the same shape a stored
       // conversation restates it in, so the card reads the same live and after a reload.
-      msgs.splice(lastIdx, 0, waitingProposal(ev));
+      msgs.splice(lastIdx, 0, waitingProposal(ev, ev.id));
       break;
     case "question":
       msgs.splice(lastIdx, 0, questionMessage(ev));
@@ -725,10 +729,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
       { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));
-    used.forEach(tl => {
+    used.forEach((tl, ti) => {
       const c = tl.confirmation;
       if (!c) return;
-      out.push(waitingProposal(c));
+      out.push(waitingProposal(c, tools[ti].id));
       const waiting = out[out.length - 1];
       // A decision on a record the conversation inherits is taken against the conversation that made it.
       if (e.conversationId) waiting.conversationId = e.conversationId;
