@@ -1,5 +1,12 @@
 # Changelog
 
+## [15.0.1]
+
+### Fixed
+- **A site's block in the assistant page's empty conversation lines up with the composer.** The column's
+  side padding is 12px, the composer's own, where it was 24px, so a full-width `ChatBlock` card stood
+  12px further in than the composer and the suggestion chips beneath it.
+
 ## [15.0.0]
 
 ### Changed
