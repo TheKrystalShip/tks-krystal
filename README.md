@@ -780,6 +780,8 @@ export default {
   palettes: ["src/themes.css"],   // the site's own [data-theme] sheets
   android: "../android/res",      // the app on the TKS shell, when there is one
   androidPalettes: true,          // its launcher icon follows the palette its page shows
+  tv: "../tv/res",                // the television app, when there is one
+  name: "Galley",                 // the site's name, which the television banner spells out
 };
 ```
 
@@ -801,7 +803,10 @@ committed: the icons, maskable icon and launch images under `public/`, and with 
 icon (glyph, ground and the themed-icon layer), all in the site's default palette. With
 `androidPalettes` it also writes a launcher icon per palette the site offers (`icon_<palette>`, and
 `icon_default` naming the default's), which the TKS shell makes a launcher entry each and switches to
-the palette the page shows when the app leaves the screen.
+the palette the page shows when the app leaves the screen. With `tv` it writes the television app's
+launcher icon (`mipmap-xhdpi` and `mipmap-xxxhdpi/icon.png`) and its banner (`drawable-xhdpi` and
+`drawable-xxxhdpi/banner.png`): the tile above `name`, set in Inter, which the banner needs installed
+as a system font.
 
 ```json
 { "scripts": { "icons": "krystal-icons" } }

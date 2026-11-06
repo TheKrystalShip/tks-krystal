@@ -23,7 +23,8 @@ export const STROKE = 1.7;
 /**
  * @typedef {string | { d: string, fill?: boolean }} MarkPath A path of the glyph; a string is stroked,
  *   and `fill` also fills it (the dot of a key, the pupil of an eye).
- * @typedef {{ canvas: string, ground: string, ink: string }} Colours As `#rrggbb`.
+ * @typedef {{ canvas: string, ground: string, ink: string, text: string }} Colours As `#rrggbb`; `text`
+ *   is the palette's body text (--fg-1), which a site's name takes where artwork spells it out.
  */
 
 const hex = (rgb) => "#" + rgb.map((c) => Math.round(Math.max(0, Math.min(255, c))).toString(16).padStart(2, "0")).join("").toUpperCase();
@@ -68,7 +69,8 @@ export function paletteColours(sheets = []) {
       const canvas = resolve(env, "--canvas");
       const ink = resolve(env, "--krystal-teal");
       const ground = over(resolveWithAlpha(env, "--krystal-teal-dim"), canvas);
-      colours[id] = { canvas: hex(canvas), ground: hex(ground), ink: hex(ink) };
+      const text = resolve(env, "--fg-1");
+      colours[id] = { canvas: hex(canvas), ground: hex(ground), ink: hex(ink), text: hex(text) };
     } catch (e) {
       if (!(e instanceof Unresolved)) throw e;
       skipped.push(`${id}: ${e.message}`);
@@ -187,7 +189,9 @@ export function splashMarkup(mark) {
  * @param {Record<string, Colours>} config.colours
  */
 export function identityBootScript({ ids, default: fallback, auto, key, mark, colours }) {
-  const known = Object.fromEntries(Object.entries(colours).filter(([id]) => ids.includes(id)));
+  const known = Object.fromEntries(Object.entries(colours)
+    .filter(([id]) => ids.includes(id))
+    .map(([id, { canvas, ground, ink }]) => [id, { canvas, ground, ink }]));
   const s = (64 * GLYPH) / 24;
   return `(function () {
   var IDS = ${JSON.stringify(ids)};

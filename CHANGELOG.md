@@ -1,5 +1,12 @@
 # Changelog
 
+## [17.1.0]
+
+### Added
+- **`krystal-icons` draws a television app's artwork.** An identity with `tv` (the app's `res/` directory) and `name`
+  gets the launcher icon at xhdpi and xxxhdpi and the home row's banner: the tile above the name, in Inter, on the
+  default palette's canvas. The banner needs Inter installed as a system font, and stops without it.
+
 ## [17.0.0]
 
 ### Changed

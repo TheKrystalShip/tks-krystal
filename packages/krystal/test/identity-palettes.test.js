@@ -6,7 +6,8 @@ describe("paletteColours", () => {
   it("draws the mark in each palette's accent on the accent's tint over its canvas", () => {
     const { colours, skipped } = paletteColours();
     expect(skipped).toEqual([]);
-    expect(colours.dark).toEqual({ canvas: "#0B0F14", ground: "#12232C", ink: "#40A0C0" });
+    expect(colours.dark).toMatchObject({ canvas: "#0B0F14", ground: "#12232C", ink: "#40A0C0" });
+    expect(colours.dark.text).toMatch(/^#[0-9A-F]{6}$/);
     expect(Object.keys(colours)).toContain("light");
   });
 });

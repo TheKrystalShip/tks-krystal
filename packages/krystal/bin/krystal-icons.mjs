@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 // krystal-icons — writes a site's fixed artwork from its identity: the icons a browser and a home
-// screen take, the iOS launch images, and the Android app's launcher icon.
+// screen take, the iOS launch images, the Android app's launcher icon, and the television app's
+// launcher icon and banner.
 //
-//   krystal-icons [identity.js]        (needs rsvg-convert; run by hand when the mark or a palette changes)
+//   krystal-icons [identity.js]        (needs rsvg-convert, and the Inter font for a television banner;
+//                                      run by hand when the mark, the name or a palette changes)
 //
 // The identity module (default `./identity.js`) imports the site's theme configuration and exports
-// as its default `{ mark, palettes, public?, android?, androidPalettes? }`: the glyph's paths, the
-// site's own palette sheets, the directory the web artwork goes to (`public`), the Android app's `res/`
-// directory, all relative to the module, and whether the app's launcher icon follows the palette its
-// page shows (an icon per palette, which the TKS shell switches between). Everything is drawn in the palette a person with no stored preference
-// sees (`fixedPalette`); the page's own icon and splash follow the theme it shows (`siteIdentity`).
+// as its default `{ mark, palettes, public?, android?, androidPalettes?, tv?, name? }`: the glyph's
+// paths, the site's own palette sheets, the directory the web artwork goes to (`public`), the Android
+// app's `res/` directory, whether that app's launcher icon follows the palette its page shows (an icon
+// per palette, which the TKS shell switches between), the television app's `res/` directory, and the
+// site's name, which the television banner spells out; every path is relative to the module.
+// Everything is drawn in the palette a person with no stored preference sees (`fixedPalette`); the
+// page's own icon and splash follow the theme it shows (`siteIdentity`).
 // The output is committed, and nothing in a build runs this: a build must not depend on a system
 // package that only this task needs.
 import { execFileSync } from "node:child_process";
@@ -27,8 +31,9 @@ if (arg === "-h" || arg === "--help") {
 const file = resolve(arg ?? "identity.js");
 const here = dirname(file);
 const { default: identity } = await import(pathToFileURL(file).href);
-const { mark, palettes = [], public: web = "public", android } = identity;
+const { mark, palettes = [], public: web = "public", android, tv, name } = identity;
 if (!Array.isArray(mark) || !mark.length) throw new Error(`${file} exports no mark`);
+if (tv && !name) throw new Error(`${file} names a television app but no name for its banner`);
 
 const palette = fixedPalette(themeConfig());
 const { colours, skipped } = paletteColours(palettes.map((p) => resolve(here, p)));
@@ -66,7 +71,6 @@ for (const size of LAUNCH_SIZES) {
     + `<image x="${(w - s) / 2}" y="${(h - s) / 2}" width="${s}" height="${s}" xlink:href="data:image/svg+xml;base64,${tile}"/></svg>`,
     w, h, resolve(out, "splash", launchImage(size)));
 }
-rmSync(TMP, { force: true });
 console.log(`wrote the icons and ${LAUNCH_SIZES.length} launch images to ${out}, in ${palette}`);
 
 if (android) {
@@ -141,3 +145,30 @@ ${ids.map((id) => `  <color name="icon_background_${entry(id)}">${argb(colours[i
     console.log(`wrote the launcher icon to ${res}`);
   }
 }
+
+if (tv) {
+  const res = resolve(here, tv);
+  // The launcher icon, at the two densities a television asks for.
+  for (const [dpi, px] of [["xhdpi", 96], ["xxxhdpi", 192]]) render(MARK, px, px, resolve(res, `mipmap-${dpi}`, "icon.png"));
+  // The banner a television's home row shows: the tile above the name, centred on the canvas. The name
+  // is set in Inter, the package's typeface, which rsvg-convert takes from the machine's installed fonts
+  // (it cannot shape the package's own woff2 files), so a machine without it stops here rather than
+  // drawing the name in a substitute.
+  const face = execFileSync("fc-match", ["-f", "%{family}", "Inter:bold"], { encoding: "utf8" });
+  if (!face.split(",").includes("Inter")) throw new Error(`the television banner needs the Inter font installed (fc-match gives ${face})`);
+  const [w, h] = [640, 360];
+  const side = 150;
+  const top = 64;
+  const label = name.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const banner = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+    + `<rect width="${w}" height="${h}" fill="${c.canvas}"/>`
+    + `<clipPath id="tile"><rect x="${(w - side) / 2}" y="${top}" width="${side}" height="${side}" rx="${side * 0.22}"/></clipPath>`
+    + `<image clip-path="url(#tile)" x="${(w - side) / 2}" y="${top}" width="${side}" height="${side}" xlink:href="data:image/svg+xml;base64,${tile}"/>`
+    + `<text x="${w / 2}" y="${top + side + 70}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="60" fill="${c.text}">${label}</text></svg>`;
+  for (const [dpi, scale] of [["xhdpi", 0.5], ["xxxhdpi", 1]]) {
+    render(banner, w * scale, h * scale, resolve(res, `drawable-${dpi}`, "banner.png"));
+  }
+  console.log(`wrote the television icon and banner to ${res}`);
+}
+
+rmSync(TMP, { force: true });
