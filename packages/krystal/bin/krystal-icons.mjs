@@ -73,24 +73,24 @@ for (const size of LAUNCH_SIZES) {
 }
 console.log(`wrote the icons and ${LAUNCH_SIZES.length} launch images to ${out}, in ${palette}`);
 
-if (android) {
-  const res = resolve(here, android);
-  const argb = (hex) => "#FF" + hex.slice(1);
-  // The glyph on an adaptive icon's 108dp layer, 33dp across: near its share of the web's tile, of the
-  // 72dp a launcher shows, and well inside the middle two thirds every launcher keeps.
-  const scale = 33 / 24;
-  const offset = 54 - 12 * scale;
-  const write = (rel, text) => {
-    mkdirSync(dirname(resolve(res, rel)), { recursive: true });
-    writeFileSync(resolve(res, rel), text);
-  };
-  const foreground = (ink, of) => {
-    const paths = mark.map((p) => {
-      const d = androidPathData(typeof p === "string" ? p : p.d);
-      const fill = typeof p === "object" && p.fill ? ` android:fillColor="${argb(ink)}"` : "";
-      return `    <path${fill} android:strokeColor="${argb(ink)}" android:strokeWidth="${STROKE}" android:strokeLineCap="round" android:strokeLineJoin="round"\n        android:pathData="${d}" />`;
-    }).join("\n");
-    return `<?xml version="1.0" encoding="utf-8"?>
+// The Android launcher icon's layers: the glyph as a vector drawable on an adaptive icon's 108dp
+// layer, over the ground as a colour.
+const argb = (hex) => "#FF" + hex.slice(1);
+// The glyph on an adaptive icon's 108dp layer, 33dp across: near its share of the web's tile, of the
+// 72dp a launcher shows, and well inside the middle two thirds every launcher keeps.
+const scale = 33 / 24;
+const offset = 54 - 12 * scale;
+const writeIn = (res) => (rel, text) => {
+  mkdirSync(dirname(resolve(res, rel)), { recursive: true });
+  writeFileSync(resolve(res, rel), text);
+};
+const foreground = (ink, of) => {
+  const paths = mark.map((p) => {
+    const d = androidPathData(typeof p === "string" ? p : p.d);
+    const fill = typeof p === "object" && p.fill ? ` android:fillColor="${argb(ink)}"` : "";
+    return `    <path${fill} android:strokeColor="${argb(ink)}" android:strokeWidth="${STROKE}" android:strokeLineCap="round" android:strokeLineJoin="round"\n        android:pathData="${d}" />`;
+  }).join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by krystal-icons from the site's identity: its glyph in the accent of ${of}. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
@@ -99,8 +99,8 @@ ${paths}
   </group>
 </vector>
 `;
-  };
-  const adaptive = (suffix) => `<?xml version="1.0" encoding="utf-8"?>
+};
+const adaptive = (suffix) => `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by krystal-icons: a launcher icon, and the splash Android draws from it while the app
      starts; the glyph alone is the themed icon Android draws in the person's colours. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -109,14 +109,19 @@ ${paths}
   <monochrome android:drawable="@drawable/icon_foreground${suffix}" />
 </adaptive-icon>
 `;
-  write("drawable/icon_foreground.xml", foreground(c.ink, palette));
-  write("values/colors.xml", `<?xml version="1.0" encoding="utf-8"?>
+const groundColour = (ground, of, says) => `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Written by krystal-icons: the accent's tint over the canvas of ${palette}, the ground of the icon,
-       of the splash Android draws from it and of the window the site opens into. -->
-  <color name="icon_background">${argb(c.ground)}</color>
+  <!-- Written by krystal-icons: the accent's tint over the canvas of ${of}, ${says} -->
+  <color name="icon_background">${argb(ground)}</color>
 </resources>
-`);
+`;
+
+if (android) {
+  const res = resolve(here, android);
+  const write = writeIn(res);
+  write("drawable/icon_foreground.xml", foreground(c.ink, palette));
+  write("values/colors.xml", groundColour(c.ground, palette, `the ground of the icon,
+       of the splash Android draws from it and of the window the site opens into.`));
   write("mipmap-anydpi/icon.xml", adaptive(""));
 
   // With `androidPalettes`, an icon per palette the site offers as well, `icon_<palette>`, which the
@@ -148,8 +153,20 @@ ${ids.map((id) => `  <color name="icon_background_${entry(id)}">${argb(colours[i
 
 if (tv) {
   const res = resolve(here, tv);
-  // The launcher icon, at the two densities a television asks for.
-  for (const [dpi, px] of [["xhdpi", 96], ["xxxhdpi", 192]]) render(MARK, px, px, resolve(res, `mipmap-${dpi}`, "icon.png"));
+  const write = writeIn(res);
+  // The launcher icon as Android TV's guidelines ask: adaptive, the ground and the glyph as its two
+  // layers and no monochrome one (a television draws no themed icons), with the tile as PNGs at
+  // 160 and 320 px for a television older than adaptive icons.
+  write("drawable/icon_foreground.xml", foreground(c.ink, palette));
+  write("values/colors.xml", groundColour(c.ground, palette, "the ground of the launcher icon."));
+  write("mipmap-anydpi-v26/icon.xml", `<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by krystal-icons: the television app's launcher icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/icon_background" />
+  <foreground android:drawable="@drawable/icon_foreground" />
+</adaptive-icon>
+`);
+  for (const [dpi, px] of [["xhdpi", 160], ["xxxhdpi", 320]]) render(MARK, px, px, resolve(res, `mipmap-${dpi}`, "icon.png"));
   // The banner a television's home row shows: the tile above the name, centred on the canvas. The name
   // is set in Inter, the package's typeface, which rsvg-convert takes from the machine's installed fonts
   // (it cannot shape the package's own woff2 files), so a machine without it stops here rather than
@@ -166,7 +183,7 @@ if (tv) {
     + `<image clip-path="url(#tile)" x="${(w - side) / 2}" y="${top}" width="${side}" height="${side}" xlink:href="data:image/svg+xml;base64,${tile}"/>`
     + `<text x="${w / 2}" y="${top + side + 70}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="60" fill="${c.text}">${label}</text></svg>`;
   for (const [dpi, scale] of [["xhdpi", 0.5], ["xxxhdpi", 1]]) {
-    render(banner, w * scale, h * scale, resolve(res, `drawable-${dpi}`, "banner.png"));
+    render(banner, w * scale, h * scale, resolve(res, `mipmap-${dpi}`, "banner.png"));
   }
   console.log(`wrote the television icon and banner to ${res}`);
 }

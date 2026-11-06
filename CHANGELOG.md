@@ -1,5 +1,12 @@
 # Changelog
 
+## [17.2.0]
+
+### Changed
+- **`krystal-icons` draws a television app's launcher icon as Android TV's guidelines ask**: adaptive
+  (`mipmap-anydpi-v26/icon.xml`, the glyph over the ground, no monochrome layer), with the tile at 160 and 320 px as
+  the fallback, and writes the banner under `mipmap-*` beside it. An app's manifest names `@mipmap/banner`.
+
 ## [17.1.0]
 
 ### Added

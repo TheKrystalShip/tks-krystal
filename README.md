@@ -804,9 +804,12 @@ icon (glyph, ground and the themed-icon layer), all in the site's default palett
 `androidPalettes` it also writes a launcher icon per palette the site offers (`icon_<palette>`, and
 `icon_default` naming the default's), which the TKS shell makes a launcher entry each and switches to
 the palette the page shows when the app leaves the screen. With `tv` it writes the television app's
-launcher icon (`mipmap-xhdpi` and `mipmap-xxxhdpi/icon.png`) and its banner (`drawable-xhdpi` and
-`drawable-xxxhdpi/banner.png`): the tile above `name`, set in Inter, which the banner needs installed
-as a system font.
+artwork as Android TV's icon guidelines ask: an adaptive launcher icon with no monochrome layer
+(`mipmap-anydpi-v26/icon.xml`, a television draws no themed icons), the tile at 160 and 320 px
+(`mipmap-xhdpi` and `mipmap-xxxhdpi/icon.png`) for a television older than adaptive icons, and the
+banner beside it (`mipmap-*/banner.png`, 320×180 and 640×360): the tile above `name`, set in Inter,
+which the banner needs installed as a system font. The app's manifest names `@mipmap/icon` and
+`@mipmap/banner`.
 
 ```json
 { "scripts": { "icons": "krystal-icons" } }
