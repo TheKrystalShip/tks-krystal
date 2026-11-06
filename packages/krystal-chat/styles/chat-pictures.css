@@ -289,46 +289,9 @@
 
   .k-chat-image-form {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
-    max-height: inherit;
-  }
-
-  .k-chat-image-form__head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 10px 10px 12px;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .k-chat-image-form__mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--r-sm);
-    background: var(--krystal-teal-dim);
-    color: var(--krystal-teal);
-  }
-
-  .k-chat-image-form__title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--fg-1);
-  }
-
-  .k-chat-image-form__size {
-    margin-left: auto;
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    color: var(--fg-3);
-  }
-
-  .k-chat-image-form__size + .k-btn,
-  .k-chat-image-form__title + .k-btn {
-    margin-left: auto;
   }
 
   .k-chat-image-form__body {
@@ -395,11 +358,6 @@
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--fg-3);
-  }
-
-  /* On a phone the form is a sheet that takes most of the screen. */
-  .k-chat-image-sheet .k-chat-image-form {
-    max-height: 80dvh;
   }
 
   @media (prefers-reduced-motion: reduce) {

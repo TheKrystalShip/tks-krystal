@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "./Icon.jsx";
 import { IconButton } from "./Button.jsx";
+import { DockHandle } from "./DockHandle.jsx";
 import { Modal } from "./Modal.jsx";
 import { useModalBehaviour } from "../hooks/useModalBehaviour.js";
 import { useSheetPull } from "../hooks/useSheetPull.js";
@@ -13,9 +14,10 @@ import { useSheetPull } from "../hooks/useSheetPull.js";
 // by `canClose`.
 //
 // `side` is the edge it comes from: bottom (the default; the full width of the screen, to `size`),
-// right or left (full height, `size` wide, to the screen's width). A bottom sheet shows a drag handle
-// on its head. On touch the head is the grip for all three sides: pulled toward the edge the sheet
-// follows the finger and, let go far enough or fast enough, closes through `onClose`.
+// right or left (full height, `size` wide, to the screen's width). A bottom sheet stands a `DockHandle` on
+// its top edge, the handle every sheet that grows upward carries; a press on it closes the sheet. On
+// touch the head is the grip for all three sides: pulled toward the edge the sheet follows the finger
+// and, let go far enough or fast enough, closes through `onClose`.
 //
 // The frame is a head with the title, an optional `icon` before it, a `back` button before that for a
 // menu nested in another, an `action` after the title and the close button after it; an optional
@@ -111,7 +113,10 @@ function Drawer({
       aria-label={label || (typeof title === "string" ? title : undefined)}
       onSubmit={onSubmit}>
       <div className="k-drawer__top" {...pull.head}>
-        {side === "bottom" && <div className="k-drawer__grabber" aria-hidden="true" />}
+        {side === "bottom" && (
+          <DockHandle className="k-drawer__handle" label="Close" tabIndex={-1} aria-hidden="true"
+            disabled={!canClose || !onClose} onClick={onClose} />
+        )}
         {head || (
           <div className="k-drawer__head">
             {back && <IconButton variant="ghost" icon="arrow-left" label={back.label} className="k-drawer__back" data-modal-dismiss="" onClick={back.onClick} />}

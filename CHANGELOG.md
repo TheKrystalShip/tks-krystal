@@ -1,5 +1,18 @@
 # Changelog
 
+## [17.0.0]
+
+### Changed
+- **A bottom `Drawer` carries the `DockHandle`**, the angled tab every sheet that grows upward stands on its top
+  edge, and a press on it closes the sheet. `.k-drawer__grabber` is removed; a site that styled the handle restyles
+  `.k-drawer__handle`.
+- **The picture form is the design system's own frames.** On a phone it is a bottom `Drawer` with its icon, title,
+  close and foot; over the composer it is a `Popover` with its title. `.k-chat-image-form__head`, `__mark`,
+  `__title` and `__size` are removed.
+
+### Fixed
+- The documentation's Chat page draws its pictures examples.
+
 ## [16.0.0]
 
 ### Added

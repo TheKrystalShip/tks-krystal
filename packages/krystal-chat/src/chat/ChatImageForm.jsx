@@ -1,4 +1,5 @@
-// The form that asks the assistant for a picture: a popover over the composer, a bottom sheet on a phone.
+// The form that asks the assistant for a picture: a Popover over the composer, a bottom Drawer on a phone,
+// each with its own title, close and foot; the form brings only its fields and its two actions.
 // It is built from what the assistant says a job may be (`GET /images/presets`: the presets with their
 // three sizes, and the limits), sends nothing they refuse, and shows each refusal at the field that
 // caused it. The assistant checks the job again and its answer is the rule, so a refusal that comes back
@@ -13,7 +14,7 @@
 import React from "react";
 
 import {
-  Button, Drawer, Field, Icon, IconButton, Input, Popover, RadioGroup, Select, Slider, Textarea, usePhone,
+  Button, Drawer, Field, IconButton, Input, Popover, RadioGroup, Select, Slider, Textarea, usePhone,
 } from "@thekrystalship/krystal";
 
 const SHAPES = ["square", "landscape", "portrait"];
@@ -125,7 +126,7 @@ function randomSeed(/** @type {number} */ max) {
 }
 
 /**
- * The form's fields and actions.
+ * The form, in the frame the screen takes.
  * @param {object} props
  * @param {import("./types.js").ImagePresets} props.presets
  * @param {import("./types.js").ImageJob | null} [props.initial]
@@ -133,8 +134,10 @@ function randomSeed(/** @type {number} */ max) {
  * @param {number} [props.running] the person's jobs that have not ended
  * @param {(job: import("./types.js").ImageJobBody) => Promise<unknown>} props.onSubmit
  * @param {() => void} props.onClose
+ * @param {import("react").RefObject<HTMLElement>} props.anchorRef
  */
-function ImageFormBody({ presets, initial, prompt, running = 0, onSubmit, onClose }) {
+function ImageForm({ presets, initial, prompt, running = 0, onSubmit, onClose, anchorRef }) {
+  const phone = usePhone();
   const { limits } = presets;
   const [form, setForm] = React.useState(() => openingState(presets, initial, prompt));
   const [busy, setBusy] = React.useState(false);
@@ -143,9 +146,6 @@ function ImageFormBody({ presets, initial, prompt, running = 0, onSubmit, onClos
   const set = (/** @type {Partial<ReturnType<typeof openingState>>} */ patch) => { setRefusal(null); setForm((f) => ({ ...f, ...patch })); };
   const wrong = problems(form, preset, limits);
   const full = limits.maxJobs > 0 && running >= limits.maxJobs;
-  const dims = form.shape === "size"
-    ? (form.width && form.height ? form.width + "×" + form.height : "")
-    : (() => { const s = sizeOfShape(preset, form.shape); return s ? s.width + "×" + s.height : ""; })();
 
   const pickPreset = (/** @type {string} */ id) => {
     const next = presets.presets.find((p) => p.id === id);
@@ -184,72 +184,84 @@ function ImageFormBody({ presets, initial, prompt, running = 0, onSubmit, onClos
     };
   }).concat({ value: "size", label: <span className="k-chat-image-form__shape"><span>Size</span></span> });
 
-  return (
-    <form className="k-chat-image-form" onSubmit={submit} noValidate>
-      <div className="k-chat-image-form__head">
-        <span className="k-chat-image-form__mark" aria-hidden="true"><Icon name="image-plus" size={13} strokeWidth={2.2} /></span>
-        <b className="k-chat-image-form__title">Generate image</b>
-        {dims && <span className="k-chat-image-form__size">{dims}</span>}
-        <IconButton icon="x" label="Close" variant="ghost" size="xs" onClick={onClose} />
-      </div>
-      <div className="k-chat-image-form__body">
-        <Field label="Prompt" aside={form.prompt.length + " / " + limits.maxPromptLength} error={wrong.prompt && form.prompt ? wrong.prompt : undefined}>
-          <Textarea rows={3} value={form.prompt} data-autofocus="" invalid={!!wrong.prompt && !!form.prompt}
-            onChange={(e) => set({ prompt: e.target.value })} />
+  const fields = (
+    <>
+      <Field label="Prompt" aside={form.prompt.length + " / " + limits.maxPromptLength} error={wrong.prompt && form.prompt ? wrong.prompt : undefined}>
+        <Textarea rows={3} value={form.prompt} data-autofocus="" invalid={!!wrong.prompt && !!form.prompt}
+          onChange={(e) => set({ prompt: e.target.value })} />
+      </Field>
+      {presets.presets.length > 1 && (
+        <Field label="Preset">
+          <Select value={form.preset} onChange={(e) => pickPreset(e.target.value)}
+            options={presets.presets.map((p) => ({ value: p.id, label: p.label }))} />
         </Field>
-        {presets.presets.length > 1 && (
-          <Field label="Preset">
-            <Select value={form.preset} onChange={(e) => pickPreset(e.target.value)}
-              options={presets.presets.map((p) => ({ value: p.id, label: p.label }))} />
+      )}
+      <Field label="Shape" group>
+        <RadioGroup label="Shape" variant="segmented" size="sm" fill options={shapes} value={form.shape}
+          onChange={(v) => set({ shape: String(v) })} />
+      </Field>
+      {form.shape === "size" && (
+        <div className="k-chat-image-form__pair">
+          <Field label="Width" error={wrong.width}>
+            <Input mono wide inputMode="numeric" value={form.width} invalid={!!wrong.width} suffix="px"
+              onChange={(e) => set({ width: e.target.value.trim() })} />
           </Field>
-        )}
-        <Field label="Shape" group>
-          <RadioGroup label="Shape" variant="segmented" size="sm" fill options={shapes} value={form.shape}
-            onChange={(v) => set({ shape: String(v) })} />
-        </Field>
-        {form.shape === "size" && (
-          <div className="k-chat-image-form__pair">
-            <Field label="Width" error={wrong.width}>
-              <Input mono wide inputMode="numeric" value={form.width} invalid={!!wrong.width} suffix="px"
-                onChange={(e) => set({ width: e.target.value.trim() })} />
-            </Field>
-            <Field label="Height" error={wrong.height}>
-              <Input mono wide inputMode="numeric" value={form.height} invalid={!!wrong.height} suffix="px"
-                onChange={(e) => set({ height: e.target.value.trim() })} />
-            </Field>
-            {wrong.size && <p className="k-chat-image-form__wrong" role="alert">{wrong.size}</p>}
-            {!wrong.size && preset && Number(form.width) > 0 && Number(form.height) > 0 && (
-              <p className="k-chat-image-form__fits">{figure(Number(form.width) * Number(form.height)) + " / " + figure(preset.maxPixels) + " px"}</p>
-            )}
-          </div>
-        )}
-        <Field label="Seed" aside="random when empty" error={wrong.seed}>
-          <span className="k-chat-image-form__seed">
-            <Input mono wide inputMode="numeric" value={form.seed} placeholder="random" invalid={!!wrong.seed}
-              onChange={(e) => set({ seed: e.target.value.trim() })} />
-            <IconButton icon="shuffle" label="Pick a seed" variant="outline" size="md"
-              onClick={() => set({ seed: String(randomSeed(limits.maxSeed)) })} />
-          </span>
-        </Field>
-        <Field label="Steps" group>
-          <Slider label="Steps" showValue min={limits.minSteps} max={limits.maxSteps} step={1} value={form.steps}
-            onChange={(v) => set({ steps: v, stepsTouched: true })} />
-        </Field>
-        <Field label="Cfg" group>
-          <Slider label="Cfg" showValue min={limits.minCfg} max={limits.maxCfg} step={0.5} value={form.cfg}
-            onChange={(v) => set({ cfg: v, cfgTouched: true })} />
-        </Field>
-        {refusal && <p className="k-chat-image-form__wrong" role="alert">{refusal}</p>}
-      </div>
-      <div className="k-chat-image-form__foot">
-        <span className="k-chat-image-form__running">{running > 0 ? running + " running" : ""}</span>
-        <Button variant="ghost" size="md" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" size="md" icon="image-plus" type="submit" busy={busy}
-          disabled={full || Object.keys(wrong).length > 0}>
-          Generate
-        </Button>
-      </div>
-    </form>
+          <Field label="Height" error={wrong.height}>
+            <Input mono wide inputMode="numeric" value={form.height} invalid={!!wrong.height} suffix="px"
+              onChange={(e) => set({ height: e.target.value.trim() })} />
+          </Field>
+          {wrong.size && <p className="k-chat-image-form__wrong" role="alert">{wrong.size}</p>}
+          {!wrong.size && preset && Number(form.width) > 0 && Number(form.height) > 0 && (
+            <p className="k-chat-image-form__fits">{figure(Number(form.width) * Number(form.height)) + " / " + figure(preset.maxPixels) + " px"}</p>
+          )}
+        </div>
+      )}
+      <Field label="Seed" aside="random when empty" error={wrong.seed}>
+        <span className="k-chat-image-form__seed">
+          <Input mono wide inputMode="numeric" value={form.seed} placeholder="random" invalid={!!wrong.seed}
+            onChange={(e) => set({ seed: e.target.value.trim() })} />
+          <IconButton icon="shuffle" label="Pick a seed" variant="outline" size="md"
+            onClick={() => set({ seed: String(randomSeed(limits.maxSeed)) })} />
+        </span>
+      </Field>
+      <Field label="Steps" group>
+        <Slider label="Steps" showValue min={limits.minSteps} max={limits.maxSteps} step={1} value={form.steps}
+          onChange={(v) => set({ steps: v, stepsTouched: true })} />
+      </Field>
+      <Field label="Cfg" group>
+        <Slider label="Cfg" showValue min={limits.minCfg} max={limits.maxCfg} step={0.5} value={form.cfg}
+          onChange={(v) => set({ cfg: v, cfgTouched: true })} />
+      </Field>
+      {refusal && <p className="k-chat-image-form__wrong" role="alert">{refusal}</p>}
+    </>
+  );
+  const actions = (
+    <>
+      <span className="k-chat-image-form__running">{running > 0 ? running + " running" : ""}</span>
+      <Button variant="ghost" size="md" onClick={onClose}>Cancel</Button>
+      <Button variant="primary" size="md" icon="image-plus" type="submit" busy={busy}
+        disabled={full || Object.keys(wrong).length > 0}>
+        Generate
+      </Button>
+    </>
+  );
+
+  if (phone) {
+    return (
+      <Drawer as="form" onSubmit={submit} icon="image-plus" title="Generate image" onClose={onClose}
+        foot={actions} className="k-chat-image-sheet">
+        {fields}
+      </Drawer>
+    );
+  }
+  return (
+    <Popover open onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchorRef} placement="top-start"
+      title="Generate image" className="k-chat-image-popover">
+      <form className="k-chat-image-form" onSubmit={submit}>
+        <div className="k-chat-image-form__body">{fields}</div>
+        <div className="k-chat-image-form__foot">{actions}</div>
+      </form>
+    </Popover>
   );
 }
 
@@ -267,20 +279,10 @@ function ImageFormBody({ presets, initial, prompt, running = 0, onSubmit, onClos
  * @param {number} [props.nonce] changes each time the form is opened, so it opens on a fresh job
  */
 function ChatImageForm({ open, onClose, anchorRef, presets, initial, prompt, running = 0, onSubmit, nonce = 0 }) {
-  const phone = usePhone();
   if (!open || !presets) return null;
-  const body = (
-    <ImageFormBody key={nonce} presets={presets} initial={initial} prompt={prompt} running={running}
-      onSubmit={onSubmit} onClose={onClose} />
-  );
-  if (phone) {
-    return <Drawer side="bottom" head={<></>} label="Generate image" onClose={onClose} className="k-chat-image-sheet">{body}</Drawer>;
-  }
   return (
-    <Popover open onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchorRef} placement="top-start"
-      label="Generate image" className="k-chat-image-popover">
-      {body}
-    </Popover>
+    <ImageForm key={nonce} presets={presets} initial={initial} prompt={prompt} running={running}
+      onSubmit={onSubmit} onClose={onClose} anchorRef={anchorRef} />
   );
 }
 

@@ -1,6 +1,6 @@
 /* ============================================================================
    drawer.css — a modal sheet sliding in from an edge (Drawer): the scrim, the sheet on its three
-   sides, its grab handle, head, sub line, scrolling body and foot. Square-cornered on the edge it
+   sides, the room for its handle, head, sub line, scrolling body and foot. Square-cornered on the edge it
    sits against, as the dock is.
    ============================================================================ */
 @layer krystal.tokens, krystal.base, krystal.components;
@@ -89,17 +89,8 @@
 
 .k-drawer__top.k-is-held { cursor: grabbing; }
 
-.k-drawer__grabber {
-  width: 36px;
-  height: 4px;
-  margin: var(--s-2) auto 0;
-  border-radius: var(--r-pill);
-  background: var(--border-strong);
-  transition: background var(--d-fast);
-  pointer-events: none;
-}
-
-.k-drawer__top.k-is-held .k-drawer__grabber { background: var(--krystal-teal); }
+/* A bottom sheet's DockHandle stands on its top edge; the head starts below the handle's hit area. */
+.k-drawer--bottom .k-drawer__top { padding-top: var(--s-3); }
 
 .k-drawer__head {
   display: flex;
@@ -196,7 +187,6 @@
 @media (prefers-reduced-motion: reduce) {
   .k-drawer-scrim,
   .k-drawer { animation: none; }
-  .k-drawer__grabber { transition: none; }
 }
 
 /* While a drawer is open the toasts sit at the top of the screen, clear of it. */
