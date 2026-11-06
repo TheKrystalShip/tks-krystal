@@ -1,7 +1,8 @@
 // createAssistantClient — a browser client of one assistant, over the assistant wire contract
 // (`tks-assistant/docs/wire-contract.md`): the turn stream, the confirm channel, the conversation event
 // stream, conversations and their feedback, the command surface and the tool list, memory, Web Push,
-// speech, review across people, and the files a person attaches to a message. Imports nothing but
+// speech, review across people, the files a person attaches to a message and the pictures the assistant
+// draws. Imports nothing but
 // `lib/sse`, so code that runs outside a browser can load it (`@thekrystalship/krystal-chat/lib/assistantClient`).
 //
 //   const client = createAssistantClient({ baseUrl: "/assistant", session });
@@ -554,6 +555,26 @@ function createAssistantClient({ baseUrl, session }) {
     uploadAttachment,
     attachment: (conversationId, attachmentId, opts) =>
       blobAt("/conversations/" + enc(conversationId) + "/attachments/" + enc(attachmentId), opts),
+    // Pictures (`wire-contract.md`, Pictures). The presets and the limits a form is built from: a person the
+    // product does not let draw is refused 403, a host with no daemon answers `available: false`.
+    imagePresets: (opts) => json("GET", "/images/presets", null, opts),
+    // A job the person submitted with the form; answered `{ imageId }` and reported on the event stream.
+    // Sent once: a second send is a second picture.
+    submitImage: (body) => jsonOnce("POST", "/images", body),
+    // Withdraws a job that has not drawn its picture.
+    cancelImage: (imageId) => json("DELETE", "/images/" + enc(imageId)),
+    // The pictures a conversation holds, with those of the conversations it is branched from.
+    conversationImages: (conversationId, opts) =>
+      json("GET", "/conversations/" + enc(conversationId) + "/images", null, opts).then(listOf("images")),
+    // A picture's bytes, as a Blob of their type.
+    image: (conversationId, imageId, opts) =>
+      blobAt("/conversations/" + enc(conversationId) + "/images/" + enc(imageId), opts),
+    reviewImage: (person, conversationId, imageId, opts) =>
+      blobAt(reviewPath(person, conversationId) + "/images/" + enc(imageId), opts),
+    keepImage: (conversationId, imageId) =>
+      json("POST", "/conversations/" + enc(conversationId) + "/images/" + enc(imageId) + "/keep"),
+    discardImage: (conversationId, imageId) =>
+      json("POST", "/conversations/" + enc(conversationId) + "/images/" + enc(imageId) + "/discard"),
     // The caller's turns that have not ended, on whichever surface opened them, oldest first:
     // `[{ turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }]`, and reading
     // one of them frame by frame from the start or from `opts.after`.

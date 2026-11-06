@@ -32,6 +32,12 @@ export {};
 /** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
 /** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], conversationId?: string }} ProposalFrame */
 /** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
+/** @typedef {{ type: "image.queued", seq?: number, imageId: string, conversationId: string, place: number }} ImageQueuedFrame */
+/** @typedef {{ type: "image.progress", seq?: number, imageId: string, conversationId: string, step: number, of: number }} ImageProgressFrame */
+/** @typedef {{ type: "image.ready", seq?: number, imageId: string, conversationId: string, image: ImageInfo }} ImageReadyFrame */
+/** @typedef {{ type: "image.failed", seq?: number, imageId: string, conversationId: string, reason: string, message: string }} ImageFailedFrame */
+/** @typedef {{ type: "image.kept" | "image.discarded", seq?: number, imageId: string, conversationId: string }} ImageDecidedFrame */
+/** @typedef {ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame} ImageCourseFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
 /** @typedef {{ type: "error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} ErrorFrame */
 /** @typedef {{ type: "done", seq?: number, text: string, completedAt?: string, usage?: Usage, turnId?: number }} DoneFrame */
@@ -72,6 +78,7 @@ export {};
  * Every frame a turn stream delivers to `onEvent`.
  * @typedef {TurnStartedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
  *   | ToolStartFrame | ProgressFrame | ToolResultFrame | ProposalFrame | QuestionFrame | LogGapFrame
+ *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
  *   | ErrorFrame | DoneFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame} Frame
  */
 
@@ -464,6 +471,105 @@ export {};
  */
 
 /**
+ * What a picture job asks, and what it was drawn with once the harness has resolved it.
+ * @typedef {object} ImageJob
+ * @property {string} prompt what to draw
+ * @property {string} [preset] the preset's id
+ * @property {string} [aspect] `square`, `landscape` or `portrait`, when the job names no size
+ * @property {number} [width] pixels
+ * @property {number} [height] pixels
+ * @property {number} [seed]
+ * @property {number} [steps]
+ * @property {number} [cfg]
+ */
+
+/**
+ * What the form submits: a job with a value only where the person chose one.
+ * @typedef {object} ImageJobBody
+ * @property {string} prompt
+ * @property {string} [preset]
+ * @property {string} [aspect]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {number} [seed]
+ * @property {number} [steps]
+ * @property {number} [cfg]
+ */
+
+/**
+ * A picture the assistant holds for a conversation, without its bytes.
+ * @typedef {object} ImageInfo
+ * @property {string} id
+ * @property {string} conversationId
+ * @property {"undecided" | "kept"} state
+ * @property {string} createdAt
+ * @property {string} [expiresAt] when an undecided picture is removed
+ * @property {ImageJob} job the job with every choice made
+ * @property {string} mimeType
+ * @property {number} size
+ */
+
+/**
+ * A picture as the transcript holds it: a job's course, and the picture once it is drawn. Whether the
+ * picture is still there, and whether it was kept, is the conversation's list of pictures.
+ * @typedef {object} PictureRef
+ * @property {string | null} id the picture's id, once a frame has named it
+ * @property {string | number | null} [callId] the call that asked for it, for a picture an answer drew
+ * @property {ImageJob} job
+ * @property {"pending" | "queued" | "drawing" | "ready" | "failed"} status
+ * @property {number} [place] 1 is the next to run
+ * @property {number} [step] the step being drawn; 0 is the models loading
+ * @property {number} [of] the steps in all
+ * @property {string} [reason] why a failed job drew nothing: invalid-job, unknown-preset, busy, unavailable, failed or cancelled
+ * @property {string} [message] the harness's words for it
+ * @property {ImageInfo} [image] the drawn picture
+ */
+
+/**
+ * One style a job may name, and what a form needs to offer it.
+ * @typedef {object} ImagePreset
+ * @property {string} id
+ * @property {string} label
+ * @property {{ width: number, height: number }} square
+ * @property {{ width: number, height: number }} landscape
+ * @property {{ width: number, height: number }} portrait
+ * @property {number} maxPixels
+ * @property {number} defaultSteps
+ * @property {number} defaultCfg
+ */
+
+/**
+ * The bounds every job is held to.
+ * @typedef {object} ImageLimits
+ * @property {number} maxPromptLength
+ * @property {number} minSteps
+ * @property {number} maxSteps
+ * @property {number} minCfg
+ * @property {number} maxCfg
+ * @property {number} minSide
+ * @property {number} maxSide
+ * @property {number} sideMultiple
+ * @property {number} maxSeed
+ * @property {number} [maxJobs] the jobs one person may have at once, when the assistant states it
+ */
+
+/**
+ * `GET /images/presets`.
+ * @typedef {object} ImagePresets
+ * @property {boolean} available whether the host draws pictures now
+ * @property {ImagePreset[]} presets the first is the default
+ * @property {ImageLimits} limits
+ * @property {number} undecidedDays how long an undecided picture lasts
+ */
+
+/**
+ * `POST /images`.
+ * @typedef {object} ImageRequest
+ * @property {string} conversationId
+ * @property {ImageJobBody} job
+ */
+
+/**
  * A skill the assistant's product registered, as `GET /skills` lists it.
  * @typedef {{ name: string, description: string }} SkillInfo
  */
@@ -516,6 +622,8 @@ export {};
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
  * @property {MemoryNote[]} [memories] what the assistant wrote down or forgot about the person during the turn
+ * @property {PictureRef[]} [pictures] the pictures an answer's calls drew, drawn as cards under it
+ * @property {PictureRef} [picture] the picture a user turn is: a job the person's form submitted, drawn as a tile under their bubble
  * @property {Usage} [usage] what the context window held when the turn ended
  * @property {number} [turnId] the record id feedback names
  * @property {{ rating: "up" | "down", note: string | null } | null} [feedback] the person's rating of the answer, with an optional note; null when unrated
@@ -738,6 +846,15 @@ export {};
  * @property {string | null} [profile] the profile's hash
  */
 
+/**
+ * What a thread may do with the pictures in it.
+ * @typedef {object} PictureHandle
+ * @property {(image: ImageInfo) => Promise<Blob>} [load] Reads a picture's bytes with the person's credential.
+ * @property {Map<string, ImageInfo> | null} listed The pictures the conversation holds by id; null before they are read, when a drawn picture stands as it was drawn.
+ * @property {(job: ImageJob) => void} [onAgain] Opens the form on a job; absent, a picture has no button.
+ * @property {(imageId: string) => void} [onCancel] Withdraws a job that has not drawn its picture; absent, a pending job has no cancel.
+ */
+
 /** @typedef {{ signal?: AbortSignal }} CallOptions */
 /** @typedef {{ signal?: AbortSignal, once?: boolean }} RequestOptions */
 
@@ -777,6 +894,14 @@ export {};
  * @property {(opts?: CallOptions) => Promise<AttachmentLimits>} attachmentLimits
  * @property {(blob: Blob, name: string, opts?: { signal?: AbortSignal, onProgress?: (sent: number, total: number) => void }) => Promise<AttachmentInfo>} uploadAttachment sent once
  * @property {(conversationId: string, attachmentId: string, opts?: CallOptions) => Promise<Blob>} attachment
+ * @property {(opts?: CallOptions) => Promise<ImagePresets>} [imagePresets] the presets and limits of the picture form; refused 403 for a person who may not draw. A client without the picture calls offers no form
+ * @property {(body: ImageRequest) => Promise<{ imageId: string }>} [submitImage] sent once
+ * @property {(imageId: string) => Promise<null>} [cancelImage] withdraws a job that has not drawn its picture
+ * @property {(conversationId: string, opts?: CallOptions) => Promise<ImageInfo[]>} [conversationImages] the pictures a conversation holds and those of its originals
+ * @property {(conversationId: string, imageId: string, opts?: CallOptions) => Promise<Blob>} [image] a picture's bytes
+ * @property {(person: string, conversationId: string, imageId: string, opts?: CallOptions) => Promise<Blob>} [reviewImage]
+ * @property {(conversationId: string, imageId: string) => Promise<null>} [keepImage]
+ * @property {(conversationId: string, imageId: string) => Promise<null>} [discardImage]
  * @property {(opts?: CallOptions) => Promise<OpenTurn[]>} turns
  * @property {(turnId: string, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal, after?: number }) => Promise<void>} follow reads a turn another surface opened
  * @property {(turnId: string) => Promise<null>} stopTurn sent once

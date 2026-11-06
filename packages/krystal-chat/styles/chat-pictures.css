@@ -1,0 +1,410 @@
+/* ============================================================================
+   chat-pictures.css — the pictures the assistant draws.
+
+   The assistant's picture is a card under its answer (.k-chat-picture, a .k-chat-card):
+   a head with the state's mark, the prompt and the size, a frame shaped as the picture is
+   (.k-chat-picture__frame) and a foot with the seed, steps and cfg beside the one button.
+   A picture the person's form drew is a tile under their bubble (.k-chat-picture-tile),
+   shaped and bounded as an attached picture is. The form that asks for one is a popover over
+   the composer (.k-chat-image-popover) and a sheet on a phone (.k-chat-image-sheet). The
+   pictures in the changes dock are rows of that dock (.k-chat-changes__picture).
+
+   A state is told by the mark, the frame and its colour, never by a sentence: the accent is
+   a job that is waiting or drawing, success a picture that is there, the muted tone one that
+   is gone, danger a job that drew nothing and warning a card that is busy.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+  /* ---- the card ---- */
+  .k-chat-picture {
+    width: 100%;
+    max-width: 440px;
+  }
+
+  .k-chat-picture .k-chat-card__head {
+    flex-wrap: nowrap;
+  }
+
+  .k-chat-picture .k-chat-card__titles {
+    flex-basis: 0;
+  }
+
+  .k-chat-picture__mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .k-chat-picture__frame {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    background: var(--surface-3);
+    color: var(--fg-4);
+    overflow: hidden;
+  }
+
+  .k-chat-picture__open {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: zoom-in;
+  }
+
+  .k-chat-picture__open:focus-visible {
+    outline: none;
+    box-shadow: inset var(--ring-focus);
+  }
+
+  .k-chat-picture__open img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* The place in the queue, large in the frame: the next to run is 1. */
+  .k-chat-picture__place {
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-1);
+  }
+
+  /* The step count along the frame's foot. */
+  .k-chat-picture__bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--surface-2);
+  }
+
+  .k-chat-picture__bar > i {
+    display: block;
+    height: 100%;
+    background: var(--krystal-teal);
+    transition: width var(--d-base) var(--ease-out);
+  }
+
+  /* What a job that drew nothing says, in the harness's words. */
+  .k-chat-picture__says {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 82%;
+    font-size: 12.5px;
+    line-height: var(--lh-snug);
+    text-align: center;
+  }
+
+  .k-chat-picture__says--failed,
+  .k-chat-picture__says--invalid {
+    color: var(--danger-fg);
+  }
+
+  .k-chat-picture__says--busy {
+    color: var(--warning-fg);
+  }
+
+  .k-chat-picture__says--invalid {
+    align-items: flex-start;
+    font-family: var(--font-mono);
+    text-align: left;
+  }
+
+  .k-chat-picture__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 2px 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .k-chat-picture__meta {
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--fg-3);
+    overflow-wrap: anywhere;
+  }
+
+  /* A picture that is gone stands as its job: the muted mark and the placeholder say so, and the text keeps its contrast. */
+  .k-chat-picture.k-chat-card--muted {
+    opacity: 1;
+  }
+
+  /* The title reads as the quieter of the two. */
+  .k-chat-picture--discarded .k-chat-card__title,
+  .k-chat-picture--expired .k-chat-card__title,
+  .k-chat-picture--cancelled .k-chat-card__title {
+    color: var(--fg-3);
+  }
+
+  /* ---- the tile under the person's bubble ---- */
+  .k-chat-picture-tile {
+    position: relative;
+    display: block;
+    width: calc(280px * min(1, var(--k-picture-ratio, 1)));
+    max-width: 100%;
+    border: var(--edge);
+    border-radius: var(--r-sm);
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+
+  .k-chat-picture-tile .k-chat-picture__frame {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+
+  .k-chat-picture-tile__mark {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--fg-2);
+  }
+
+  .k-chat-picture-tile--queued .k-chat-picture-tile__mark,
+  .k-chat-picture-tile--starting .k-chat-picture-tile__mark,
+  .k-chat-picture-tile--drawing .k-chat-picture-tile__mark {
+    color: var(--krystal-teal);
+  }
+
+  .k-chat-picture-tile--failed .k-chat-picture-tile__mark,
+  .k-chat-picture-tile--invalid .k-chat-picture-tile__mark {
+    color: var(--danger-fg);
+  }
+
+  .k-chat-picture-tile--busy .k-chat-picture-tile__mark {
+    color: var(--warning-fg);
+  }
+
+  .k-chat-picture-tile__corner {
+    position: absolute;
+    right: 6px;
+    background: var(--surface-2);
+  }
+
+  .k-chat-picture-tile__corner--top { top: 6px; }
+  .k-chat-picture-tile__corner--bottom { bottom: 6px; }
+
+  /* A drawn tile's mark is out of the way of the picture. */
+  .k-chat-picture-tile--ready .k-chat-picture-tile__mark,
+  .k-chat-picture-tile--kept .k-chat-picture-tile__mark {
+    display: none;
+  }
+
+  /* ---- a thumbnail in the dock ---- */
+  .k-chat-picture-thumb {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: 40px;
+    min-width: 40px;
+    max-width: 72px;
+    border: var(--edge);
+    border-radius: var(--r-sm);
+    background: var(--surface-3);
+    color: var(--fg-4);
+    overflow: hidden;
+  }
+
+  .k-chat-picture-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* ---- the dock's rows for pictures ---- */
+  .k-chat-changes__sep {
+    color: var(--fg-4);
+  }
+
+  .k-chat-changes__retention {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--fg-3);
+    white-space: nowrap;
+  }
+
+  .k-chat-changes__section {
+    margin: 4px 0 -4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-3);
+  }
+
+  .k-chat-changes__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px 8px 8px;
+  }
+
+  .k-chat-changes__titles {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .k-chat-changes__titles .k-chat-change__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .k-chat-changes__picture .k-chat-changes__actions {
+    margin-left: auto;
+  }
+
+  /* ---- the form ---- */
+  .k-chat-image-popover {
+    width: min(420px, calc(100vw - 32px));
+    padding: 0;
+  }
+
+  .k-chat-image-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: inherit;
+  }
+
+  .k-chat-image-form__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 10px 10px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .k-chat-image-form__mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-sm);
+    background: var(--krystal-teal-dim);
+    color: var(--krystal-teal);
+  }
+
+  .k-chat-image-form__title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg-1);
+  }
+
+  .k-chat-image-form__size {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-3);
+  }
+
+  .k-chat-image-form__size + .k-btn,
+  .k-chat-image-form__title + .k-btn {
+    margin-left: auto;
+  }
+
+  .k-chat-image-form__body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  .k-chat-image-form__shape {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    line-height: 1.2;
+  }
+
+  .k-chat-image-form__dims {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-3);
+  }
+
+  .k-chat-image-form__pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .k-chat-image-form__pair > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .k-chat-image-form__fits {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-3);
+  }
+
+  .k-chat-image-form__wrong {
+    margin: 0;
+    font-size: 12px;
+    color: var(--danger-fg);
+  }
+
+  .k-chat-image-form__seed {
+    display: flex;
+    gap: 8px;
+  }
+
+  .k-chat-image-form__foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .k-chat-image-form__running {
+    margin-right: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-3);
+  }
+
+  /* On a phone the form is a sheet that takes most of the screen. */
+  .k-chat-image-sheet .k-chat-image-form {
+    max-height: 80dvh;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .k-chat-picture__bar > i {
+      transition: none;
+    }
+  }
+}

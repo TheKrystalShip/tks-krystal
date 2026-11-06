@@ -31,6 +31,7 @@ import { Spinner } from "@thekrystalship/krystal";
 import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
+import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -78,14 +79,18 @@ function summarize(thought, tools, changes) {
   if (thought) parts.push(parts.length ? "thought" : "Thought");
   const counts = new Map();
   const edits = [];
+  let drew = 0;
   for (const t of tools) {
     if (t.skill) continue;
+    // A picture is counted as drawn, not as a change.
+    if (t.tool === GENERATE_IMAGE) { if (t.state === "done") drew++; continue; }
     const change = changes && changes.get(t.id);
     if (change) { edits.push(change); continue; }
     const words = KIND_WORDS[t.cls] || ["tool", "tools"];
     counts.set(words, (counts.get(words) || 0) + 1);
   }
   for (const [[one, many], n] of counts) parts.push(parts.length ? plural(n, one, many) : "Used " + plural(n, one, many));
+  if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   return { words: parts.join(" · "), failed, edits: made };
@@ -106,11 +111,13 @@ function currentWork(msg) {
   const pending = tools.filter((t) => t.state === "pending");
   if (activeStep) return { label: activeStep.label || pending[0]?.label || "Working", since: pending[0]?.startedAt };
   if (pending.length) {
-    // Several calls in flight at once is the one case where "which of how many" is known.
+    // Several calls in flight at once is the one case where "which of how many" is known. A picture
+    // being drawn counts its steps.
     const done = tools.length - pending.length;
+    const drawing = pending[0].tool === GENERATE_IMAGE ? stepWords(msg.pictures) : null;
     return {
       label: pending[0].skill ? "Skill " + skillTitle(pending[0].skill.name) : pending[0].label || "Working",
-      count: pending.length > 1 ? (done + 1) + " of " + tools.length : null,
+      count: drawing || (pending.length > 1 ? (done + 1) + " of " + tools.length : null),
       since: pending[0].startedAt,
     };
   }

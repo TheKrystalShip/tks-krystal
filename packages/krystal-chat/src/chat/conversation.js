@@ -24,6 +24,11 @@ const NO_PROFILE = {
   }),
 };
 
+import {
+  GENERATE_IMAGE, jobOfArguments, isImage, pendingPicture, advancePictures, settlePictures,
+  pictureOfStoredCall, isFormJob,
+} from "./pictures.js";
+
 // What a conversation with nothing said in it is called.
 //
 // The assistant names every conversation it holds, including this one — `title` on a listing row is
@@ -427,6 +432,11 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       if (ev.tool === ASK_QUESTION) break;
       const startTools = (bubble.tools || []).concat({ ...toolRow(ev.id, ev), startedAt: Date.now() });
       msgs[lastIdx] = { ...withoutCompacting(bubble), tools: startTools };
+      // A call that draws a picture is a picture from the moment it begins, with the job it asked for.
+      if (ev.tool === GENERATE_IMAGE) {
+        msgs[lastIdx].pictures = (bubble.pictures || []).concat(
+          pendingPicture({ callId: ev.id, job: jobOfArguments(ev.arguments) }));
+      }
       break;
     }
     case "progress": {
@@ -463,6 +473,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       if (bubble.steps && bubble.steps.length && ev.result && ev.result.tool === "create_blueprint") {
         next = { ...next, steps: bubble.steps.map(s => s.status === "active" ? { ...s, status: "done" } : s) };
       }
+      // The picture tool's result is the picture, which the chat draws itself: it is no product's card.
+      if (ev.tool === GENERATE_IMAGE) {
+        next = { ...next, pictures: settlePictures(bubble.pictures, ev) };
+        msgs[lastIdx] = next;
+        break;
+      }
       const note = memoryNote(ev.result);
       if (note) {
         next = { ...next, memories: (bubble.memories || []).concat(note) };
@@ -474,6 +490,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       msgs[lastIdx] = next;
       break;
     }
+    case "image.queued":
+    case "image.progress":
+    case "image.ready":
+    case "image.failed":
+      msgs[lastIdx] = { ...withoutCompacting(bubble), pictures: advancePictures(bubble.pictures, ev) };
+      break;
     case "error": {
       // A turn-ending error strands any still-active progress steps — check them off so the stepper
       // doesn't sit spinning forever. Whatever the answer had already said stays; the reason is
@@ -688,6 +710,13 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const t = e.turn;
     if (!t) return;
     const userMsg = { role: "user", content: t.prompt || "" };
+    // A picture the person's form drew is their message and the picture, and has no answer.
+    if (isFormJob(t)) {
+      userMsg.picture = pictureOfStoredCall(t.tools[0], "h" + ei + "_0");
+      if (e.startedAt) userMsg.ts = Date.parse(e.startedAt) || undefined;
+      out.push(userMsg);
+      return;
+    }
     if (Array.isArray(t.attachments) && t.attachments.length > 0) userMsg.attachments = t.attachments;
     if (e.startedAt) userMsg.ts = Date.parse(e.startedAt) || undefined;
     out.push(userMsg);
@@ -715,17 +744,21 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     /** @type {import("./types.js").ToolRow[]} */
     const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl), tl));
     if (tools.length) bubble.tools = tools;
+    const pictures = used
+      .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))
+      .filter(Boolean);
+    if (pictures.length) bubble.pictures = pictures;
     const memories = used.map(tl => memoryNote(tl.card || tl.result)).filter(Boolean);
     if (memories.length) bubble.memories = memories;
     const cards = used
-      .filter(tl => !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
     if (!t.final && t.outcome && t.outcome !== "ok") { bubble.error = true; bubble.errorText = "This turn didn’t complete."; }
     const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !bubble.error;
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !bubble.error;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
       { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));
@@ -812,8 +845,13 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
     return t.state === "done" ? settleRow(row, t) : row;
   });
   const memories = (attach.tools || []).map(t => memoryNote(t.card)).filter(Boolean);
+  const pictures = (attach.tools || [])
+    .filter(t => t.name === GENERATE_IMAGE)
+    .map(t => (isImage(t.card)
+      ? pictureOfStoredCall(t, t.id)
+      : pendingPicture({ callId: t.id, job: jobOfArguments(t.arguments) })));
   const cards = (attach.tools || [])
-    .filter(t => !memoryNote(t.card))
+    .filter(t => t.name !== GENERATE_IMAGE && !memoryNote(t.card))
     .map(t => (t.card ? profile.adaptCard(t.card) : null))
     .filter(Boolean);
 
@@ -829,6 +867,7 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
     // mirrored turn and a first-hand one reach their final shape through the same step.
     pendingCards: cards.length ? cards : undefined,
     memories: memories.length ? memories : undefined,
+    pictures: pictures.length ? pictures : undefined,
   };
 
   return [

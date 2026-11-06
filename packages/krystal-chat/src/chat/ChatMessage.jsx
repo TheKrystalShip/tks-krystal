@@ -17,6 +17,7 @@ import { Icon } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
 import { VoiceNoteBubble } from "./VoiceNote.jsx";
 import { ChatMessageAttachments } from "./ChatAttachments.jsx";
+import { ChatPictureCard, ChatPictureTile } from "./ChatPictures.jsx";
 import { renderMarkdown } from "./markdown.jsx";
 import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
@@ -48,7 +49,7 @@ function CopyButton({ text, what }) {
   );
 }
 
-function UserTurn({ msg, loadAttachment, onEdit, editing }) {
+function UserTurn({ msg, loadAttachment, pictures, onEdit, editing }) {
   // On a touch screen the row opens on a tap of the bubble; a mouse finds it by hover and focus.
   const [tapped, setTapped] = React.useState(false);
   const hasMeta = !!msg.ts || !!msg.content || !!onEdit;
@@ -62,6 +63,7 @@ function UserTurn({ msg, loadAttachment, onEdit, editing }) {
           {msg.content && <div className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>}
         </div>
       )}
+      {msg.picture && <div className="k-chat-turn__attachments"><ChatPictureTile picture={msg.picture} pictures={pictures} /></div>}
       {hasMeta && (
         <div className="k-chat-turn__meta">
           <TurnTime ts={msg.ts} />
@@ -76,7 +78,7 @@ function UserTurn({ msg, loadAttachment, onEdit, editing }) {
   );
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnlyFeedback, onRetry, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate, readOnlyFeedback, onRetry, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const answer = errorOnly ? "" : msg.content;
@@ -99,6 +101,7 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
           <span>{errorText}</span>
         </div>
       )}
+      {msg.pictures && msg.pictures.map((p, i) => <ChatPictureCard key={p.callId ?? p.id ?? i} picture={p} pictures={pictures} />)}
       {msg.cards && msg.cards.length > 0 && renderCards && renderCards(msg)}
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
@@ -133,17 +136,18 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, onRate, readOnly
  * @param {(turnId: number, rating: "up" | "down" | null, note?: string) => void} [props.onRate] Called with the record id, the rating (null clears it) and an optional note when the person rates an answer.
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
+ * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, onEdit, editing, onRetry, changes, onOpenChange }) {
-  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} onEdit={onEdit} editing={editing} />;
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, onEdit, editing, onRetry, changes, onOpenChange }) {
+  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
+      renderCards={renderCards} pictures={pictures} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
       changes={changes} onOpenChange={onOpenChange} />
   );
 }

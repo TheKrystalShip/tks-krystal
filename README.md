@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the changes still undecided, on the composer, with Keep all and Undo all), `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the changes and the pictures still undecided, on the composer, with Keep all and Undo all or Discard all), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1049,6 +1049,19 @@ is untouched, and a marker at the point where the two part links one to the othe
 and Retry when the client has `branchConversation` (`createAssistantClient` does), and `branchable(conversation)`
 narrows them to the conversations a message may be edited in. The conversation list indents a branch
 under its original.
+
+Pictures: where the client has the picture calls (`createAssistantClient` does) and the product lets the person
+draw, the `+` menu of the composer holds Attach file and Generate image, and Generate image opens a form
+(`ChatImageForm`: a popover over the composer, a sheet on a phone) built from `GET /images/presets`. The
+assistant's `generate_image` call is drawn by the chat itself, with no `profile` or `renderCards` entry: a card
+under the answer (`ChatPictureCard`) that says where the picture stands by its mark, its frame and its colour
+(queued with its place, starting, drawing with a bar, drawn, kept, discarded or removed as a placeholder with
+the job, and a refusal in the assistant's words) and has one button that opens the form on that job, seed
+included. A job the form submitted is the person's message with the picture as a tile under it
+(`ChatPictureTile`), shaped and bounded as an attached picture is. Keeping and discarding live in the changes
+dock, which counts the pictures that wait on the person beside any changes and holds a row for each in its
+sheet. A person the product does not let draw sees no entry; a host with no daemon answering sees it disabled.
+`loadReviewPicture(hostId, conversationId, image)` reads the pictures of a transcript under review.
 
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.

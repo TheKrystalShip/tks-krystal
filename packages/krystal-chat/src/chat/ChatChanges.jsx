@@ -7,12 +7,19 @@
 // all and Undo all; pulled up or tapped, a sheet of every one with its diff and its own Keep and Undo,
 // the decided ones folded below with how they ended.
 //
+// Pictures the assistant has drawn and the person has not yet decided stand in the same dock: the row counts
+// them beside the changes, Keep all keeps both and the second action undoes the changes and discards the
+// pictures, and the sheet holds a row for each picture (a thumbnail, its prompt and meta, Keep, Discard and
+// the one button that opens the form on its job) under the changes, with the kept ones folded below.
+//
 // The chat's words for a change are its own; what a change is called comes from the caller as
 // `title`, with `marks`, the argument values in it (the subject, the target) drawn in bold.
 
 import React from "react";
 import { DockHandle, Icon, IconButton, Spinner, useDockDrag } from "@thekrystalship/krystal";
 import { ChatDiff } from "./ChatDiff.jsx";
+import { PictureThumb } from "./ChatPictures.jsx";
+import { sizeWords } from "./pictures.js";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
 
@@ -169,17 +176,81 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * @param {boolean} props.open Whether the sheet is open.
  * @param {(open: boolean) => void} props.onOpenChange Called with `true` when the sheet opens and `false` when it closes.
  * @param {string | null} [props.at] The `cmdId` of the change the sheet opens at.
+ * @param {DockPictures} [props.pictures] The pictures the assistant drew that wait on the person.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
   const undecided = items.filter((c) => c.standing === "undecided");
-  const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding");
+  const drawn = pictures ? pictures.undecided : [];
+  const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
-    open={open} onOpenChange={onOpenChange} at={at} />;
+    open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} />;
+}
+
+/**
+ * The pictures the dock holds.
+ * @typedef {object} DockPictures
+ * @property {import("./types.js").ImageInfo[]} undecided The pictures that wait on the person, oldest first.
+ * @property {import("./types.js").ImageInfo[]} kept The pictures already kept, which the sheet folds below.
+ * @property {(image: import("./types.js").ImageInfo) => Promise<Blob>} [load] Reads a picture's bytes, for its thumbnail.
+ * @property {(image: import("./types.js").ImageInfo) => unknown} onKeep Keeps one picture.
+ * @property {(image: import("./types.js").ImageInfo) => unknown} onDiscard Discards one picture.
+ * @property {(job: import("./types.js").ImageJob) => void} [onAgain] Opens the form on a picture's job.
+ */
+
+// How long until the first of the pictures is removed, as the row says it.
+/** @param {import("./types.js").ImageInfo[]} images */
+function retention(images) {
+  const due = images.map((i) => Date.parse(i.expiresAt)).filter((t) => t > 0);
+  if (!due.length) return "";
+  const left = Math.max(0, Math.min(...due) - Date.now());
+  const days = Math.ceil(left / 86400000);
+  if (days >= 1) return "removed in " + days + " d";
+  return "removed in " + Math.max(1, Math.ceil(left / 3600000)) + " h";
+}
+
+/** @param {import("./types.js").ImageInfo} image */
+const pictureMeta = (image) => [image.job.preset, sizeWords(image.job)].filter(Boolean).join(" · ");
+
+/**
+ * One picture's row in the dock's sheet.
+ * @param {object} props
+ * @param {import("./types.js").ImageInfo} props.image
+ * @param {DockPictures} props.pictures
+ * @param {boolean} props.decided
+ */
+function PictureRow({ image, pictures, decided }) {
+  const again = pictures.onAgain
+    ? <IconButton icon="image-plus" label="Generate again" variant="ghost" size="lg" onClick={() => pictures.onAgain(image.job)} />
+    : null;
+  return (
+    <div className={"k-chat-changes__item k-chat-changes__picture" + (decided ? " k-chat-changes__item--done" : "")}
+      data-picture={image.id} tabIndex={decided ? undefined : -1} role="group" aria-label={image.job.prompt}>
+      <div className="k-chat-changes__row">
+        <PictureThumb image={image} load={pictures.load} />
+        <span className="k-chat-changes__titles">
+          <span className="k-chat-change__title">{image.job.prompt}</span>
+          <span className="k-chat-change__path">{pictureMeta(image)}</span>
+        </span>
+        {decided ? (
+          <>
+            <span className="k-chat-changes__ended">Kept</span>
+            {again}
+          </>
+        ) : (
+          <span className="k-chat-changes__actions">
+            <IconButton icon="check" label="Keep" variant="ghost" size="lg" tone="success" onClick={() => pictures.onKeep(image)} />
+            <IconButton icon="trash-2" label="Discard" variant="ghost" size="lg" tone="warning" onClick={() => pictures.onDiscard(image)} />
+            {again}
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -191,8 +262,9 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at }) {
  * @param {boolean} props.open
  * @param {(open: boolean) => void} props.onOpenChange
  * @param {string | null} [props.at]
+ * @param {DockPictures} [props.pictures]
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -202,6 +274,8 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const placed = React.useRef(false);
   const content = React.useRef(/** @type {any} */ (null));
   const totals = editTotals(undecided.flatMap((c) => c.msg.edits || []));
+  const drawn = pictures ? pictures.undecided : [];
+  const keptPictures = pictures ? pictures.kept : [];
 
   const drag = useDockDrag({
     open,
@@ -262,7 +336,8 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   React.useEffect(() => {
     const sheet = drag.panel.current;
     if (!shown || !sheet) return;
-    const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]')) || sheet.querySelector("[data-change]");
+    const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
+      || sheet.querySelector("[data-change]") || sheet.querySelector("[data-picture]");
     if (!item) return;
     // Only the sheet's body scrolls to it; the page stays where it is.
     const body = drag.body.current;
@@ -289,20 +364,33 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
       try { ended = await onKeep(c.msg); } catch { return; }
       if (ended === "failed") return;
     }
+    for (const image of drawn) {
+      try { await pictures.onKeep(image); } catch { /* each picture says how its own decision went */ }
+    }
   };
   const undoAll = async () => {
     for (const c of [...undecided].reverse()) {
       try { await onUndo(c.msg); } catch { /* each change says how its own undo went */ }
     }
+    for (const image of drawn) {
+      try { await pictures.onDiscard(image); } catch { /* each picture says how its own decision went */ }
+    }
   };
   const toggle = () => onOpenChange(!open);
   const count = undecided.length;
+  const pictureCount = drawn.length;
+  const waits = count + pictureCount;
+  // A dock that holds pictures discards what the second action reaches; one of changes alone undoes them.
+  const second = pictureCount > 0 ? { icon: "trash-2", label: "Discard all" } : { icon: "undo-2", label: "Undo all" };
   const both = (
     <>
-      <IconButton icon="check-check" label="Keep all" variant="ghost" size="lg" tone="success" disabled={!count} onClick={keepAll} />
-      <IconButton icon="undo-2" label="Undo all" variant="ghost" size="lg" tone="warning" disabled={!count} onClick={undoAll} />
+      <IconButton icon="check-check" label="Keep all" variant="ghost" size="lg" tone="success" disabled={!waits} onClick={keepAll} />
+      <IconButton icon={second.icon} label={second.label} variant="ghost" size="lg" tone="warning" disabled={!waits} onClick={undoAll} />
     </>
   );
+  const kept = retention(drawn);
+  const heading = count > 0 && pictureCount > 0 ? "Changes and pictures" : pictureCount > 0 ? "Pictures" : "Changes";
+  const sections = (count > 0 || items.length > 0) && (pictureCount > 0 || keptPictures.length > 0);
   const decided = items.filter((c) => c.standing !== "undecided" && c.standing !== "deciding");
   const waiting = items.filter((c) => c.standing === "undecided" || c.standing === "deciding");
 
@@ -315,9 +403,21 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
       <div ref={bar} className="k-chat-changes__bar" {...drag.grip}>
         <DockHandle className="k-chat-changes__handle" label="Open changes" tabIndex={-1} aria-hidden="true" onClick={toggle} />
         <button ref={summary} type="button" className="k-chat-changes__summary" aria-expanded={open} aria-controls={sheetId} onClick={toggle}>
-          <span className="k-chat-change__pen"><Icon name="pen-line" size={14} strokeWidth={2} /></span>
-          <span className="k-chat-changes__count">{count + " change" + (count === 1 ? "" : "s")}</span>
-          <ChangeCount totals={totals} />
+          {count > 0 && (
+            <>
+              <span className="k-chat-change__pen"><Icon name="pen-line" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{count + " change" + (count === 1 ? "" : "s")}</span>
+              <ChangeCount totals={totals} />
+            </>
+          )}
+          {count > 0 && pictureCount > 0 && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {pictureCount > 0 && (
+            <>
+              <span className="k-chat-change__pen"><Icon name="image" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{pictureCount + " picture" + (pictureCount === 1 ? "" : "s")}</span>
+              {kept && <span className="k-chat-changes__retention">{count > 0 ? kept.replace("removed in ", "") : kept}</span>}
+            </>
+          )}
         </button>
         <span className="k-chat-changes__actions">{both}</span>
       </div>
@@ -327,15 +427,17 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
           <div className="k-chat-changes__pane">
             <div ref={drag.head} className="k-chat-changes__head" {...drag.grip}>
               <DockHandle className="k-chat-changes__handle" label="Close changes" onClick={toggle} />
-              <span id={titleId} className="k-chat-changes__title">Changes</span>
+              <span id={titleId} className="k-chat-changes__title">{heading}</span>
               <span className="k-chat-changes__tally">
-                {count + " undecided · "}
-                <ChangeCount totals={totals} />
+                {waits + " undecided"}
+                {count > 0 && pictureCount === 0 && <>{" · "}<ChangeCount totals={totals} /></>}
+                {pictureCount > 0 && kept && " · " + kept}
               </span>
               <span className="k-chat-changes__actions">{both}</span>
             </div>
             <div ref={drag.body} className="k-chat-changes__body">
               <div ref={content} className="k-chat-changes__content">
+              {sections && waiting.length > 0 && <p className="k-chat-changes__section">Changes</p>}
               {waiting.map((c) => (
                 <div key={c.msg.cmdId} className="k-chat-changes__item" data-change={c.msg.cmdId} tabIndex={-1}
                   role="group" aria-label={c.title}>
@@ -361,6 +463,14 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                   </div>
                 </div>
               ))}
+              {pictureCount > 0 && (
+                <>
+                  {sections && <p className="k-chat-changes__section">Pictures</p>}
+                  {drawn.map((image) => <PictureRow key={image.id} image={image} pictures={pictures} decided={false} />)}
+                </>
+              )}
+              {sections && (decided.length > 0 || keptPictures.length > 0) && <p className="k-chat-changes__section">Decided</p>}
+              {keptPictures.map((image) => <PictureRow key={image.id} image={image} pictures={pictures} decided />)}
               {decided.map((c) => {
                 const time = clockOf(typeof c.msg.at === "number" ? c.msg.at : c.msg.at ? Date.parse(c.msg.at) || null : null);
                 return (

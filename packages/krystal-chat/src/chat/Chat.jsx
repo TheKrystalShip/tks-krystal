@@ -34,6 +34,9 @@ import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
 import { ChatThread } from "./ChatThread.jsx";
 import { ComposerAttachments } from "./ChatAttachments.jsx";
+import { ChatImageForm } from "./ChatImageForm.jsx";
+import { COURSE_FRAMES, advanceTranscript, jobOfArguments, pendingPicture, picturesIn } from "./pictures.js";
+import { sortedPictures, useConversationPictures } from "./usePictures.js";
 import { prepareAttachment, textOverLimit } from "./attachments.js";
 import { useConversationStream } from "./useConversationStream.js";
 
@@ -75,6 +78,8 @@ const HISTORY_REFETCH_DEBOUNCE_MS = 500;
 const TURN_FRAMES = new Set([
   "text.delta", "text.reset", "thinking.delta", "tool.start", "tool.result", "progress",
   "command.proposed", "proposal", "question", "context.compacting", "done", "error",
+  // The course of a picture the turn's call is drawing.
+  "image.queued", "image.progress", "image.ready", "image.failed",
   // One sentence of the reply, spoken. Handled as a side effect rather than through the message
   // reducer: it is audio to play, not state to render, and nothing about the transcript changes.
   "audio.delta",
@@ -291,6 +296,7 @@ function connectionOf(standing, labels) {
  * @param {boolean} [props.canUseActions] the caller may run actions without confirming
  * @param {((hostId: string, conversationId: string) => Promise<{ entries: import("./types.js").HistoryEntry[] }>) | null} [props.loadTranscript] reads a conversation under review
  * @param {((hostId: string, conversationId: string, attachment: import("./types.js").AttachmentInfo) => Promise<Blob>) | null} [props.loadReviewAttachment] Reads an attachment of a transcript under review as a Blob, given the host id, the conversation id and the attachment.
+ * @param {((hostId: string, conversationId: string, image: import("./types.js").ImageInfo) => Promise<Blob>) | null} [props.loadReviewPicture] Reads a picture of a transcript under review as a Blob, given the host id, the conversation id and the picture; without it the pictures of a reviewed transcript are drawn as their jobs.
  * @param {import("react").ComponentType<import("./types.js").HostPickerProps> | null} [props.HostPicker] a picker among several assistants, in the header
  * @param {import("./types.js").ChatSlots} [props.slots] a site's blocks in the chat's frame
  * @param {string} [props.pageClass] an extra class on the page root
@@ -332,7 +338,7 @@ function Chat({
   // `loadReviewAttachment(hostId, conversationId, attachment)` (a Promise of a Blob) one of its
   // attachments, the conversation named as the site's review listing names it. Absent ⇒ the surface
   // has no review mode, and a reviewed transcript without the second shows each attachment's name.
-  loadTranscript = null, loadReviewAttachment = null,
+  loadTranscript = null, loadReviewAttachment = null, loadReviewPicture = null,
   // A picker among several assistants, in the header.
   HostPicker = null,
   // A site's blocks in the chat's frame, by place: `start`, `aboveComposer`, `headerActions` and
@@ -560,6 +566,33 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
 
+  // ===== Pictures =====
+  // What the assistant says a picture job may be, or null when this person is not offered the form: a
+  // client without the picture calls, a person the product does not let draw (refused 403) and an
+  // assistant that cannot be asked offer none. `available: false` is a host with no daemon answering now:
+  // the entry stays in the menu, disabled.
+  const [imagePresets, setImagePresets] = React.useState(null);
+  const refreshImagePresets = React.useCallback(() => {
+    const client = hostClient;
+    if (!client || !assistantUsable || !assistantAuthed || typeof client.imagePresets !== "function") { setImagePresets(null); return; }
+    client.imagePresets().then(
+      (p) => setImagePresets(p && typeof p === "object" && Array.isArray(p.presets) ? p : null),
+      () => setImagePresets(null));
+  }, [hostClient, assistantUsable, assistantAuthed]);
+  React.useEffect(() => { refreshImagePresets(); }, [refreshImagePresets]);
+  // The pictures the open conversation holds: whether a drawn one is still there, and whether it was kept.
+  const pics = useConversationPictures({
+    client: hostClient, conversationId: activeId, enabled: !!(assistantHost && assistantUsable && assistantAuthed),
+  });
+  const picsRef = React.useRef(pics);
+  picsRef.current = pics;
+  const [imageForm, setImageForm] = React.useState({ open: false, job: null, prompt: "", nonce: 0 });
+  const closeImageForm = () => setImageForm(f => ({ ...f, open: false }));
+  const loadPicture = React.useMemo(() => {
+    if (!hostClient || typeof hostClient.image !== "function") return undefined;
+    return (image) => hostClient.image(image.conversationId, image.id);
+  }, [hostClient]);
+
   // The files waiting in the composer, each prepared (a picture shrunk, a text file read) and then
   // uploaded as soon as it is attached, so sending waits on nothing: `{ key, kind, name, previewUrl,
   // status, progress, info, tokens, error }`. An upload belongs to the person until a turn names it.
@@ -567,9 +600,10 @@ function Chat({
   const attachedRef = React.useRef(attached);
   React.useEffect(() => { attachedRef.current = attached; }, [attached]);
   const fileInputRef = React.useRef(null);
-  const pictureInputRef = React.useRef(null);
   const attachRef = React.useRef(null);
   const [attachOpen, setAttachOpen] = React.useState(false);
+  const plusLabel = attachLimits && imagePresets ? "Attach a file or generate an image"
+    : attachLimits ? "Attach a file" : "Generate an image";
   const [dragging, setDragging] = React.useState(false);
 
   const patchAttached = (key, patch) =>
@@ -827,11 +861,25 @@ function Chat({
       return;
     }
 
+    // ---- a picture: a job the form submitted reports here, and a turn's call reports on its turn ----
+    if (COURSE_FRAMES.has(evt.type) && evt.imageId) {
+      setConvos(prev => prev.map(c => {
+        const messages = advanceTranscript(c.messages, evt);
+        return messages === c.messages ? c : { ...c, messages };
+      }));
+      if (evt.type === "image.ready" && evt.image) picsRef.current.learn(evt.image);
+    }
+    if (evt.type === "image.kept" || evt.type === "image.discarded") {
+      picsRef.current.decided(evt.imageId, evt.type === "image.kept" ? "kept" : "discarded");
+      return;
+    }
+
     if (TURN_FRAMES.has(evt.type)) {
       // Frames carry no turn id of their own — they belong to whatever turn last announced itself on
       // this stream, which is why an attach always precedes them.
       if (!liveTurnRef.current || ownTurnRef.current === liveTurnRef.current.turnId) return;
       applyTurnFrame(liveTurnRef.current.conversationId, evt);
+      if (evt.type === "done") picsRef.current.reload();
       if (evt.type === "done" || evt.type === "error") {
         setConvos(prev => prev.map(c => c.id !== liveTurnRef.current.conversationId ? c : {
           ...c,
@@ -925,6 +973,7 @@ function Chat({
       // The rail's title and order come from the listing. The transcript is marked behind only for a
       // conversation this surface is NOT watching live — one it mirrored frame by frame already holds
       // what the turn produced, and refetching would replace it with an identical copy mid-render.
+      picsRef.current.reload();
       if (ownActivity(id)) { loadServerHistoryLater(); return; }
       setConvos(prev => prev.map(c => (c.id === id && !c.messages.some(m => m.live)
         ? { ...c, stale: true } : c)));
@@ -1015,7 +1064,7 @@ function Chat({
   }, [openTurns, activeId, followed, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
   React.useEffect(() => () => { if (followRef.current) followRef.current.ctrl.abort(); }, []);
 
-  const resyncAfterGap = React.useCallback(() => { loadServerHistory(); loadTurns(); }, [loadServerHistory, loadTurns]);
+  const resyncAfterGap = React.useCallback(() => { loadServerHistory(); loadTurns(); picsRef.current.reload(); }, [loadServerHistory, loadTurns]);
 
   useConversationStream({
     client: assistantHost ? clientFor(assistantHost.id) : null,
@@ -1292,6 +1341,7 @@ function Chat({
           ? { ...prev, queued: ev.queued || [] } : prev));
         return;
       }
+      if (ev.type === "image.ready" && ev.image) picsRef.current.learn(ev.image);
       setConvos(prev => {
         const next = prev.map(c =>
           c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c);
@@ -1347,6 +1397,7 @@ function Chat({
       }));
     } finally {
       setBusy(false);
+      picsRef.current.reload();
       resumedRef.current = false;
       abortRef.current = null;
       const waiting = turnSettledRef.current;
@@ -1373,6 +1424,35 @@ function Chat({
       setLiveTurn(prev => (prev && prev.conversationId === convId ? null : prev));
     }
   };
+
+  // The form's job, sent to the assistant. The person's message is put up at once as the prompt with its
+  // picture waiting; the course of the job comes back on the event stream and the assistant records the
+  // finished picture as a turn, which the conversation's next read restates.
+  const submitImage = async (job) => {
+    if (!hostClient || typeof hostClient.submitImage !== "function") throw new Error("no pictures");
+    let convId = activeId;
+    if (!convId) {
+      convId = uid();
+      const c = { id: convId, title: NEW_CHAT_TITLE, messages: [], created: Date.now(), hostId: assistantHost && assistantHost.id };
+      setConvos(prev => [c, ...prev]);
+      setActiveId(convId);
+    }
+    const { imageId } = await hostClient.submitImage({ conversationId: convId, job });
+    const picture = pendingPicture({ id: imageId, job: jobOfArguments(job) });
+    setConvos(prev => prev.map(c => (c.id !== convId ? c : {
+      ...c, lastActivity: Date.now(),
+      messages: [...c.messages, { role: "user", content: job.prompt, ts: Date.now(), picture }],
+    })));
+    return imageId;
+  };
+  // Opens the form on a job as it ran, or on the preset's defaults with the composer's words as the prompt.
+  const openImageForm = (job) => {
+    refreshImagePresets();
+    setImageForm(f => ({ open: true, job: job && job.prompt !== undefined ? job : null, prompt: input.trim(), nonce: f.nonce + 1 }));
+  };
+  const cancelPicture = (id) => { if (hostClient && typeof hostClient.cancelImage === "function") hostClient.cancelImage(id).catch(() => {}); };
+  const offersPictures = !!imagePresets;
+  const drawsPictures = !!(imagePresets && imagePresets.available);
 
   const send = async (override, voiceMeta) => {
     // Send while a message is being edited asks once, then sends it in a new chat.
@@ -2174,6 +2254,27 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadReviewAttachment is the surface's fixed capability; the host and conversation decide the loader
   }, [reviewHostId, reviewConvId]);
 
+  const reviewPictureLoader = React.useMemo(() => {
+    if (!reviewHostId || !reviewConvId || !loadReviewPicture) return undefined;
+    return (image) => loadReviewPicture(reviewHostId, reviewConvId, image);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadReviewPicture is the surface's fixed capability; the host and conversation decide the loader
+  }, [reviewHostId, reviewConvId]);
+  // What the thread may do with the pictures in it: read them, say where each stands, open the form on
+  // one's job, withdraw a job. A transcript under review offers none of the acts.
+  const pictureApi = {
+    load: loadPicture, listed: pics.listed,
+    onAgain: drawsPictures ? openImageForm : undefined,
+    onCancel: hostClient && typeof hostClient.cancelImage === "function" ? cancelPicture : undefined,
+  };
+  const reviewPictureApi = { load: reviewPictureLoader, listed: null };
+  // The dock's pictures: those that wait on the person, and those already kept.
+  const dockPictures = pics.listed ? {
+    ...sortedPictures(pics.listed), load: loadPicture, onKeep: pics.keep, onDiscard: pics.discard,
+    onAgain: drawsPictures ? openImageForm : undefined,
+  } : undefined;
+  const runningPictures = active
+    ? picturesIn(active.messages).filter(r => r.status === "pending" || r.status === "queued" || r.status === "drawing").length : 0;
+
   // Review mode replaces the whole surface: no rail (there is no "your chats" here), no composer
   // (there is no review write, and a disabled input would still invite typing), and a banner that
   // cannot be scrolled away — a dock that is usually YOUR chat now holds someone else's, and that has
@@ -2230,7 +2331,7 @@ function Chat({
                 renderEntry={renderEntry ? (m, i) => renderEntry(m, i, reviewApi) : undefined}
                 renderCommand={renderReviewCommand}
                 renderCards={renderCards ? (m) => renderCards(m, reviewApi) : undefined}
-                loadAttachment={reviewAttachmentLoader}
+                loadAttachment={reviewAttachmentLoader} pictures={reviewPictureApi}
                 readOnlyFeedback />
             )}
           </div>
@@ -2434,7 +2535,7 @@ function Chat({
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions}
-              loadAttachment={loadOwnAttachment} onOpenMemory={openMemoryKey}
+              loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt} />
@@ -2474,7 +2575,8 @@ function Chat({
           {/* The changes dock is joined to the box's top edge, so nothing stands between them. */}
           {active && (
             <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
-              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt} />
+              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt}
+              pictures={dockPictures} />
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">
@@ -2513,20 +2615,18 @@ function Chat({
                     as the camera and the photos, and only the File System Access picker as the phone's
                     file browser (pickFiles). The file picker takes anything, and the assistant refuses
                     on the chip what it cannot read. */}
-                {attachLimits && (
+                {(attachLimits || offersPictures) && (
                   <>
                     <IconButton ref={attachRef} icon="plus" variant="ghost" size="sm" className="k-chat-composer__attach"
-                      label={attachLimits.images ? "Attach a picture or a file" : "Attach a file"}
-                      title={attachLimits.images ? "Attach a picture or a file" : "Attach a file"}
-                      aria-haspopup={attachLimits.images ? "menu" : undefined}
-                      aria-expanded={attachLimits.images ? attachOpen : undefined}
-                      onClick={() => (attachLimits.images
-                        ? setAttachOpen(o => !o)
-                        : pickFiles())} />
-                    <input ref={pictureInputRef} type="file" multiple hidden accept="image/*"
-                      onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-                    <input ref={fileInputRef} type="file" multiple hidden
-                      onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+                      label={plusLabel}
+                      title={plusLabel}
+                      aria-haspopup="menu"
+                      aria-expanded={attachOpen}
+                      onClick={() => { setAttachOpen(o => !o); refreshImagePresets(); }} />
+                    {attachLimits && (
+                      <input ref={fileInputRef} type="file" multiple hidden
+                        onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+                    )}
                   </>
                 )}
                 {assistantHost && (
@@ -2584,15 +2684,22 @@ function Chat({
           )}
           <ChatMenu open={attachOpen} setOpen={setAttachOpen} anchorRef={attachRef} label="Attach"
             align={asPage ? undefined : "start"} className="k-chat-menu--attach">
-            <Button variant="ghost" size="sm" wide icon="image" role="menuitem" className="k-chat-menu__item"
-              onClick={() => { setAttachOpen(false); if (pictureInputRef.current) pictureInputRef.current.click(); }}>
-              Picture
-            </Button>
-            <Button variant="ghost" size="sm" wide icon="file-text" role="menuitem" className="k-chat-menu__item"
-              onClick={() => { setAttachOpen(false); pickFiles(); }}>
-              File
-            </Button>
+            {attachLimits && (
+              <Button variant="ghost" size="sm" wide icon="paperclip" role="menuitem" className="k-chat-menu__item"
+                onClick={() => { setAttachOpen(false); pickFiles(); }}>
+                Attach file
+              </Button>
+            )}
+            {offersPictures && (
+              <Button variant="ghost" size="sm" wide icon="image-plus" role="menuitem" className="k-chat-menu__item"
+                disabled={!drawsPictures} onClick={() => { setAttachOpen(false); openImageForm(); }}>
+                Generate image
+              </Button>
+            )}
           </ChatMenu>
+          <ChatImageForm open={imageForm.open} onClose={closeImageForm} anchorRef={composerRef} presets={imagePresets}
+            initial={imageForm.job} prompt={imageForm.prompt} nonce={imageForm.nonce} running={runningPictures}
+            onSubmit={submitImage} />
           <ChatMenu open={optsOpen} setOpen={setOptsOpen} anchorRef={optsRef} role="dialog" label="Chat options" align={asPage ? undefined : "start"}
             className="k-chat-menu--options">
             <div className="k-chat-menu__row" title={thinkTip}>

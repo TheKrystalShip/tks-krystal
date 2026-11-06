@@ -14,6 +14,12 @@ export {
   ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
 } from "./chat/ChatMessageParts.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
+export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
+export { ChatImageForm } from "./chat/ChatImageForm.jsx";
+export { useConversationPictures, sortedPictures } from "./chat/usePictures.js";
+export {
+  GENERATE_IMAGE, IMAGE_FRAMES, jobOfArguments, pictureState, pictureShape, isFormJob, jobBody,
+} from "./chat/pictures.js";
 export { isChange, changeStanding, changeWords, numberedDiff, editTotals, holdsAfter } from "./chat/changes.js";
 export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge } from "./chat/ChatCard.jsx";
 export { ChatBranchMarker } from "./chat/ChatBranch.jsx";

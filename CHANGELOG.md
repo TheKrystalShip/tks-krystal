@@ -1,5 +1,30 @@
 # Changelog
 
+## [16.0.0]
+
+### Added
+- **The assistant draws, and the chat shows it.** The chat draws the assistant's `generate_image` call itself, for
+  every product, with no `profile` or `renderCards` entry: a card under the answer (`ChatPictureCard`) whose mark,
+  frame and colour say where the picture stands (queued with its place, starting, drawing with a bar, drawn, kept,
+  discarded or removed as a placeholder with the job, and a refusal in the assistant's words), with one button that
+  opens the form on that job, seed included. A picture the person's form drew is their message with the picture
+  under it as a tile (`ChatPictureTile`), shaped and bounded as an attached picture is. The Activity line counts the
+  step while a picture draws and `Drew 1 picture` once it has.
+- **`ChatImageForm`**, a popover over the composer and a sheet on a phone, built from `GET /images/presets`: prompt,
+  preset, shape or a size of the person's own, seed, steps and cfg, each refusal at its field, Generate held off at
+  the person's share of jobs.
+- **The changes dock holds pictures.** `ChatChangesDock` takes `pictures`: those that wait on the person count beside
+  the changes, Keep all keeps both and the second action discards the pictures, and the sheet has a row for each
+  (thumbnail, prompt, meta, Keep, Discard and the button that opens the form), the kept ones folded below.
+- **`createAssistantClient`** gains `imagePresets`, `submitImage`, `cancelImage`, `conversationImages`, `image`,
+  `reviewImage`, `keepImage` and `discardImage`. `useConversationPictures` holds the conversation's pictures and the
+  person's decisions on them. `Chat` takes `loadReviewPicture`.
+- `ChatThread` and `ChatMessage` take `pictures`, the thread's handle on them.
+
+### Changed
+- **The composer's `+` menu holds Attach file and Generate image.** Attach file opens the file picker, which takes
+  pictures too; the separate Picture entry is gone, and the menu opens for a person who can only attach.
+
 ## [15.0.1]
 
 ### Fixed

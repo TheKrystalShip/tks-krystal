@@ -73,6 +73,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {(name: string) => void} [props.onUseCommand] given to the /help card's Use buttons
  * @param {(msg: import("./types.js").Message, answers: import("./types.js").Answer[]) => void} [props.onAnswer] Called with the question message and the person's answers when they answer an asked question.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
+ * @param {import("./types.js").PictureHandle} [props.pictures] What the thread may do with the pictures in it: read them, say where each stands, open the form on one's job, withdraw a job.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer; without it the line is only read.
  * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
@@ -82,7 +83,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, loadAttachment, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
+  onAnswer, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
 }) {
   const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
@@ -113,6 +114,7 @@ function ChatThread({
     return (
       <ChatMessage key={i} msg={m} lead={lead} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
+        pictures={pictures}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
