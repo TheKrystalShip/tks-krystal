@@ -1,0 +1,137 @@
+/* ============================================================================
+   sortable.css — SortableList: rows with a handle leading each, the row lifted while it is dragged,
+   the line where it lands, and the outline of a row carried in Move mode. The row's own look is the
+   site's (a ListRow, an episode row); this sheet draws the handle, the lift and the line.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+
+.k-sortable {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-sortable__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  outline: none;
+  background: var(--surface-1);
+}
+
+.k-sortable__body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The handle: the only part of the row that starts a drag, so it holds the touch for itself. */
+.k-sortable__handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 44px;
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--d-fast);
+}
+
+.k-sortable__handle:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+  color: var(--krystal-teal);
+}
+
+.k-sortable__handle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .k-sortable__handle:not(:disabled):hover {
+    color: var(--krystal-teal);
+  }
+}
+
+/* A row held by a pointer: lifted off the list and offset from it, following the pointer by its inline transform. */
+.k-sortable__item.k-is-lifted {
+  z-index: 2;
+  translate: 4px 0;
+  background: var(--surface-3);
+  box-shadow: var(--shadow-lift);
+  outline: var(--edge-accent);
+  border-radius: var(--r-sm);
+  transition: none;
+}
+
+.k-sortable__item.k-is-lifted .k-sortable__handle {
+  cursor: grabbing;
+  color: var(--krystal-teal);
+}
+
+/* A row carried in Move mode: outlined, with the chevrons mark where the grip stood. */
+.k-sortable__item.k-is-moving {
+  z-index: 1;
+  outline: 2px solid var(--krystal-teal);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+
+.k-sortable__item.k-is-moving .k-sortable__handle {
+  color: var(--krystal-teal);
+}
+
+/* The gap the lifted row will land in. */
+.k-sortable__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: var(--r-sm);
+  background: var(--krystal-teal);
+  pointer-events: none;
+}
+
+/* A dragged list is not selected by the pointer crossing it. */
+.k-sortable.k-is-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A television moves a row from its menu: no handle is drawn, and the carried row's mark is. */
+:root[data-tv] .k-sortable__handle {
+  display: none;
+}
+
+:root[data-tv] .k-sortable__item.k-is-moving .k-sortable__handle {
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.k-sortable__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+}

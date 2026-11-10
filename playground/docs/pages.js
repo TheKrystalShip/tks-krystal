@@ -194,6 +194,11 @@ export const PAGES = [
     versus: "Table for aligned columns of records.",
   },
   {
+    id: "sortable", name: "SortableList", group: "Cards and lists", exports: ["SortableList"], examples: ["sortable"],
+    summary: "A controlled list whose rows are put in order by a handle, a drag or Move mode, reporting one move as it lands.",
+    versus: "List for rows that keep their order.",
+  },
+  {
     id: "brief-card", name: "BriefCard", group: "Cards and lists", exports: ["BriefCard", "BriefList", "BriefItem", "BriefEmpty", "FactList"], examples: ["brief", "brief-card-count"],
     summary: "The briefing card shell and the furniture that goes inside it.",
     versus: "Card for a plain framed surface.",

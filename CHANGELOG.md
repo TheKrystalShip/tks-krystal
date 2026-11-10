@@ -1,5 +1,19 @@
 # Changelog
 
+## [17.3.0]
+
+### Added
+- **`SortableList`**, a controlled list the person puts in order. Each row is an `li` with a grip handle leading it
+  and the site's row (`renderItem`) after it; only the handle starts a drag, so the row keeps its click, and the
+  handle holds `touch-action: none` so a drag never scrolls the page. The dragged row lifts (`--surface-3`,
+  `--border-accent`, `--shadow-lift`), a teal line marks the gap it lands in, and the nearest scrolling ancestor
+  (the list, a sheet, a panel or the page) scrolls while the pointer is near its edge. `onMove({ id, item, from, to,
+  afterId })` is called once as a row lands; the list never changes its own order.
+- **Move mode**, the same move without a pointer: the handle's Enter or Space, or `startMove` from `renderItem` (a
+  menu entry on a television), lifts the row; Up and Down carry it, Enter or Space drops it and reports the move,
+  Escape (a television's Back) returns it and reports nothing. The row is outlined in teal with the chevrons mark;
+  on a television the handle is not drawn. A `role="status"` line tells a screen reader where the row is, in the
+  words of `messages`.
 ## [17.2.0]
 
 ### Changed

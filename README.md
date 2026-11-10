@@ -42,7 +42,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 | Slides | `useCarousel` (one of several slides at a time, turning by itself on an interval: held still under a mouse, under keyboard focus, on a hidden page and while `paused`, never turning by itself under reduced motion, its time started over by a key or a press in it, and turned by a swipe), `CarouselPager` (a mark a slide, the shown one filling over the slide's time; `indicator` for a television, where the marks are not focused) |
 | Labels | `Pill` (a count, a state or a kind as a small non-interactive label), `Kbd` (a key, or a chord with `keys`, in mono) |
 | Layout | `Stack` (a column), `Cluster` (a wrapping row), `Grid` (columns of a `min` width, or `cols`), `Container` (the centred page column, `size` sm to xl or full); each takes `gap` as a spacing step or `xs` to `xl`, and `as` |
-| Lists | `List`, `ListRow` (a framed list of rows with a lead, pills, an aside and actions) |
+| Lists | `List`, `ListRow` (a framed list of rows with a lead, pills, an aside and actions), `SortableList` (a controlled list put in order by a handle, a drag or Move mode) |
 | Data | `Table` (a real table with sortable headers, rows that open, row actions and a card per row at phone width), `sortRows`, `StatTile` and `StatTiles` (one measured figure, and the grid of them), `Card` (a framed surface with a head, a foot and an optional open target), `DataState` (draws loading, failed, empty or loaded from what the site says), `Live` (a region powered down while what it shows cannot be reached) |
 | Sign-in screens | `CardScreen` (the centred card on the page background), `CopyField` (a read-only value with a copy button) |
 | Sign-in | `ProviderMark`, `providerLabel`, `ProviderButton` (a provider's mark and name, and a button carrying them) |
@@ -292,6 +292,20 @@ thin leading edge. `wrapTitle` lets the title wrap over several lines instead of
     meta={<Pill size="sm" tone="info">Operator</Pill>} onOpen={() => open(user)}
     actions={<IconButton variant="ghost" icon="trash-2" label="Remove" onClick={() => remove(user)} />} />
 </List>
+```
+
+`SortableList` is a list the person puts in order. It is controlled: `items` is drawn in the order given and
+`onMove({ id, item, from, to, afterId })` is called once as a row lands, for the site to write back into
+`items`. Each row is an `li` with a handle leading it and the site's row (`renderItem(item, state)`) after
+it; only the handle starts a drag, so the row keeps its click, and a drag near the edge of the nearest
+scrolling ancestor (the list, a sheet, a panel, the page) scrolls it. Move mode is the same move without a
+pointer: the handle's Enter, or `state.startMove()` from a menu entry, lifts the row; Up and Down carry it,
+Enter drops it, Escape (a television's Back) returns it. `itemLabel` names a row for the handle and the status
+line a screen reader hears, `messages` and `handleLabel` word them. On a television the handle is not drawn.
+
+```jsx
+<SortableList label="Queue" items={queue} itemLabel={(e) => e.title} onMove={(m) => setQueue(reorder(queue, m))}
+  renderItem={(e, { startMove }) => <ListRow as="div" title={e.title} actions={<Button onClick={startMove}>Move</Button>} />} />
 ```
 
 `DataState` draws a read's state and fetches nothing: `loading` draws the `skeleton` the site passes (or

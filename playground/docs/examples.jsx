@@ -41,6 +41,7 @@ export const EXAMPLES = {
   avatar: AvatarExamples,
   layout: fromSection("layout"),
   list: E.ListExamples,
+  sortable: fromSection("sortable"),
   brief: fromSection("brief"),
   "brief-card-count": E.BriefCardCountExamples,
   "showcase-card": E.ShowcaseCardExamples,

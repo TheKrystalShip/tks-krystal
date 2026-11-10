@@ -351,4 +351,4 @@ function useDockDrag(options) {
   };
 }
 
-export { useDockDrag, buzz };
+export { useDockDrag, buzz, swallowClick };

@@ -4,6 +4,19 @@
 // { keys: [[key, effect]], semantics: [line] }
 
 export const BEHAVIOUR = {
+  sortable: {
+    keys: [
+      ["Enter, Space (on the handle)", "Lifts the row into Move mode"],
+      ["ArrowUp, ArrowDown (Move mode)", "Carry the row one place; the page's own use of the arrows is held back"],
+      ["Enter, Space (Move mode)", "Drops the row and reports the move"],
+      ["Escape (Move mode, or a drag)", "Puts the row back where it started and reports nothing; a television's Back sends Escape"],
+    ],
+    semantics: [
+      "A `ul` named by `label`. The handle is a `<button>` named by `handleLabel` (\"Move NAME\") with `aria-pressed` while its row is held.",
+      "A status line (`role=\"status\"`) says when a row is lifted, carried, dropped or returned, in the words of `messages`.",
+      "A drag is a pointer's; Move mode is the same move for a keyboard, a screen reader and a television, through `startMove` in `renderItem`.",
+    ],
+  },
   button: {
     keys: [
       ["Enter, Space", "Press the button; an `href` renders a link, which Enter follows"],

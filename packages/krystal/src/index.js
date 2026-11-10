@@ -42,6 +42,7 @@ export { NotificationSettings } from "./components/NotificationSettings.jsx";
 export { NotificationTray } from "./components/NotificationTray.jsx";
 export { Popover } from "./components/Popover.jsx";
 export { List, ListRow } from "./components/ListRow.jsx";
+export { SortableList } from "./components/SortableList.jsx";
 export { ListPage } from "./components/ListPage.jsx";
 export { DetailPage } from "./components/DetailPage.jsx";
 export { SettingsPage } from "./components/SettingsPage.jsx";
