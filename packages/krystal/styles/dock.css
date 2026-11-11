@@ -36,11 +36,12 @@
   box-shadow: none;
 }
 
-/* Floating launcher, bottom-right: the same side the dock slides in from. */
+/* Floating launcher, bottom-right: the same side the dock slides in from. It stands 24px above whatever a site
+   keeps along the bottom (`--k-app-bottom-inset`: a card in the corner, a strip), so it moves up with it. */
 .k-assistant-fab {
   position: fixed;
   right: 24px;
-  bottom: 24px;
+  bottom: calc(24px + var(--k-app-bottom-inset, 0px));
   z-index: 55;
   width: 52px;
   height: 52px;

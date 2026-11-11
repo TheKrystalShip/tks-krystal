@@ -1,5 +1,12 @@
 # Changelog
 
+## [17.4.0]
+
+### Added
+- **`--k-app-bottom-inset` reaches a wide screen.** The main column pads its foot by it on every width (it already
+  did under the phone's tab bar), and the assistant's launcher stands 24px above it, so a card a site keeps in the
+  bottom-right corner is cleared by the page and carried up with the launcher.
+
 ## [17.3.0]
 
 ### Added

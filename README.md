@@ -586,8 +586,8 @@ classes (the Stylelint config reports them). What the components offer beyond th
 - **`HeroButton`**: `iconTone`, `armed`. **`ShowcaseCard`**: `corner.tone` and `corner.mono`, `compactFacts` (under 210px wide the facts drop their icons), the token
   `--k-showcase-progress-track`. **`SubTabs`** and **`TabDock`**: a `disabled` item; `SubTabs` `fill`.
   **`ToolbarFilters`**: `framed`, `compact` (`true` or `"phone"`), `className`.
-- **`AppShell`**: `mainClassName`; `--k-app-bottom-inset` (room above the phone tab bar that the page, the
-  dock and the toasts leave), `--k-toasts-bottom` and `--k-toasts-top`; `body[data-chat-typing]` while
+- **`AppShell`**: `mainClassName`; `--k-app-bottom-inset` (room a site keeps along the bottom, above the phone tab bar or under a
+  card in a wide screen's corner, that the page, the dock and the toasts leave and the assistant's launcher stands above), `--k-toasts-bottom` and `--k-toasts-top`; `body[data-chat-typing]` while
   somebody writes in a chat that is the page. **`Sidebar`**: `data-collapsed` on its root when collapsed,
   and `useSidebarCollapsed()`.
 - **`TvSpotlight`**: `titleSize`, `overviewLines`; **`TvCard`**: `dimmed`, and `data-tv-dim` on any ancestor

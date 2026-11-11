@@ -16,8 +16,9 @@ import { Menu, MenuItem, MenuSeparator } from "./Menu.jsx";
 // page's own column needs only a max width and a vertical rhythm. A Footer spans the column edge to
 // edge.
 //
-// `--k-app-bottom-inset`, set on `body` or any ancestor, is room a site keeps along the bottom of a
-// phone above the tab bar (a strip, a player): the page, the assistant dock and the toasts leave it.
+// `--k-app-bottom-inset`, set on `body` or any ancestor, is room a site keeps along the bottom: above a
+// phone's tab bar (a strip, a player) or under a card standing in a wide screen's corner. The page, the
+// assistant dock and the toasts leave it, and the assistant's launcher stands 24px above it.
 // While a person writes in a chat that is the page, `body[data-chat-typing]` is set.
 //
 // `dockPush` is the width a pinned dock takes from the page, in pixels; the frame pads its right
