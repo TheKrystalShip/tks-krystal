@@ -16,7 +16,7 @@ export { DataState } from "./components/DataState.jsx";
 export { DatePicker, DateTimePicker } from "./components/DateTimePicker.jsx";
 export { ConfirmDialog } from "./components/ConfirmDialog.jsx";
 export { Dialog } from "./components/Dialog.jsx";
-export { Drawer } from "./components/Drawer.jsx";
+export { Drawer, useDrawerOpen } from "./components/Drawer.jsx";
 export { Accordion, Disclosure } from "./components/Disclosure.jsx";
 export { EmptyState } from "./components/EmptyState.jsx";
 export { ErrorBoundary } from "./components/ErrorBoundary.jsx";

@@ -5,6 +5,7 @@ import { DockHandle } from "./DockHandle.jsx";
 import { Modal } from "./Modal.jsx";
 import { useModalBehaviour } from "../hooks/useModalBehaviour.js";
 import { useSheetPull } from "../hooks/useSheetPull.js";
+import { createStore, useStore } from "../lib/store.js";
 
 // A drawer: a modal sheet that slides in from an edge over a scrim, built on Modal like Dialog and
 // taking Dialog's props where they overlap (`title`, `sub`, `icon`, `label`, `onClose`, `canClose`,
@@ -24,7 +25,7 @@ import { useSheetPull } from "../hooks/useSheetPull.js";
 // `sub` line; the body, which scrolls; and an optional `foot` for the actions, ruled off from the
 // body. `head` replaces the whole title row (close button included) with the site's own. Edges
 // respect the device's safe areas. While a drawer is open `body` carries `k-has-drawer` and the
-// toasts sit at the top of the screen, clear of it.
+// toasts sit at the top of the screen, clear of it. `useDrawerOpen` says whether one is.
 //
 // `contained` draws the sheet and its scrim inside the nearest positioned ancestor instead of over
 // the viewport, for a sheet that belongs to a frame, such as the menus over a video player. It is
@@ -68,17 +69,29 @@ import { useSheetPull } from "../hooks/useSheetPull.js";
  */
 
 let open = 0;
+const openCount = createStore(0);
 
 /** Marks `body` while a drawer is open. */
 function useOpenMark() {
   React.useEffect(() => {
     open += 1;
+    openCount.setState(open);
     document.body.classList.add("k-has-drawer");
     return () => {
       open -= 1;
+      openCount.setState(open);
       if (open === 0) document.body.classList.remove("k-has-drawer");
     };
   }, []);
+}
+
+/**
+ * Whether any drawer is open, for a site to give way to the sheet: a card standing over the page lowers itself
+ * beneath it, as a site's own class on that card. A site never selects the `k-has-drawer` mark.
+ * @returns {boolean}
+ */
+export function useDrawerOpen() {
+  return useStore(openCount, (count) => count > 0);
 }
 
 /**

@@ -1,5 +1,11 @@
 # Changelog
 
+## [17.5.0]
+
+### Added
+- **`useDrawerOpen()`** says whether any `Drawer` is open, so a site's card standing over the page can lower itself
+  beneath the sheet as its own class. The `k-has-drawer` mark on `body` stays Krystal's own, for Krystal's sheets.
+
 ## [17.4.0]
 
 ### Added
