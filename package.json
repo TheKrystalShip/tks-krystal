@@ -25,6 +25,7 @@
     "check:contract": "node scripts/check-contract.mjs",
     "check:exports": "node scripts/check-exports.mjs",
     "check:haptics": "node scripts/check-haptics.mjs",
+    "check:theme-authority": "node scripts/check-theme-authority.mjs",
     "check:palettes": "node packages/krystal/bin/krystal-check-theme.mjs packages/krystal/styles/tokens.css",
     "test": "vitest run",
     "test:a11y": "playwright test --config test/playwright.config.js test/a11y",

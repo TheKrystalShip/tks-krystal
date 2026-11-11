@@ -38,10 +38,8 @@ import { createStore, useStore } from "../lib/store.js";
 // `role` is "dialog" (the default), "alertdialog", or "menu" for a sheet whose body is a list of
 // items; `aria-modal` is set for the dialogs only.
 //
-// `theme` draws the sheet in a palette of its own whatever the page's is: it sets `data-theme` on the
-// sheet, and every palette is a set of custom properties under that attribute, so the sheet and what
-// it holds read the named palette's tokens (a player's menus are dark over any site theme). The
-// document's `color-scheme`, which draws scrollbars and native pickers, stays the page's.
+// The sheet always draws in the palette the person chose: it carries no palette attribute of its own, and
+// one passed among the extra attributes is dropped, so the sheet and what it holds read the page's tokens.
 /**
  * @typedef {object} DrawerOwnProps
  * @property {import("react").ReactNode} [title] Absent when `head` or `label` stands in for it.
@@ -58,7 +56,6 @@ import { createStore, useStore } from "../lib/store.js";
  * @property {import("react").ReactNode} [head] Replaces the title row: icon, back, title, action and close button.
  * @property {boolean} [contained] Draws inside the nearest positioned ancestor rather than over the viewport.
  * @property {"dialog" | "alertdialog" | "menu"} [role] `dialog`, `alertdialog`, or `menu` for a body that is a list of items, drawn at a finger's size.
- * @property {string} [theme] A palette name (`data-theme`) the sheet is drawn in, whatever the page's.
  * @property {"div" | "form"} [as] `form` makes the sheet a form, so Enter in a field submits it.
  * @property {import("react").FormEventHandler<HTMLElement>} [onSubmit] The form's submit handler when `as` is `form`.
  * @property {import("react").ReactNode} [foot] The sheet's actions, ruled off from the body.
@@ -111,7 +108,7 @@ function ContainedScrim({ onClose, canClose, className, children }) {
 /** @param {DrawerProps} props */
 function Drawer({
   title, sub, icon, label, onClose, canClose = true, side = "bottom", size = "md", fill = false,
-  back, action, head, contained = false, role = "dialog", theme,
+  back, action, head, contained = false, role = "dialog",
   as = "div", onSubmit, foot, footLayout = "row", className, children, ...rest
 }) {
   const Sheet = /** @type {import("react").ElementType} */ (as);
@@ -121,7 +118,7 @@ function Drawer({
     + (contained ? " k-drawer--contained" : "") + (role === "menu" ? " k-drawer--menu" : "") + (className ? " " + className : "");
   const scrimClass = "k-drawer-scrim k-drawer-scrim--" + side + (contained ? " k-drawer-scrim--contained" : "");
   const sheet = (
-    <Sheet {...rest} ref={pull.panel} className={cls} role={role} data-theme={theme}
+    <Sheet {...rest} ref={pull.panel} className={cls} role={role} data-theme={undefined}
       aria-modal={role === "menu" ? undefined : "true"}
       aria-label={label || (typeof title === "string" ? title : undefined)}
       onSubmit={onSubmit}>

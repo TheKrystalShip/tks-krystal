@@ -1,5 +1,19 @@
 # Changelog
 
+## [18.0.0]
+
+### Changed
+- **A sheet always draws in the palette the person chose.** `Drawer` takes no `theme` prop and carries no
+  `data-theme` of its own, so the sheet and everything in it read `<html data-theme>`. A `data-theme` passed among
+  the extra attributes of a `Drawer`, `DockHandle`, `Menu`, `Popover`, `ConfirmDialog` or `FormDialog` is dropped.
+  A site that drew a sheet in a fixed palette drops the prop and lets the sheet follow the page.
+- **The theme is the authority, enforced.** `npm run check:theme-authority` fails a source that sets `data-theme` or
+  takes a prop that picks a palette, and a rule outside `styles/tokens.css` and a `[data-theme="<id>"]` block that
+  gives a value to a token the theme contract lists (ink over art may take an `--art-*` value). The site lint
+  configs refuse the same: `@thekrystalship/krystal/eslint` a `data-theme`, `theme` or `palette` attribute, a
+  `setAttribute("data-theme")` and an inline palette token; `@thekrystalship/krystal/stylelint` a palette token set
+  outside a palette sheet (rule `krystal/theme-authority`, a plugin shipped in `lint/`).
+
 ## [17.5.0]
 
 ### Added

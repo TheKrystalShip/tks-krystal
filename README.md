@@ -623,8 +623,9 @@ title for a menu nested in another, `action` sits after the title, and `head` re
 row. `contained` draws the sheet and its scrim inside the nearest positioned ancestor instead of over
 the viewport, for menus that belong to a frame such as a video player; it still holds focus and closes
 on Escape or a press on the scrim, and the rest of the page stays live. `role="menu"` is for a sheet
-whose body is a list of items. `theme="dark"` (any palette name) draws the sheet in that palette
-whatever the page's, by setting `data-theme` on it; the document's `color-scheme` stays the page's.
+whose body is a list of items. A sheet always
+draws in the palette the person chose (`<html data-theme>`): it takes no palette of its own, and a
+`data-theme` passed to it, to a `DockHandle`, a `Menu`, a `Popover` or a dialog is dropped.
 
 ## Panels that float
 

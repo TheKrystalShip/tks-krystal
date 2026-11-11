@@ -103,7 +103,7 @@ function Popover({
         <div ref={panelRef} id={panelId} role="dialog" data-inert-exempt=""
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
-          tabIndex={-1} style={pos} onKeyDown={onKeyDown} {...rest}
+          tabIndex={-1} style={pos} onKeyDown={onKeyDown} {...rest} data-theme={undefined}
           className={"k-popover" + (className ? " " + className : "")}>
           {title != null && <div className="k-popover__title" id={titleId}>{title}</div>}
           {typeof children === "function" ? children({ close }) : children}

@@ -71,7 +71,7 @@ function ConfirmDialog({
           </Button>
         </>
       )}>
-      <div className="k-confirm" {...rest}>
+      <div className="k-confirm" {...rest} data-theme={undefined}>
         {refusal && (typeof refusal === "string" ? <Notice tone="danger">{refusal}</Notice> : refusal)}
         <div className="k-confirm__text">{children}</div>
       </div>

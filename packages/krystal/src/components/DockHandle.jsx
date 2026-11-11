@@ -18,7 +18,7 @@ import React from "react";
 const DockHandle = React.forwardRef(function DockHandle({ label, className, markClassName, ...rest }, ref) {
   return (
     <button ref={ref} type="button" aria-label={label}
-      className={"k-dockhandle" + (className ? " " + className : "")} {...rest}>
+      className={"k-dockhandle" + (className ? " " + className : "")} {...rest} data-theme={undefined}>
       <span className={"k-dockhandle__mark" + (markClassName ? " " + markClassName : "")} aria-hidden="true" />
     </button>
   );

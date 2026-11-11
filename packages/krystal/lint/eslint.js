@@ -28,6 +28,8 @@ const COMPONENTS = [
   ["dialog", "Dialog or Modal"],
 ];
 
+import { themeTokenPattern } from "./theme-tokens.js";
+
 const COLOUR_PROPS = ["color", "background", "backgroundColor", "borderColor", "fill", "stroke"];
 
 const NAMED_COLOURS =
@@ -50,7 +52,25 @@ const NAMED_COLOURS =
 const LITERAL_COLOUR = `/^\\s*(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(.*|(?:${NAMED_COLOURS.split(" ").join("|")}))\\s*$/i`;
 const COLOUR_KEY = `/^(?:${COLOUR_PROPS.join("|")})$/`;
 
+const PALETTE_MESSAGE = "The person's palette is the authority: a surface carries no palette of its own. The page's <html data-theme> reaches every component.";
+
 export const restrictedSyntax = [
+  {
+    selector: "JSXAttribute[name.name=/^(?:data-theme|theme|palette)$/]",
+    message: PALETTE_MESSAGE,
+  },
+  {
+    selector: `CallExpression[callee.property.name="setAttribute"][arguments.0.value="data-theme"]`,
+    message: PALETTE_MESSAGE,
+  },
+  {
+    selector: `AssignmentExpression[left.property.name="theme"][left.object.property.name="dataset"]`,
+    message: PALETTE_MESSAGE,
+  },
+  {
+    selector: `JSXAttribute[name.name="style"] > JSXExpressionContainer > ObjectExpression > Property:matches([key.value=/${themeTokenPattern()}/], [key.name=/${themeTokenPattern()}/])`,
+    message: "A custom property the palette owns, set in an inline style: it takes its value in a palette sheet, never on an element.",
+  },
   ...COMPONENTS.map(([tag, use]) => ({
     selector: `JSXOpeningElement[name.type="JSXIdentifier"][name.name="${tag}"]`,
     message: `A raw <${tag}> where the package has ${use}: use the component so the control takes the theme.`,

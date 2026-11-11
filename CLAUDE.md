@@ -41,6 +41,14 @@ rules of that file and of colour use (no literal colours, `--on-*` ink on a sema
 through `--edge*`, radius through `--r-*`) are the ones `kgsm-web/src/styles/CLAUDE.md` sets out,
 because that is where the tokens were first measured.
 
+**The theme is the authority.** Every value a palette defines (colour, radius, border and edge,
+elevation, font, motion) comes from the palette on the document root, and no component draws in
+another or re-values a theme token. A component takes no prop that picks a palette, never sets
+`data-theme` on itself, and never lets a caller's `data-theme` through `...rest`. A surface that needs
+a different look gets a token every palette defines. `check:theme-authority` enforces this. The theme
+picker's palette preview is its one named exception. Canon:
+`../kgsm-docs/systems/design-system/README.md` ("Themes") and decision 0109.
+
 **A sheet's class names are its public interface**, as much as a component's props: a site restyles
 a variant (`.k-rail--catalog .k-rail__track`) or places a component in its own layout by them.
 Renaming one is a breaking change.
@@ -84,6 +92,7 @@ npm run check:tokens     # every var() resolves; no literal colour or radius out
 npm run check:contrast   # every --on-* ink reads on its fill at 4.5:1 in every palette
 npm run check:contract   # theme-contract.json describes tokens.css and every built-in palette
 npm run check:haptics    # lib/haptics.js alone runs the phone's motor; every other source calls buzz
+npm run check:theme-authority   # no surface picks a palette and no rule outside a palette sheet re-values a palette token
 npm run check:palettes   # krystal-check-theme over the package's own tokens.css
 npm run check:types      # builds core, then tsc --checkJs over both packages, no emit
 npm test          # Vitest, Testing Library and jsdom over packages/*/test: behaviour by role and key

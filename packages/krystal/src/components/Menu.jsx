@@ -161,7 +161,7 @@ function Menu({
         <MenuContext.Provider value={{ close }}>
           <div ref={panelRef} id={menuId} role="menu" data-inert-exempt="" tabIndex={-1}
             aria-label={label} aria-labelledby={labelledBy} aria-orientation="vertical"
-            style={pos} onKeyDown={onKeyDown} {...rest}
+            style={pos} onKeyDown={onKeyDown} {...rest} data-theme={undefined}
             className={"k-menu" + (className ? " " + className : "")}>
             {header != null && <div className="k-menu__header" role="presentation">{header}</div>}
             {children}

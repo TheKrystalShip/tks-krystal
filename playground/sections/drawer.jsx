@@ -24,12 +24,10 @@ export default function DrawerSection() {
           <Button onClick={() => setWhich("locked")}>Cannot close</Button>
         </Cluster>
       </Sub>
-      <Sub title="Back, action, menu role, forced theme, contained">
+      <Sub title="Back, action, menu role, contained">
         <Cluster gap="sm">
           <Button onClick={() => setWhich("nested")}>Back and action</Button>
           <Button onClick={() => setWhich("menu")}>Menu role</Button>
-          <Button onClick={() => setWhich("dark")}>Dark palette</Button>
-          <Button onClick={() => setWhich("light")}>Light palette</Button>
           <Button onClick={() => setWhich("head")}>Own head</Button>
           <Button onClick={() => setWhich("contained")}>Contained in a frame</Button>
         </Cluster>
@@ -59,8 +57,6 @@ export default function DrawerSection() {
           </Stack>
         </Drawer>
       )}
-      {which === "dark" && <Drawer theme="dark" title="Always dark" sub="Reads the dark palette whatever the page's." onClose={close} foot={foot}><Stack gap="sm">{lines(2)}</Stack></Drawer>}
-      {which === "light" && <Drawer theme="light" title="Always light" sub="Reads the light palette whatever the page's." onClose={close} foot={foot}><Stack gap="sm">{lines(2)}</Stack></Drawer>}
       {which === "head" && (
         <Drawer label="Own head" onClose={close} head={<div style={{ padding: "16px 20px", fontWeight: 700 }}>A head of the site's own</div>}>
           <Stack gap="sm">{lines(2)}</Stack>

@@ -48,7 +48,7 @@ function FormDialog({
             {words ? <FormSubmit busyLabel={busyLabel}>{submit}</FormSubmit> : submit}
           </>
         )}>
-        <div {...rest} className="k-form">
+        <div {...rest} data-theme={undefined} className="k-form">
           {notice === undefined ? <FormError /> : notice}
           {children}
         </div>
