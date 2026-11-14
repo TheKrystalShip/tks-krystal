@@ -1,8 +1,8 @@
 /* ============================================================================
    review.css — <Review>: one person's rating with their words, and <RatingSummary>: what many ratings
    come to. A review is a framed surface that fills the height its container gives it, so a row of them
-   stands level. One with onOpen carries a ::after over the whole review from its author control (the
-   stretched link, as in card.css), and its actions sit above it. Concealed words sit in a Disclosure
+   stands level. One with onOpen carries its open control over the whole review (the bare open control,
+   as in card.css), and its actions sit above it. Concealed words sit in a Disclosure
    with a dashed edge, or, on a review that opens, behind a cover with the same edge.
    ============================================================================ */
 @layer krystal.tokens, krystal.base, krystal.components;
@@ -57,8 +57,7 @@
   min-width: 0;
 }
 
-.k-review__author,
-.k-review__open {
+.k-review__author {
   min-width: 0;
   overflow: hidden;
   color: var(--fg-1);
@@ -69,21 +68,18 @@
   white-space: nowrap;
 }
 
+/* The open control lies over the whole review, under its actions, so it is the review's own size. */
 .k-review__open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: inherit;
   background: none;
-  font-family: inherit;
-  text-align: left;
   cursor: pointer;
   outline: none;
-}
-
-.k-review__open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 
 .k-review__meta {

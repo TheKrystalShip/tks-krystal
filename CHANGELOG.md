@@ -1,5 +1,12 @@
 # Changelog
 
+## [18.1.3]
+
+### Fixed
+- **A `Review` that opens is one control the size of the review.** Its open control lies over the whole review
+  instead of being the author's name with a stretched hit area, so a television's navigator measures the card
+  and reaches what stands beside it in a row; the author's name is text, as on a review that does not open.
+
 ## [18.1.2]
 
 ### Fixed

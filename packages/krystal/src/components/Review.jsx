@@ -14,9 +14,10 @@ import { Disclosure } from "./Disclosure.jsx";
 //               ends with `moreLabel`
 //   actions     the author's own controls (a Menu of Edit and Delete), at the head's end
 //   mine        the reader's own review: the accent tint and edge
-//   onOpen      the whole review becomes one button named `label`, as a card in a row or on a
-//               television; nothing inside it but `actions` takes a press, so concealed words show only
-//               their cover, and the reader reads them where opening leads
+//   onOpen      the whole review becomes one button named `label`, laid over the whole review so it is
+//               the review's own size wherever focus is measured (a television's navigator); nothing
+//               inside it but `actions` takes a press, so concealed words show only their cover, and the
+//               reader reads them where opening leads
 //
 // The review fills the height its container gives it, so a row of them stands level.
 /**
@@ -78,13 +79,14 @@ const Review = forwardRef(function Review({
   return (
     <Tag {...rest} ref={ref}
       className={"k-review" + (mine ? " k-review--mine" : "") + (openable ? " k-review--open" : "") + (className ? " " + className : "")}>
+      {openable && (
+        <button type="button" className="k-review__open" onClick={onOpen} aria-label={label ?? `${author}, ${spoken}`} />
+      )}
       {subject != null && <div className="k-review__subject">{subject}</div>}
       <div className="k-review__head">
         <Avatar name={author} src={avatar} size="md" />
         <div className="k-review__who">
-          {openable
-            ? <button type="button" className="k-review__open" onClick={onOpen} aria-label={label ?? `${author}, ${spoken}`}>{author}</button>
-            : <span className="k-review__author">{author}</span>}
+          <span className="k-review__author">{author}</span>
           {(when != null || edited || context != null) && (
             <div className="k-review__meta">
               {when != null && <span>{when}</span>}
