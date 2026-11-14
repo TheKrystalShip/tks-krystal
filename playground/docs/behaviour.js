@@ -142,6 +142,7 @@ export const BEHAVIOUR = {
     semantics: [
       "`role=\"radiogroup\"` of `role=\"radio\"` buttons with `aria-checked`; `label` names the group.",
       "A swatch option has no words, so its `label` is its accessible name and hover hint. The `picker`'s ColorInput is a native colour input named by `picker`, outside the arrow order.",
+      "With `autoFocus`, a Dialog or any Modal opening around the group puts focus on the chosen option, or on the first enabled one with nothing chosen.",
     ],
   },
   slider: {

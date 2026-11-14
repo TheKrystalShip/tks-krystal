@@ -383,3 +383,27 @@ describe("RadioGroup swatch and ColorInput", () => {
     expect(screen.getByLabelText("Text colour").getAttribute("type")).toBe("color");
   });
 });
+
+describe("RadioGroup autoFocus", () => {
+  const scores = [1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }));
+
+  it("lands a dialog's focus on the chosen option", async () => {
+    const { Dialog } = await import("@thekrystalship/krystal");
+    render(
+      <Dialog title="Score" onClose={() => {}}>
+        <RadioGroup autoFocus variant="segmented" label="Score" options={scores} value={3} onChange={() => {}} />
+      </Dialog>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "3" })));
+  });
+
+  it("lands on the first enabled option with nothing chosen, and marks nothing without the prop", () => {
+    const { rerender } = render(
+      <RadioGroup autoFocus label="Score" options={[{ value: 0, label: "0", disabled: true }, ...scores]} value={null} />,
+    );
+    expect(screen.getByRole("radio", { name: "1" }).hasAttribute("data-autofocus")).toBe(true);
+    expect(document.querySelectorAll("[data-autofocus]").length).toBe(1);
+    rerender(<RadioGroup label="Score" options={scores} value={2} />);
+    expect(document.querySelectorAll("[data-autofocus]").length).toBe(0);
+  });
+});

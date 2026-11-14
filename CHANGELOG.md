@@ -1,5 +1,12 @@
 # Changelog
 
+## [18.2.0]
+
+### Added
+- **`RadioGroup` `autoFocus`**: the chosen option, or the first enabled one with nothing chosen, is where a
+  Dialog or any Modal opening around the group puts focus, so a television's remote starts on the person's own
+  choice.
+
 ## [18.1.3]
 
 ### Fixed

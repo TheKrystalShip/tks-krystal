@@ -25,6 +25,8 @@ import { buzz, HAPTIC } from "../lib/haptics.js";
 //   size         sm or md (default)
 //   fill         the group takes its container's width and its options share it equally
 //   label        the group's accessible name, for one whose heading is drawn elsewhere
+//   autoFocus    the chosen option, or the first enabled one with nothing chosen, is where a Dialog or
+//                any Modal opening around the group puts focus, so a remote or a keyboard starts there
 //
 // `disabled` makes every option inert; an option is disabled by its own `disabled`.
 /**
@@ -49,13 +51,14 @@ import { buzz, HAPTIC } from "../lib/haptics.js";
  * @property {boolean} [fill] The group takes its container's width, and its options share it equally.
  * @property {string} [label] The group's accessible name.
  * @property {boolean} [disabled] Makes every option inert.
+ * @property {boolean} [autoFocus] The chosen option, or the first enabled one, takes focus when a Modal opens around the group.
  * @property {string} [className] Extra class names on the group.
  * @typedef {RadioGroupOwnProps & Omit<import("react").ComponentPropsWithoutRef<"div">, keyof RadioGroupOwnProps | "onChange">} RadioGroupProps
  */
 /** @type {import("react").ForwardRefExoticComponent<RadioGroupProps & import("react").RefAttributes<HTMLDivElement>>} */
 const RadioGroup = React.forwardRef(function RadioGroup({
   options, value, onChange, orientation = "horizontal", variant = "radio", size = "md", fill = false, label,
-  disabled = false, picker, className, onKeyDown, ...rest
+  disabled = false, picker, autoFocus = false, className, onKeyDown, ...rest
 }, ref) {
   const own = React.useRef(null);
   const setRef = (el) => {
@@ -64,6 +67,8 @@ const RadioGroup = React.forwardRef(function RadioGroup({
     else if (ref) ref.current = el;
   };
   const isOn = (o) => value !== undefined && value !== null && value === o.value;
+  const landing = !autoFocus ? null
+    : options.find((o) => isOn(o) && !o.disabled) || options.find((o) => !o.disabled) || null;
 
   // With nothing chosen, the first enabled option is the one Tab key lands on.
   React.useLayoutEffect(() => {
@@ -102,7 +107,7 @@ const RadioGroup = React.forwardRef(function RadioGroup({
         const off = disabled || !!o.disabled;
         return (
           <button key={String(o.value)} type="button" role="radio" aria-checked={on} title={o.title || (variant === "swatch" && typeof o.label === "string" ? o.label : undefined)}
-            disabled={off} tabIndex={on ? 0 : -1}
+            disabled={off} tabIndex={on ? 0 : -1} data-autofocus={o === landing && !disabled ? "" : undefined}
             className={(variant === "swatch" ? "k-swatch k-swatch--" + size : "k-radios__item") + (on ? " k-is-on" : "")}
             aria-label={variant === "swatch" && typeof o.label === "string" ? o.label : undefined}
             style={variant === "swatch" ? /** @type {any} */ ({ "--k-swatch": o.color }) : undefined}
