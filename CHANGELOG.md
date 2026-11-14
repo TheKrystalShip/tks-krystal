@@ -1,5 +1,12 @@
 # Changelog
 
+## [18.1.1]
+
+### Fixed
+- **A filled segmented `RadioGroup` shares its width equally.** Its options shrink to their own words, so a row
+  of many short ones (a score from 1 to 10) fits a phone instead of running off the edge; one whose words do not
+  fit still scrolls.
+
 ## [18.1.0]
 
 ### Added

@@ -21,7 +21,10 @@ const SWATCHES = [
   { value: "#ff4081", label: "Pink", color: "#ff4081" },
 ];
 
+const SCORES = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
+
 export default function RadiosSection() {
+  const [score, setScore] = React.useState(8);
   const [a, setA] = React.useState("auto");
   const [b, setB] = React.useState("1080");
   const [c, setC] = React.useState("grid");
@@ -41,6 +44,9 @@ export default function RadiosSection() {
         <div style={row}><RadioGroup variant="segmented" label="Nothing chosen" options={ICONS} /></div>
         <div style={row}><RadioGroup disabled label="Disabled" options={OPTS} value="auto" /></div>
         <div style={{ maxWidth: 300 }}><RadioGroup variant="segmented" label="Overflow" options={[...OPTS, ...ICONS]} value={b} onChange={setB} /></div>
+      </Sub>
+      <Sub title="Segmented with fill: ten short options share a phone's width">
+        <div style={{ maxWidth: 340 }}><RadioGroup variant="segmented" fill label="Score out of 10" options={SCORES} value={score} onChange={setScore} /></div>
       </Sub>
       <Sub title="Swatch: a palette, with a picker for anything else (md and sm)">
         <div style={row}><RadioGroup variant="swatch" label="Text colour" picker="Another colour" options={SWATCHES} value={hue} onChange={setHue} /><code>{hue}</code></div>

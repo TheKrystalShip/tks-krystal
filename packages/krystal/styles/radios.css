@@ -147,6 +147,15 @@ fieldset:disabled .k-radios {
   padding: 0 10px;
 }
 
+/* A filled strip shares its width equally, down to each option's own words: its padding is only the least
+   room around them, so a row of many short options (a score from 1 to 10) fits a phone, and one whose words
+   do not fit still scrolls. */
+.k-radios--segmented.k-radios--fill .k-radios__item {
+  flex: 1 1 0;
+  min-width: fit-content;
+  padding-inline: 4px;
+}
+
 .k-radios--segmented .k-radios__item:hover:not(:disabled):not(.k-is-on) {
   background: var(--veil-2);
 }
