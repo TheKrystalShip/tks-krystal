@@ -61,6 +61,8 @@ export { PosterCard } from "./components/PosterCard.jsx";
 export { Pagination, paginationWindow, useDebouncedValue } from "./components/Pagination.jsx";
 export { RadioGroup } from "./components/RadioGroup.jsx";
 export { Rail } from "./components/Rail.jsx";
+export { RatingSummary } from "./components/RatingSummary.jsx";
+export { Review } from "./components/Review.jsx";
 export { Shelf } from "./components/Shelf.jsx";
 export { ReversablePortal } from "./components/ReversablePortal.jsx";
 export { SearchField } from "./components/SearchField.jsx";

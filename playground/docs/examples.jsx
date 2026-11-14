@@ -33,6 +33,8 @@ export const EXAMPLES = {
   pill: E.PillExamples,
   kbd: fromSection("kbd"),
   verdict: fromSection("verdict"),
+  review: fromSection("review"),
+  "rating-summary": fromSection("rating-summary"),
   table: TableExamples,
   "stat-tile": StatTileExamples,
   card: CardExamples,

@@ -204,6 +204,16 @@ export const PAGES = [
     versus: "Card for a plain framed surface.",
   },
   {
+    id: "review", name: "Review", group: "Cards and lists", exports: ["Review"], examples: ["review"],
+    summary: "One person's rating with their words: the author, when, the rating, a clamped body, concealed words behind a Disclosure, and the whole review as one button with `onOpen`.",
+    versus: "Card for a framed surface that is not somebody's rating; RatingSummary for what many ratings come to.",
+  },
+  {
+    id: "rating-summary", name: "RatingSummary", group: "Labels and data", exports: ["RatingSummary"], examples: ["rating-summary"],
+    summary: "The mean of many ratings out of a maximum, how many it is from, and the site's action beside it, as a block or one row.",
+    versus: "StatTile for a measured figure; Review for one person's rating.",
+  },
+  {
     id: "showcase-card", name: "ShowcaseCard", group: "Cards and lists", exports: ["ShowcaseCard"], examples: ["showcase-card"],
     summary: "A catalogue tile: key art, three facts, a status and an action.",
     versus: "PosterCard for a title on a shelf without a frame.",

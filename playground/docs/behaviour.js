@@ -412,6 +412,21 @@ export const BEHAVIOUR = {
       "A `value` of `undefined` is a verdict not known: both buttons are disabled and unpressed.",
     ],
   },
+  review: {
+    keys: [
+      ["Tab, Enter", "A review with `onOpen` is one button, named by `label`; its `actions` are their own targets"],
+      ["Enter, Space (on concealed words)", "Opens or closes the cover, a Disclosure"],
+    ],
+    semantics: [
+      "An `article` by default. The rating is a `role=\"img\"` named by `ratingLabel` (\"8 out of 10\"); the drawn digits are hidden from assistive technology.",
+      "Concealed words sit in a Disclosure whose summary is `concealLabel`; on a review with `onOpen` they are covered by plain text and read where opening leads.",
+      "`moreLabel` is drawn only when a clamped body overflows on a review that opens, and is hidden from assistive technology: the open button says the same.",
+    ],
+  },
+  "rating-summary": {
+    keys: [],
+    semantics: ["The mean is a `role=\"img\"` named by `valueLabel` (\"7.5 out of 10\"); with no ratings `emptyLabel` stands in its place."],
+  },
   kbd: {
     keys: [],
     semantics: ["A chord is a `kbd` of `kbd` keys, so a screen reader announces each key and the separator as text."],

@@ -1,5 +1,20 @@
 # Changelog
 
+## [18.1.0]
+
+### Added
+- **`Review`**: one person's rating of something, with their words if they wrote any. The author's avatar
+  and name, a line of `when`, an `edited` mark and the site's `context`, the rating out of `max` (read as
+  `ratingLabel`), and the words, `clamp`ed to a number of lines. `concealed` words sit behind a Disclosure
+  named `concealLabel`; `actions` hold the author's own controls; `subject` puts what is reviewed above the
+  head, for a list read away from it; `mine` marks the reader's own. With `onOpen` the whole review is one
+  button, as a card in a Shelf or a television's row: concealed words show only their cover, and a clamped
+  body that overflows ends with `moreLabel`. It fills the height its container gives it, so a row stands
+  level.
+- **`RatingSummary`**: what many ratings come to, their mean out of `max`, how many it is from
+  (`countLabel`), and the site's `action`, as a block or in one row with `inline`; with none it says
+  `emptyLabel` and keeps the action.
+
 ## [18.0.0]
 
 ### Changed

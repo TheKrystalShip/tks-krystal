@@ -1,0 +1,225 @@
+/* ============================================================================
+   review.css — <Review>: one person's rating with their words, and <RatingSummary>: what many ratings
+   come to. A review is a framed surface that fills the height its container gives it, so a row of them
+   stands level. One with onOpen carries a ::after over the whole review from its author control (the
+   stretched link, as in card.css), and its actions sit above it. Concealed words sit in a Disclosure
+   with a dashed edge, or, on a review that opens, behind a cover with the same edge.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+
+.k-review {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  height: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--surface-1);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+}
+
+.k-review--mine {
+  background: var(--krystal-teal-dim);
+  border: var(--edge-accent);
+}
+
+.k-review--open:hover:not(.k-review--mine) { background: var(--surface-2); }
+
+.k-review--open:has(.k-review__open:focus-visible) {
+  outline: 2px solid var(--krystal-teal-ring);
+  outline-offset: -2px;
+}
+
+.k-review__subject {
+  min-width: 0;
+  padding-bottom: var(--s-2);
+  border-bottom: var(--edge);
+}
+
+.k-review__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.k-review__who {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.k-review__author,
+.k-review__open {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-review__open {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.k-review__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.k-review__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.k-review__rating {
+  flex: none;
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.k-review__max {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.k-review__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-right: -6px;
+}
+
+.k-review__body {
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.k-review__body--clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--k-review-clamp);
+  line-clamp: var(--k-review-clamp);
+}
+
+.k-review__more {
+  margin-top: auto;
+  color: var(--krystal-teal);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.k-review__spoiler.k-disclosure--framed,
+.k-review__cover {
+  border-style: dashed;
+}
+
+.k-review__spoiler .k-disclosure__summary {
+  min-height: 40px;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.k-review__cover {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+/* On a television a review that opens is a card: the light glow and lift every focused card takes. */
+:root[data-tv] .k-review--open:has(.k-review__open:focus-visible) {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--fg-1), var(--glow-accent);
+  transform: scale(1.04);
+  z-index: 1;
+}
+
+:root[data-tv] .k-review--open {
+  transition: transform var(--d-base) var(--ease-out);
+}
+
+.k-rating-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.k-rating-summary--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+
+.k-rating-summary__value {
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-4xl);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.k-rating-summary--inline .k-rating-summary__value { font-size: var(--text-xl); }
+
+.k-rating-summary__max {
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+
+.k-rating-summary__count,
+.k-rating-summary__empty {
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+
+.k-rating-summary__action { margin-top: var(--s-2); }
+
+.k-rating-summary--inline .k-rating-summary__action {
+  align-self: center;
+  margin: 0 0 0 auto;
+}
+}
