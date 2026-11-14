@@ -177,7 +177,17 @@
 }
 
 :root[data-tv] .k-review--open {
-  transition: transform var(--d-base) var(--ease-out);
+  transition: transform var(--d-base) var(--ease-out), opacity var(--d-base) var(--ease-out);
+}
+
+/* The card is what is lit, so the author control under it draws no ring of its own. */
+:root[data-tv] .k-review__open:focus-visible {
+  box-shadow: none;
+}
+
+/* With focus in a television's row its other reviews step back, as its other cards do. */
+.k-tv-row__track:focus-within .k-review--open:not(:has(.k-review__open:focus-visible)) {
+  opacity: var(--tv-dim, 0.55);
 }
 
 .k-rating-summary {

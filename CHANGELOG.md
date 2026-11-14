@@ -1,5 +1,11 @@
 # Changelog
 
+## [18.1.2]
+
+### Fixed
+- **A `Review` that opens is lit as one card on a television.** The author control under it draws no focus ring
+  of its own, and with focus in a `TvRow` the row's other reviews step back as its other cards do.
+
 ## [18.1.1]
 
 ### Fixed
