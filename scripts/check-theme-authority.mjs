@@ -9,8 +9,8 @@
 // A rule may hand a token an `--art-*` value (`--fg-1: var(--art-fg-1)`): the art tokens are the palette's own
 // ink for text over a photograph, which is how the hero's art zone and an on-art verdict read.
 //
-// The one exception is ThemePicker's `k-theme-mini`: a swatch is a preview of a palette, so each tile
-// carries the `data-theme` of the palette it shows. `lib/theme.js` is the owner of `<html data-theme>`.
+// The one exception is the preview module, ThemePicker.jsx: ThemePicker's `k-theme-mini` and ThemeChips each
+// show a palette, so each carries the `data-theme` of the palette it shows. `lib/theme.js` is the owner of `<html data-theme>`.
 //
 //   npm run check:theme-authority
 import { readdirSync, readFileSync } from "node:fs";

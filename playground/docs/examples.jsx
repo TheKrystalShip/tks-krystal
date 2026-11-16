@@ -24,6 +24,7 @@ export const EXAMPLES = {
   slider: fromSection("slider"),
   meter: E.MeterExamples,
   "task-list": fromSection("task-list"),
+  "theme-chips": fromSection("theme-chips"),
   "status-dot": fromSection("status"),
   "provider-button": E.ProviderButtonExamples,
   tabs: fromSection("tabs"),

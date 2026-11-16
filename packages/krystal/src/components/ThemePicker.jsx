@@ -179,4 +179,27 @@ function Mini({ theme }) {
   );
 }
 
-export { ThemePicker };
+// ThemeChips — one palette as four chips: its canvas, a card on it, its accent and its text. For a
+// list row that names a theme (a command palette's theme entries, a menu) where ThemePicker's
+// miniature is too large. The chips are painted by the palette's own tokens, resolved against the
+// `data-theme` this component puts on its own span, so they never drift from what the palette applies.
+
+/**
+ * @typedef {object} ThemeChipsOwnProps
+ * @property {string} of The palette's id, one of the offered themes (`THEME_OPTS`, `registerThemes`).
+ * @typedef {ThemeChipsOwnProps & Omit<React.HTMLAttributes<HTMLSpanElement>, "children">} ThemeChipsProps
+ */
+
+/** @param {ThemeChipsProps} props */
+function ThemeChips({ of, className, ...rest }) {
+  return (
+    <span {...rest} className={"k-theme-chips" + (className ? " " + className : "")} data-theme={of} aria-hidden="true">
+      <i className="k-theme-chips__chip k-theme-chips__chip--canvas" />
+      <i className="k-theme-chips__chip k-theme-chips__chip--card" />
+      <i className="k-theme-chips__chip k-theme-chips__chip--accent" />
+      <i className="k-theme-chips__chip k-theme-chips__chip--ink" />
+    </span>
+  );
+}
+
+export { ThemePicker, ThemeChips };

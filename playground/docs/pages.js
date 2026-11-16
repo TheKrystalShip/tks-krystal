@@ -282,6 +282,12 @@ export const PAGES = [
   {
     id: "theme-picker", name: "ThemePicker", group: "Forms and page furniture", exports: ["ThemePicker"], examples: [],
     summary: "The themes as swatches, grouped by light and dark. It sits at the top of every page of this documentation.",
+    versus: "ThemeChips names one palette in a list row. A picker that previews a theme as the person moves over it calls themeStore.preview(id), and themeStore.preview(null) when they leave without choosing.",
+  },
+  {
+    id: "theme-chips", name: "ThemeChips", group: "Forms and page furniture", exports: ["ThemeChips"], examples: ["theme-chips"],
+    summary: "One palette as four chips, its canvas, a card, its accent and its text, painted by that palette's own tokens: for a list row that names a theme.",
+    versus: "ThemePicker shows every theme as a miniature of a whole page.",
   },
 
   // Overlays

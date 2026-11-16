@@ -85,7 +85,7 @@ export { TabDock } from "./components/TabDock.jsx";
 export { Tab, TabList, TabPanel, Tabs } from "./components/Tabs.jsx";
 export { TimeGrid } from "./components/TimeGrid.jsx";
 export { TimeInput } from "./components/TimeInput.jsx";
-export { ThemePicker } from "./components/ThemePicker.jsx";
+export { ThemePicker, ThemeChips } from "./components/ThemePicker.jsx";
 export { AppearancePage } from "./components/AppearancePage.jsx";
 export { Toasts } from "./components/Toasts.jsx";
 export { Toggle } from "./components/Toggle.jsx";

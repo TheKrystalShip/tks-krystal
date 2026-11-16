@@ -78,3 +78,24 @@ describe("the boot script", () => {
     expect(run(source)).toBe("harbour");
   });
 });
+
+describe("a preview", () => {
+  it("paints a palette on the page without choosing it, and paints the chosen one back", async () => {
+    const { themeStore } = await load();
+    themeStore.preview("nord");
+    expect(document.documentElement.dataset.theme).toBe("nord");
+    expect(themeStore.getState()).toEqual({ pref: "dark", resolved: "dark" });
+    expect(localStorage.getItem("krystal:theme")).toBeNull();
+    themeStore.preview(null);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("resolves auto to the palette the OS asks for, and ignores an id it does not offer", async () => {
+    const { themeStore } = await load();
+    light = true;
+    themeStore.preview("auto");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    themeStore.preview("no-such-theme");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+});

@@ -261,12 +261,24 @@ function applyResolved(resolved) {
 
 /**
  * @typedef {{ pref: string, resolved: string }} ThemeState
- * @typedef {import("./store.js").Store<ThemeState> & { set(pref: string): void }} ThemeStore
+ * @typedef {import("./store.js").Store<ThemeState> & { set(pref: string): void, preview(pref: string | null): void }} ThemeStore
  */
 const initialPref = readPref();
 const themeStore = /** @type {ThemeStore} */ (createStore({ pref: initialPref, resolved: resolveTheme(initialPref) }));
 
 // Set + persist the preference, then apply it live. `pref` ∈ VALID.
+// A preview paints a palette on the page without choosing it: a picker that shows each theme as the
+// person moves over the list. Nothing is stored and the store's state is left alone, so anything that
+// follows `resolved` keeps the chosen palette; `preview(null)` paints the chosen one back.
+themeStore.preview = (pref) => {
+  if (pref === null) {
+    applyResolved(themeStore.getState().resolved);
+    return;
+  }
+  if (!VALID.includes(pref)) return;
+  applyResolved(resolveTheme(pref));
+};
+
 themeStore.set = (pref) => {
   if (!VALID.includes(pref) || pref === themeStore.getState().pref) return;
   try { storage()?.setItem(THEME_KEY, pref); } catch {}

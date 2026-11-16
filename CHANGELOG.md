@@ -1,5 +1,14 @@
 # Changelog
 
+## [18.4.0]
+
+### Added
+- **`ThemeChips`**: one palette as four chips (its canvas, a card, its accent, its text), each painted by that
+  palette's own token, for a list row that names a theme. `of` names the palette.
+- **`themeStore.preview(id)`** paints a palette on the page without choosing it, for a picker that shows each
+  theme as the person moves over the list; `preview(null)` paints the chosen palette back. Nothing is stored and
+  the store's state does not change.
+
 ## [18.3.0]
 
 ### Added

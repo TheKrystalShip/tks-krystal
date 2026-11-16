@@ -1,4 +1,4 @@
-/* theme-picker.css — the theme swatch grid (<ThemePicker>). */
+/* theme-picker.css — the theme swatch grid (<ThemePicker>) and a palette as chips (<ThemeChips>). */
 @layer krystal.tokens, krystal.base, krystal.components;
 
 @layer krystal.components {
@@ -246,3 +246,22 @@
   background: var(--fg-3);
 }
 }
+
+/* ThemeChips: a palette as four chips, each painted by that palette's own token. */
+.k-theme-chips {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.k-theme-chips__chip {
+  display: block;
+  width: 10px;
+  height: 14px;
+  border-radius: var(--r-sm);
+}
+
+.k-theme-chips__chip--canvas { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--border-subtle); }
+.k-theme-chips__chip--card { background: var(--surface-1); }
+.k-theme-chips__chip--accent { background: var(--krystal-teal); }
+.k-theme-chips__chip--ink { background: var(--fg-1); }
