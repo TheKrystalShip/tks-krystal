@@ -1,5 +1,11 @@
 # Changelog
 
+## [18.4.1]
+
+### Fixed
+- `Review`'s clamp reads its line count with a fallback, `var(--k-review-clamp, none)`, as every property a
+  component sets through its style does, so a site's check that every read token is defined finds it defined.
+
 ## [18.4.0]
 
 ### Added

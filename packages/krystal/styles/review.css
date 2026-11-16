@@ -128,8 +128,8 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--k-review-clamp);
-  line-clamp: var(--k-review-clamp);
+  -webkit-line-clamp: var(--k-review-clamp, none);
+  line-clamp: var(--k-review-clamp, none);
 }
 
 .k-review__more {
