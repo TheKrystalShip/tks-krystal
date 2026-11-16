@@ -48,7 +48,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 | Sign-in | `ProviderMark`, `providerLabel`, `ProviderButton` (a provider's mark and name, and a button carrying them) |
 | Forms | `useForm` (values, per-field rules and async `validate`, dirty and submitting state, server field errors from a returned or thrown `{ errors, message }`), `Form`, `FormScope`, `FormField`, `FormError`, `FormSubmit` |
 | Choices | `Tabs`, `TabList`, `Tab`, `TabPanel` (in-page panels behind a row of tabs), `RadioGroup` (a small single choice, inline or stacked, or a palette of swatches), `ColorInput` (the native colour picker as a round swatch), `Slider` (one number along a line), `Disclosure` and `Accordion` (a summary that opens its content, and a group of them) |
-| Controls | `Button` (`variant="bare"` draws no fill, border, padding or height, only a button's behaviour and focus ring, for a control the site's own class shapes), `IconButton`, `Spinner`, `Toggle`, `Verdict` (frameless Dislike and Like, and Love after them with `love`: `value` -1, 1, 2, 0 or unknown, `onChange(next)`, pressing the lit option gives 0), `Input`, `PasswordInput`, `Textarea`, `Checkbox`, `Field`, `Select`, `Combobox`, `OptionList`, `DateTimePicker` and `DatePicker` (a field that opens a picker: a Popover on a desktop, a bottom Drawer on a phone), `Calendar` (a month to pick a day from), `TimeGrid` (times of day as buttons, from the next step after now), `TimeInput` (a 24-hour time typed as two spin buttons), `Meter`, `StatusDot` (a lit dot in a tone, always named by `label`; `pulse` for live, `caption` for the age or state beside it) |
+| Controls | `Button` (`variant="bare"` draws no fill, border, padding or height, only a button's behaviour and focus ring, for a control the site's own class shapes), `IconButton`, `Spinner`, `Toggle`, `Verdict` (frameless Dislike and Like, and Love after them with `love`: `value` -1, 1, 2, 0 or unknown, `onChange(next)`, pressing the lit option gives 0), `Input`, `PasswordInput`, `Textarea`, `Checkbox`, `Field`, `Select`, `Combobox`, `OptionList`, `DateTimePicker` and `DatePicker` (a field that opens a picker: a Popover on a desktop, a bottom Drawer on a phone), `Calendar` (a month to pick a day from), `TimeGrid` (times of day as buttons, from the next step after now), `TimeInput` (a 24-hour time typed as two spin buttons), `Meter`, `SegmentBar` (one segment per thing in a tone, for a count of a few things rather than a share of a whole), `TaskList` (items each standing as pending, active, done or skipped, told apart by mark and by words, with the standing spoken to a screen reader), `StatusDot` (a lit dot in a tone, always named by `label`; `pulse` for live, `caption` for the age or state beside it) |
 | Page furniture | `PageHeader`, `Notice` (`title` a strong first line in the tone's colour over the message in the body's; `block` stacks its children in a full-width text column), `EmptyState`, `ErrorBoundary` |
 | Settings furniture | `SettingsSection`, `SettingsRow` (`value` and `mono` draw a read-only figure in the control's place), `ThemePicker` |
 | Overlays | `Dialog`, `ConfirmDialog`, `FormDialog` (a dialog that is a `useForm` handle's form), `Drawer` (a modal sheet from the `bottom`, `right` or `left` edge, with Dialog's props, a drag handle, touch pull-to-dismiss, and `back`, `action`, `contained`, `role` and `theme` for a menu over a frame; `useDrawerOpen()` says whether one is open), `Modal`, `Popover`, `Tooltip`, `Menu` (+ `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuGroup`, `MenuSeparator`), `ReversablePortal`, `usePortalPopover`, `useModalBehaviour` |
@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the changes and the pictures still undecided, on the composer, with Keep all and Undo all or Discard all), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatTodos` (the assistant's todo list, docked above the composer), `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the changes and the pictures still undecided, on the composer, with Keep all and Undo all or Discard all), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -155,6 +155,23 @@ lays a short single choice side by side, each label over its `aside`.
 `segments` (`{ value, tone, label }`, `tone` one of neutral, accent, success, warn, danger) are parts
 laid end to end, a meter whose spoken value names each part unless `valueText` gives one, and a part
 above zero is never drawn narrower than a sliver. `start` and `end` are a monospace caption under it.
+
+```jsx
+<TaskList aria-label="Plan" items={[
+  { label: "Read the console", status: "done" },
+  { label: "Check the config", status: "active" },
+  { label: "Restart it", status: "pending" },
+  { label: "Clear the cache", status: "skipped" },
+]} />
+<SegmentBar label="Plan" valueText="1 of 4 done"
+  segments={[{ tone: "success" }, { tone: "accent" }, {}, { tone: "neutral" }]} />
+```
+
+`TaskList` draws one row per item, the mark and the words together: pending is an empty ring, active a
+spinner on a tinted row with its words semibold, done a check with the words one step down, skipped a dash
+with the words struck. Each row speaks its standing ahead of its words (`labels` re-words it); `size="sm"`
+is the compact row. `SegmentBar` is a 4px bar with a segment per entry, `tone` one of success, accent,
+neutral or empty; it is a progressbar whose value is the count of success segments.
 
 `Tabs` switches panels that share one place in a page: `Tab`s in a `TabList`, a `TabPanel` per `value`,
 the chosen value held by `Tabs` (`value` and `onChange`, or `defaultValue`). It follows the WAI-ARIA
@@ -1050,6 +1067,11 @@ The window is drawn in three shapes: text in the column, a card, and a one-line 
 messages are bubbles on the right; an answer is text on the left, its name shown once per run. The
 assistant's work — thinking, the tools it used, a long tool's own steps — is one Activity line above
 the answer (`ChatActivity`), live while it runs and a closed summary with its duration after. The
+assistant's todo list is its own tool, `todowrite`: the newest result in the conversation, live or loaded,
+is one card docked above the composer (`ChatTodos`), closed to the count and the item in progress and
+opening to every item, finished once every item is completed or cancelled and removed when the assistant
+clears it. Each `todowrite` call is a single row in the Activity list with its outcome ("2 of 4 done"),
+opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
 answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button.
 A proposed action is one card that changes in place, from proposed through the confirm step to
 verified, not verified or failed; a `write_file` proposal shows a line diff when the proposal carries

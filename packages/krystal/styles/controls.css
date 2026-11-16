@@ -892,6 +892,124 @@
   }
 }
 
+/* ---- SegmentBar --------------------------------------------------------- */
+.k-segbar {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.k-segbar__seg {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  transition: background var(--d-base) var(--ease-out);
+}
+
+.k-segbar__seg--success { background: var(--success); }
+.k-segbar__seg--accent { background: var(--krystal-teal); }
+.k-segbar__seg--neutral { background: var(--fg-4); opacity: 0.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .k-segbar__seg {
+    transition: none;
+  }
+}
+
+/* ---- TaskList ----------------------------------------------------------- */
+.k-tasklist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.k-tasklist__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--fg-2);
+}
+
+.k-tasklist__text {
+  padding-top: 1px;
+  overflow-wrap: anywhere;
+}
+
+.k-tasklist__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--fg-3);
+}
+
+.k-tasklist__item--pending .k-tasklist__mark {
+  border: 1.5px solid transparent;
+  border-color: var(--fg-4);
+  background: transparent;
+}
+
+.k-tasklist__item--active {
+  background: var(--krystal-teal-dim);
+  color: var(--fg-1);
+  font-weight: var(--w-semibold);
+}
+
+.k-tasklist__item--active .k-tasklist__mark {
+  background: var(--krystal-teal-dim);
+  color: var(--krystal-teal);
+}
+
+.k-tasklist__item--done {
+  color: var(--fg-3);
+}
+
+.k-tasklist__item--done .k-tasklist__mark {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.k-tasklist__item--skipped {
+  color: var(--fg-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-4);
+}
+
+.k-tasklist__item--skipped .k-tasklist__mark {
+  color: var(--fg-4);
+}
+
+.k-tasklist--sm .k-tasklist__item {
+  padding: 4px 6px;
+  font-size: var(--text-xs);
+}
+
+.k-tasklist__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---- Touch -------------------------------------------------------------- */
 /* A phone raises the ordinary controls to a 40px target. The compact sizes keep theirs: they live
    in dense rows whose height they would otherwise set. An option row is the one exception: it is

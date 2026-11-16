@@ -1,5 +1,19 @@
 # Changelog
 
+## [18.3.0]
+
+### Added
+- **The assistant's todo list in the chat.** A conversation's newest `todowrite` result, live or loaded, is one
+  card docked above the composer (`ChatTodos`): closed it says "N of M done" with the item in progress and a bar
+  of one segment per item, open it lists every item in its standing, and it reads finished once every item is
+  completed or cancelled. A cleared list removes the card. Each `todowrite` call is a single Activity row with
+  its outcome, opening to that call's list, and the folded line counts the calls as list updates. The card is
+  never handed to a product's `adaptCard`. A consumer needs no change: it is drawn because the tool is named
+  `todowrite`.
+- **`TaskList`**: items that are pending, active, done or skipped, told apart by mark and by words, with the
+  standing spoken ahead of each row.
+- **`SegmentBar`**: a bar with one segment per thing in a tone, a progressbar of the success segments.
+
 ## [18.2.0]
 
 ### Added

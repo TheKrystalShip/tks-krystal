@@ -22,6 +22,8 @@ import {
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
+import { ChatTodos } from "./ChatTodos.jsx";
+import { currentTodos } from "./todos.js";
 import { holdsAfter, isChange } from "./changes.js";
 import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
@@ -1580,6 +1582,8 @@ function Chat({
   // whether or not this surface is the one that asked for it.
   const openHere = openTurns.filter(t => t.conversationId === activeId);
   const turnRunning = busy || openHere.length > 0 || !!(liveTurn && liveTurn.conversationId === activeId);
+  // The assistant's todo list: the newest `todowrite` result in the conversation, live or loaded.
+  const todoList = React.useMemo(() => (active ? currentTodos(active.messages) : null), [active && active.messages]);
   // Prompts waiting behind the running turn, each with how many turns are ahead of it. This surface's
   // own waiting prompt is its bubble, and Stop is what cancels it.
   const queuedHere = (liveTurn && liveTurn.conversationId === activeId && liveTurn.queued && liveTurn.queued.length
@@ -2572,6 +2576,7 @@ function Chat({
             </div>
           )}
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
+          {todoList && <ChatTodos key={active.id} todos={todoList} />}
           {/* The changes dock is joined to the box's top edge, so nothing stands between them. */}
           {active && (
             <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}

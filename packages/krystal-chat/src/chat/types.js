@@ -468,6 +468,14 @@ export {};
  * @property {string} [outcome] the tool's one line on what came of the call
  * @property {number} [durationMs] how long the call ran
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer
+ * @property {TodoItem[]} [todos] the whole todo list a finished `todowrite` call left; an empty one cleared it
+ */
+
+/**
+ * One item of the assistant's todo list.
+ * @typedef {object} TodoItem
+ * @property {string} content what is to be done
+ * @property {"pending" | "in_progress" | "completed" | "cancelled"} status where it stands
  */
 
 /**

@@ -83,6 +83,11 @@ export const PAGES = [
     versus: "Meter when the amount is known (it can be split into segments); Spinner when it is not; Skeleton for the shape of what will arrive.",
   },
   {
+    id: "task-list", name: "TaskList, SegmentBar", group: "Controls", exports: ["TaskList", "SegmentBar"], examples: ["task-list"],
+    summary: "A list of things to do with where each one stands, told apart by mark and by words, and a bar with one segment per thing.",
+    versus: "Meter when the amount is a measured share of a whole; SegmentBar when it is a count of a few discrete things; Steps to move between steps.",
+  },
+  {
     id: "status-dot", name: "StatusDot", group: "Controls", exports: ["StatusDot"], examples: ["status-dot"],
     summary: "A lit dot that says a state by tone and, always, in words.",
     versus: "Pill for a label that stands on its own; StatusDot sits beside a name and can pulse for live.",
@@ -405,7 +410,7 @@ export const PAGES = [
 
   // The assistant chat
   {
-    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatChange", "ChatChangesDock", "ChatChangeDiff", "ChatPictureCard", "ChatPictureTile", "PictureThumb", "ChatImageForm", "useConversationPictures", "sortedPictures", "ChatBranchMarker", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "useAssistantSurface", "AssistantSurface", "AssistantPageSlot", "askAssistant", "assistantHealthOf", "useAssistantStanding", "forgetConversations", "renderMarkdown"], examples: ["chat-frame", "chat-changes", "chat-pictures", "chat-branches"],
+    id: "chat", name: "Chat", group: "The assistant chat", exports: ["Chat", "ChatActivity", "ChatTodos", "ChatBlock", "ChatGreeting", "ChatSuggestionChips", "useChat", "ChatMessage", "ChatThread", "ChatEvidence", "ChatCommand", "ChatChange", "ChatChangesDock", "ChatChangeDiff", "ChatPictureCard", "ChatPictureTile", "PictureThumb", "ChatImageForm", "useConversationPictures", "sortedPictures", "ChatBranchMarker", "ChatDaySeparator", "ChatEvent", "ChatEventRow", "ChatFileChange", "ChatVerify", "ChatMessageAttachments", "ComposerAttachments", "ChatLightbox", "MarkdownTextarea", "VoiceComposerBar", "VoiceNoteBubble", "useVoiceRecorder", "useConversationStream", "createAssistantClient", "useAssistantSurface", "AssistantSurface", "AssistantPageSlot", "askAssistant", "assistantHealthOf", "useAssistantStanding", "forgetConversations", "renderMarkdown"], examples: ["chat-frame", "chat-changes", "chat-todos", "chat-pictures", "chat-branches"],
     summary: "The assistant chat, the parts it is drawn from, and the client of the assistant wire contract.",
   },
   {

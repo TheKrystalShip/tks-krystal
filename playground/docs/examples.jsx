@@ -23,6 +23,7 @@ export const EXAMPLES = {
   "radio-group": fromSection("radios"),
   slider: fromSection("slider"),
   meter: E.MeterExamples,
+  "task-list": fromSection("task-list"),
   "status-dot": fromSection("status"),
   "provider-button": E.ProviderButtonExamples,
   tabs: fromSection("tabs"),
@@ -80,6 +81,7 @@ export const EXAMPLES = {
   "chat-card": E.ChatCardExamples,
   "chat-frame": E.ChatFrameExamples,
   "chat-changes": fromSection("chat-changes"),
+  "chat-todos": fromSection("chat-todos"),
   "chat-pictures": fromSection("chat-pictures"),
   "chat-branches": fromSection("chat-branches"),
 };

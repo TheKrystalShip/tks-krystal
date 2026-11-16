@@ -28,6 +28,7 @@ import {
   GENERATE_IMAGE, jobOfArguments, isImage, pendingPicture, advancePictures, settlePictures,
   pictureOfStoredCall, isFormJob,
 } from "./pictures.js";
+import { TODOWRITE, todosOf } from "./todos.js";
 
 // What a conversation with nothing said in it is called.
 //
@@ -343,14 +344,17 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
 /**
  * A row settled by its call's result: done, failed, or refused before it ran.
  * @param {import("./types.js").ToolRow} row
- * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number }} result
+ * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number, result?: any }} result
  * @returns {import("./types.js").ToolRow}
  */
-function settleRow(row, { summary, outcome, isError, refused, durationMs }) {
+function settleRow(row, { summary, outcome, isError, refused, durationMs, result }) {
   /** @type {import("./types.js").ToolRow} */
   const settled = { ...row, state: refused ? "refused" : isError ? "failed" : "done", summary: summary || "" };
   if (outcome) settled.outcome = outcome;
   if (durationMs > 0) settled.durationMs = durationMs;
+  // The todo tool's result is the whole list as the call left it; a call that failed left none.
+  const todos = row.tool === TODOWRITE && settled.state === "done" ? todosOf(result) : null;
+  if (todos) settled.todos = todos;
   return settled;
 }
 
@@ -482,7 +486,8 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       const note = memoryNote(ev.result);
       if (note) {
         next = { ...next, memories: (bubble.memories || []).concat(note) };
-      } else if (ev.result) {
+      } else if (ev.result && ev.tool !== TODOWRITE) {
+        // The todo list is the chat's own: drawn above the composer, never as a product's card.
         const card = profile.adaptCard(ev.result);
         // Hold the card back until the turn finishes streaming (see promotePendingCards).
         if (card) next = { ...next, pendingCards: (bubble.pendingCards || []).concat(card) };
@@ -742,7 +747,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const calls = Array.isArray(t.tools) ? t.tools : [];
     const used = calls.filter(tl => tl && tl.tool !== ASK_QUESTION);
     /** @type {import("./types.js").ToolRow[]} */
-    const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl), tl));
+    const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl), { ...tl, result: tl.card || tl.result }));
     if (tools.length) bubble.tools = tools;
     const pictures = used
       .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))
@@ -751,7 +756,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const memories = used.map(tl => memoryNote(tl.card || tl.result)).filter(Boolean);
     if (memories.length) bubble.memories = memories;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
@@ -842,7 +847,7 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
   /** @type {import("./types.js").ToolRow[]} */
   const tools = (attach.tools || []).map(t => {
     const row = toolRow(t.id, { tool: t.name, title: t.title, label: t.label, arguments: t.arguments, class: t.class });
-    return t.state === "done" ? settleRow(row, t) : row;
+    return t.state === "done" ? settleRow(row, { ...t, result: t.card }) : row;
   });
   const memories = (attach.tools || []).map(t => memoryNote(t.card)).filter(Boolean);
   const pictures = (attach.tools || [])
@@ -851,7 +856,7 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
       ? pictureOfStoredCall(t, t.id)
       : pendingPicture({ callId: t.id, job: jobOfArguments(t.arguments) })));
   const cards = (attach.tools || [])
-    .filter(t => t.name !== GENERATE_IMAGE && !memoryNote(t.card))
+    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !memoryNote(t.card))
     .map(t => (t.card ? profile.adaptCard(t.card) : null))
     .filter(Boolean);
 

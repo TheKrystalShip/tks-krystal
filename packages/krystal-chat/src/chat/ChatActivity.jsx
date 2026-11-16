@@ -19,6 +19,10 @@
 // behind the fold; pressing the counts of an undecided one opens the dock at it. The folded line counts
 // those calls as edits, with their lines, rather than by their class.
 //
+// A call to the todo tool is a row like any other, compact: its title and what it left ("2 of 4 done"),
+// opening to that call's list. The calls are counted on the folded line as list updates, however many
+// the turn made, and the list itself stands above the composer (ChatTodos).
+//
 // The turn's duration is the answer's own `endedAt − startedAt`, taken where the turn was watched or
 // recorded; a turn with either stamp missing shows none rather than one measured from the wrong moment.
 
@@ -28,6 +32,8 @@ import { Button } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
+import { TaskList } from "@thekrystalship/krystal";
+import { TODOWRITE, TODO_LABELS, todoItems, todoOutcome } from "./todos.js";
 import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
@@ -80,8 +86,10 @@ function summarize(thought, tools, changes) {
   const counts = new Map();
   const edits = [];
   let drew = 0;
+  let listed = 0;
   for (const t of tools) {
     if (t.skill) continue;
+    if (t.tool === TODOWRITE) { listed++; continue; }
     // A picture is counted as drawn, not as a change.
     if (t.tool === GENERATE_IMAGE) { if (t.state === "done") drew++; continue; }
     const change = changes && changes.get(t.id);
@@ -91,6 +99,7 @@ function summarize(thought, tools, changes) {
   }
   for (const [[one, many], n] of counts) parts.push(parts.length ? plural(n, one, many) : "Used " + plural(n, one, many));
   if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
+  if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   return { words: parts.join(" · "), failed, edits: made };
@@ -203,11 +212,13 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
   const failed = row.state === "failed" || row.state === "refused";
   const summary = row.summary || "";
   // What stands on the row after the title: the tool's own outcome, else a text short enough to.
-  const inline = row.outcome || (!failed && isShort(summary) ? summary : null);
+  const todos = row.todos && row.todos.length ? row.todos : null;
+  const inline = row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded.
   const reason = failed && isShort(summary) ? summary : null;
-  const folded = edits.length ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
-  const foldable = edits.length > 0 || !!folded;
+  // The todo list is the call's own text: its list opens in place of what the model read.
+  const folded = edits.length || row.todos ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
+  const foldable = edits.length > 0 || !!folded || !!todos;
   // A decided change's own words under the row: why it failed, or what undoing it left.
   const changeNote = change && (standing === "failed" || standing === "undone") && change.outcome ? change.outcome : null;
   const totals = change ? editTotals(edits) : null;
@@ -248,7 +259,9 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
           {foldable && (
             <IconButton variant="ghost" size="xs" className="k-chat-activity__fold-toggle"
               icon={open ? "chevron-down" : "chevron-right"}
-              label={edits.length ? (open ? "Hide the diff" : "Show the diff") : open ? "Hide what it read" : "Show what it read"}
+              label={edits.length ? (open ? "Hide the diff" : "Show the diff")
+                : todos ? (open ? "Hide the list" : "Show the list")
+                : open ? "Hide what it read" : "Show what it read"}
               aria-expanded={open} aria-controls={open ? foldId : undefined}
               onClick={() => setOpen((o) => !o)} />
           )}
@@ -257,6 +270,11 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
         {reason && <div className="k-chat-activity__reason">{reason}</div>}
         {changeNote && <div className={"k-chat-activity__reason" + (standing === "undone" ? " k-chat-activity__reason--note" : "")}>{changeNote}</div>}
         {open && folded && <Fold id={foldId} text={folded} />}
+        {open && todos && (
+          <div className="k-chat-activity__todos" id={foldId}>
+            <TaskList size="sm" items={todoItems(todos)} labels={TODO_LABELS} aria-label="The todo list as this call left it" />
+          </div>
+        )}
         {open && edits.length > 0 && (
           <div className="k-chat-activity__diffs" id={foldId}>
             {edits.map((edit, i) => <ChatChangeDiff key={i} edit={edit} />)}

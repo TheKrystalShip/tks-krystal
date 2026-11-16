@@ -164,6 +164,13 @@ export const BEHAVIOUR = {
       "Spinner is hidden from assistive technology unless it has a `label`, then it is a `status`. Skeleton is `aria-hidden`.",
     ],
   },
+  "task-list": {
+    keys: [],
+    semantics: [
+      "TaskList is a list whose rows speak their standing (`labels`) ahead of their words; its marks are hidden, so the standing is never colour or a glyph alone.",
+      "SegmentBar is a `role=\"progressbar\"` of the success segments out of all of them, named by `label`.",
+    ],
+  },
   "status-dot": {
     keys: [],
     semantics: ["A `role=\"img\"` named by `label`: the state is always said in words, never by colour alone."],
