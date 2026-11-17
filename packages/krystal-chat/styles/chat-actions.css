@@ -113,6 +113,16 @@
   white-space: pre;
 }
 
+/* ---------- an ask ---------- */
+/* The answers under what would change: Allow once, Always allow and Reject, or the rejection's field. */
+.k-chat-ask__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
 /* ---------- the write_file diff ---------- */
 .k-chat-diff {
   max-height: 320px;

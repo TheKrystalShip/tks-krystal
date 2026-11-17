@@ -19,7 +19,7 @@ function fakeClient() {
     deleteMemory: vi.fn(() => Promise.resolve(null)),
     tools: vi.fn(() => Promise.resolve([
       { name: "server_status", class: "read", description: "Current state of game servers, read live.\n- With server: running or stopped." },
-      { name: "server_action", class: "staged", description: "Propose an action on one server. Nothing happens until the person confirms; say it is waiting for them.\n- One action per call." },
+      { name: "server_action", class: "write", description: "Propose an action on one server. Nothing happens until the person confirms; say it is waiting for them.\n- One action per call." },
     ])),
     skills: vi.fn(() => Promise.resolve([
       { name: "restore-backup", description: "Roll a server back to an earlier backup safely." },
@@ -152,7 +152,7 @@ describe("Chat's tools", () => {
     expect(screen.getByText("Current state of game servers, read live.")).toBeTruthy();
     // What it tells the model about calling it is not the person's to read.
     expect(screen.queryByText(/With server/)).toBeNull();
-    expect(screen.getByText("Propose an action on one server. · Asks you to confirm first")).toBeTruthy();
+    expect(screen.getByText("Propose an action on one server.")).toBeTruthy();
     expect(screen.getByText("Tools")).toBeTruthy();
   });
 });

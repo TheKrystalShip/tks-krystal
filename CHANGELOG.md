@@ -1,5 +1,22 @@
 # Changelog
 
+## [18.5.0]
+
+### Added
+- **Asks in the chat.** A call that asks the person before it acts (`permission.asked`, the wire contract's
+  ask) is drawn beside its turn as `ChatAsk`: its title, its summary and the diff of every edit it carries, with
+  Allow once, Always allow, and Reject, which opens a field for what the assistant should do instead. Its
+  `permission.replied`, from the turn's stream or the person's event stream, settles it, and an ask still open
+  when its turn ends reads as ended. A stored call's `permission` rebuilds it as it was answered. The person's
+  answer goes through the client's new `reply(turnId, requestId, { reply, message })`.
+- **`AssistantPermissions`**, the chat's Permissions page in the options menu: what the person always allows,
+  each removable, and what the assistant asks about or never does, read from the client's new `permissions()`
+  and changed through `removeApproval(id)`. A client without `permissions` offers no page.
+
+### Changed
+- The Tools page states each tool's first sentence alone, and the folded Activity line counts no `staged`
+  class: a tool asks from inside its call, whatever its class.
+
 ## [18.4.1]
 
 ### Fixed

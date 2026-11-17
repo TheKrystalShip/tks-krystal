@@ -20,13 +20,6 @@ function firstSentence(text) {
   return stop < 0 ? line : line.slice(0, stop + 1);
 }
 
-// A tool that proposes rather than acts waits for the person (wire contract §7), which is worth knowing
-// before asking for it.
-function toolSub(tool) {
-  const what = firstSentence(tool.description);
-  return tool.class === "staged" ? (what ? what + " · " : "") + "Asks you to confirm first" : what;
-}
-
 // One of the assistant's own lists, read from `load(client)` and drawn as rows of `row(item)`.
 function AssistantCatalog({ client, unavailable, load, icon, title, meta, empty, failed, row }) {
   const [items, setItems] = React.useState(null);
@@ -94,7 +87,7 @@ function AssistantTools({ client, unavailable = null }) {
       meta="The assistant reaches for these as it answers, only as far as you are allowed to yourself."
       empty="This assistant has no tools; it answers from what it knows."
       failed="Couldn't read what the assistant can use."
-      row={(t) => ({ title: toolLabel(t.name), sub: toolSub(t) })} />
+      row={(t) => ({ title: toolLabel(t.name), sub: firstSentence(t.description) })} />
   );
 }
 

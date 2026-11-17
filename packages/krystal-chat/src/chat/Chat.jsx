@@ -18,7 +18,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
+  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -32,6 +32,7 @@ import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
 import { ChatHistory } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
+import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
 import { ChatThread } from "./ChatThread.jsx";
@@ -79,7 +80,7 @@ const HISTORY_REFETCH_DEBOUNCE_MS = 500;
 
 const TURN_FRAMES = new Set([
   "text.delta", "text.reset", "thinking.delta", "tool.start", "tool.result", "progress",
-  "command.proposed", "proposal", "question", "context.compacting", "done", "error",
+  "command.proposed", "proposal", "question", "permission.asked", "permission.replied", "context.compacting", "done", "error",
   // The course of a picture the turn's call is drawing.
   "image.queued", "image.progress", "image.ready", "image.failed",
   // One sentence of the reply, spoken. Handled as a side effect rather than through the message
@@ -202,12 +203,12 @@ function useWatchedInbox(inbox) {
 // told the person (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0, onDelete }) {
+function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onNotifications, unread = 0, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onSkills && !onTools && !onNotifications && !onDelete) return null;
+  if (!onMemory && !onSkills && !onTools && !onPermissions && !onNotifications && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -234,6 +235,12 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
             Tools
           </Button>
         )}
+        {onPermissions && (
+          <Button variant="ghost" size="sm" wide icon="shield-check" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onPermissions(); }}>
+            Permissions
+          </Button>
+        )}
         {onNotifications && (
           <Button variant="ghost" size="sm" wide icon="bell" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onNotifications(); }}>
@@ -241,7 +248,7 @@ function ChatOptions({ onMemory, onSkills, onTools, onNotifications, unread = 0,
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {(onMemory || onSkills || onTools || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onSkills || onTools || onPermissions || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -873,6 +880,13 @@ function Chat({
     }
     if (evt.type === "image.kept" || evt.type === "image.discarded") {
       picsRef.current.decided(evt.imageId, evt.type === "image.kept" ? "kept" : "discarded");
+      return;
+    }
+
+    // An ask, or its answer, names the conversation it waits in: whichever surface shows that conversation
+    // shows it, deduplicated against the same ask on a turn's own stream.
+    if ((evt.type === "permission.asked" || evt.type === "permission.replied") && typeof id === "string") {
+      applyTurnFrame(id, evt);
       return;
     }
 
@@ -1962,6 +1976,21 @@ function Chat({
     sendLive(activeId, "", { role: "user", content: answersText(answers), ts: Date.now() }, answers);
   };
 
+  // The person's answer to an ask: the call goes on, or the model reads the rejection. The ask's own turn
+  // is the one its event named, else the turn running on the conversation.
+  const replyAsk = (msg, reply, message) => {
+    if (!assistantHost || !assistantUsable) return Promise.reject(new Error("The assistant is unavailable"));
+    const running = openTurns.find(t => t.conversationId === activeId && t.state === "running");
+    const turnId = msg.waitsIn
+      || (liveTurnRef.current && liveTurnRef.current.conversationId === activeId ? liveTurnRef.current.turnId : null)
+      || (running ? running.turnId : null)
+      || ownTurnIdRef.current;
+    if (!turnId) return Promise.reject(new Error("The turn this ask waits in has ended"));
+    return clientFor(assistantHost.id).reply(turnId, msg.requestId, { reply, message: message || null }).then(() => {
+      setConvos(prev => prev.map(c => c.id !== activeId ? c : { ...c, messages: settleAsk(c.messages, msg.requestId, reply, message) }));
+    });
+  };
+
   // What a product's renderers may do to the conversation.
   const api = {
     run: runLiveCommand,
@@ -2199,9 +2228,11 @@ function Chat({
   const offers = (call) => !!panelHostId && assistantAuthed && typeof clientFor(panelHostId)[call] === "function";
   const openSkills = offers("skills") ? () => setPanel({ view: "skills" }) : null;
   const openTools = offers("tools") ? () => setPanel({ view: "tools" }) : null;
+  const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
   const panelTitle = !panel ? null
     : panel.view === "skills" ? "Skills"
     : panel.view === "tools" ? "Tools"
+    : panel.view === "permissions" ? "Permissions"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
       : !panel.editing ? "Memory"
         : panel.editing.memory === null ? "Write a memory" : "Edit memory";
@@ -2486,7 +2517,7 @@ function Chat({
               )}
             </div>}
             {!panel && (
-              <ChatOptions onMemory={openMemory} onSkills={openSkills} onTools={openTools}
+              <ChatOptions onMemory={openMemory} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
                 onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
@@ -2514,6 +2545,9 @@ function Chat({
             ) : panel.view === "tools" ? (
               <AssistantTools client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it can use can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "permissions" ? (
+              <AssistantPermissions client={panelClient}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so what it may do can’t be read until it’s back.</Notice>} />
             ) : panel.view === "notifications" ? (
               <AssistantInbox inbox={notificationsInbox} settings={!!panel.settings}
                 onSettings={() => setPanel({ view: "notifications", settings: true })}
@@ -2538,7 +2572,7 @@ function Chat({
           ) : (
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
-              onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions}
+              onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}

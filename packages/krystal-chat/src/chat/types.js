@@ -32,6 +32,8 @@ export {};
 /** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
 /** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], conversationId?: string }} ProposalFrame */
 /** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
+/** @typedef {{ type: "permission.asked", seq?: number, id: string, requestId: string, tool: string, permission: string, patterns: string[], always: string[], title: string, summary?: string, edits?: ChangeEdit[], conversationId?: string, turnId?: string }} PermissionAskedFrame */
+/** @typedef {{ type: "permission.replied", seq?: number, id?: string, requestId: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string }} PermissionRepliedFrame */
 /** @typedef {{ type: "image.queued", seq?: number, imageId: string, conversationId: string, place: number }} ImageQueuedFrame */
 /** @typedef {{ type: "image.progress", seq?: number, imageId: string, conversationId: string, step: number, of: number }} ImageProgressFrame */
 /** @typedef {{ type: "image.ready", seq?: number, imageId: string, conversationId: string, image: ImageInfo }} ImageReadyFrame */
@@ -77,7 +79,7 @@ export {};
 /**
  * Every frame a turn stream delivers to `onEvent`.
  * @typedef {TurnStartedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
- *   | ToolStartFrame | ProgressFrame | ToolResultFrame | ProposalFrame | QuestionFrame | LogGapFrame
+ *   | ToolStartFrame | ProgressFrame | ToolResultFrame | ProposalFrame | QuestionFrame | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
  *   | ErrorFrame | DoneFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame} Frame
  */
@@ -169,7 +171,7 @@ export {};
  * @typedef {object} StoredToolCall
  * @property {string} tool
  * @property {string} [title] the call as a person reads it, filled from its arguments
- * @property {string} [class] the tool's class: read, search, fetch, write or staged
+ * @property {string} [class] the tool's class: read, search, fetch, write or reversible
  * @property {string} [label]
  * @property {string} [summary]
  * @property {string} [outcome] the tool's one line on what came of the call
@@ -179,7 +181,37 @@ export {};
  * @property {any} [arguments]
  * @property {boolean} [isError]
  * @property {StoredConfirmation} [confirmation]
+ * @property {StoredPermission} [permission] what the call asked the person, and how they answered
  * @property {Resolution} [resolution]
+ */
+
+/**
+ * An ask a running call put to the person (`permission.asked`), as frames and stored calls carry it.
+ * @typedef {object} PermissionRequest
+ * @property {string} requestId
+ * @property {string} callId
+ * @property {string} tool
+ * @property {string} permission
+ * @property {string[]} patterns what the call acts on
+ * @property {string[]} always the patterns an Always allow saves
+ * @property {string} title the action as a person reads it
+ * @property {string} [summary]
+ * @property {ChangeEdit[]} [edits] what the call would edit
+ */
+
+/**
+ * How an ask ended, as a stored call keeps it.
+ * @typedef {object} StoredPermission
+ * @property {PermissionRequest} request
+ * @property {"once" | "always" | "reject"} reply
+ * @property {string} [message] what the person wrote with a rejection
+ */
+
+/**
+ * The rules a person's turns run under, and what their Always allow saved.
+ * @typedef {object} PermissionList
+ * @property {{ permission: string, pattern: string, action: "allow" | "ask" | "deny" }[]} rules
+ * @property {{ id: string, permission: string, pattern: string, title: string, createdAt: string }[]} approvals
  */
 
 /**
@@ -461,7 +493,7 @@ export {};
  * @property {string} [tool] the tool's name
  * @property {string} label what the row is called: the call's title, else the frame's label, else the tool's name made readable
  * @property {string[]} [values] the call's argument values, which the label shows in bold where it holds them
- * @property {string} [cls] the tool's class: read, search, fetch, write or staged
+ * @property {string} [cls] the tool's class: read, search, fetch, write or reversible
  * @property {{ name: string, file: string | null }} [skill] the skill a `use_skill` call loaded, and the file of it
  * @property {"pending" | "done" | "failed" | "refused"} state
  * @property {string} [summary] the text the model read
@@ -617,7 +649,7 @@ export {};
  * - `commandHelp`, `commandTools`: the cards `/help` and `/tools` leave: `commands`, `tools`.
  *
  * @typedef {object} Message
- * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `commandHelp`, `commandTools`, or a product's own
+ * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `ask`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `commandHelp`, `commandTools`, or a product's own
  * @property {string} [content] the entry's text
  * @property {number} [ts] epoch ms
  * @property {number | string} [at] epoch ms, or an ISO string as a stored entry carries it
@@ -662,7 +694,7 @@ export {};
  * @property {ChangeEdit[]} [edits] what a change edited
  * @property {string | null} [outcome] what a decided change or edit came to, in words: why it failed, or what was put back
  * @property {"keep" | "undo"} [decision] the decision sent on a change or an edit
- * @property {string} [state] a proposal's `proposed`, `confirmed`, `declined` or `expired`; a change's or an edit's `proposed` (undecided), `deciding`, `kept`, `undone` or `failed`; a verify's `pending` or `done`; a question's `open`, `answered` or `asked`
+ * @property {string} [state] a proposal's `proposed`, `confirmed`, `declined` or `expired`; a change's or an edit's `proposed` (undecided), `deciding`, `kept`, `undone` or `failed`; a verify's `pending` or `done`; a question's `open`, `answered` or `asked`; an ask's `open`, `once`, `always`, `reject` or `ended`
  * @property {boolean} [auto] a proposal that ran without being asked
  * @property {Message} [verify] a proposal's outcome, folded in by the thread
  * @property {string | number} [id] names a verify or question entry
@@ -670,6 +702,11 @@ export {};
  * @property {Verdict} [result] what a confirmed action came to, in the product's words
  * @property {string | null} [progress] the latest step of a pending action
  * @property {Question[]} [questions] the questions an asked `question` entry holds
+ * @property {string} [requestId] the ask an `ask` entry draws
+ * @property {string | null} [waitsIn] the turn an ask waits in, when the frame that told of it named one
+ * @property {string} [tool] the tool whose call an `ask` entry asks for
+ * @property {string} [title] the action an `ask` entry asks to take, as a person reads it
+ * @property {string | null} [message] what the person wrote with an ask's rejection
  * @property {string | number} [toolId] on a change or an edit, the id of the call that made it, which is its row's id in its answer's `tools`
  * @property {string} [kind] `assistant-down` on a `system` entry, the line saying the assistant stopped answering, which goes when it is back; `proposal`, `change` or `edit` on a `command` entry
  * @property {string} [label] the words of an event line, or the heading of a `/help` or `/tools` card
@@ -914,6 +951,9 @@ export {};
  * @property {(turnId: string, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal, after?: number }) => Promise<void>} follow reads a turn another surface opened
  * @property {(turnId: string) => Promise<null>} stopTurn sent once
  * @property {(body: TurnRequest, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal }) => Promise<void>} turn streams frames until the terminal `done` or `error`
+ * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once
+ * @property {(opts?: CallOptions) => Promise<PermissionList>} [permissions] what the person's turns may do without asking; a client without it offers no Permissions page
+ * @property {(id: string) => Promise<null>} [removeApproval] withdraws a saved approval; sent once
  * @property {boolean} declines whether the confirm channel takes a decline
  * @property {(body: ConfirmRequest, opts?: { onProgress?: (frame: ConfirmProgress) => void, signal?: AbortSignal }) => Promise<ConfirmResult>} confirm
  * @property {(opts?: { onEvent?: (frame: EventFrame) => void, signal?: AbortSignal }) => Promise<void>} events the caller's own conversation changes; resolves when the stream ends

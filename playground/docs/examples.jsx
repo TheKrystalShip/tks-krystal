@@ -83,6 +83,7 @@ export const EXAMPLES = {
   "chat-frame": E.ChatFrameExamples,
   "chat-changes": fromSection("chat-changes"),
   "chat-todos": fromSection("chat-todos"),
+  "chat-asks": fromSection("chat-asks"),
   "chat-pictures": fromSection("chat-pictures"),
   "chat-branches": fromSection("chat-branches"),
 };

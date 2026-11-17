@@ -4,6 +4,7 @@
 // sheets under "@thekrystalship/krystal-chat/styles/" to place them in a cascade of your own.
 
 export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.jsx";
+export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
 export { ChatActivity } from "./chat/ChatActivity.jsx";
@@ -14,6 +15,7 @@ export {
 export {
   ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
 } from "./chat/ChatMessageParts.jsx";
+export { ChatAsk } from "./chat/ChatAsk.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";

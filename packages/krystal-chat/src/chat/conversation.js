@@ -366,6 +366,44 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
  * @param {"open" | "answered" | "asked"} [state]
  * @returns {import("./types.js").Message}
  */
+/**
+ * An ask a running call put to the person (`permission.asked`), or one a stored call carries
+ * (`permission`), with how it was answered.
+ * @param {object} ev The frame, or the stored call's `permission.request`.
+ * @param {"open" | "once" | "always" | "reject" | "ended"} [state]
+ * @returns {import("./types.js").Message}
+ */
+function askMessage(ev, state = "open") {
+  return {
+    role: "ask",
+    id: ev.id || ev.callId || uid(),
+    requestId: ev.requestId || "",
+    waitsIn: ev.turnId || null,
+    tool: ev.tool || "",
+    title: ev.title || ev.tool || "",
+    summary: ev.summary || null,
+    edits: Array.isArray(ev.edits) && ev.edits.length ? ev.edits : null,
+    state,
+    message: ev.message || null,
+  };
+}
+
+/**
+ * The messages with the ask `requestId` settled as `reply`; unchanged when no open ask has that id.
+ * @param {import("./types.js").Message[]} messages
+ * @param {string} requestId
+ * @param {string} reply `once`, `always` or `reject`
+ * @param {string | null} [message]
+ * @returns {import("./types.js").Message[]}
+ */
+function settleAsk(messages, requestId, reply, message = null) {
+  const at = messages.findIndex(m => m.role === "ask" && m.requestId === requestId);
+  if (at < 0 || messages[at].state !== "open") return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], state: reply === "once" || reply === "always" ? reply : "reject", message: message || out[at].message };
+  return out;
+}
+
 function questionMessage(ev, state = "open") {
   return {
     role: "question",
@@ -407,6 +445,8 @@ function answersText(answers) {
  * @returns {import("./types.js").Message[]}
  */
 function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
+  // An answer settles its ask wherever it stands, the turn it waited in over or not.
+  if (ev.type === "permission.replied") return settleAsk(messages, ev.requestId, ev.reply, ev.message);
   const msgs = messages.slice();
   const lastIdx = msgs.length - 1;
   const bubble = msgs[lastIdx];
@@ -536,6 +576,10 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "question":
       msgs.splice(lastIdx, 0, questionMessage(ev));
       break;
+    case "permission.asked":
+      // A call waits on the person: drawn beside the turn, answerable until it is answered or the turn ends.
+      if (!msgs.some(m => m.role === "ask" && m.requestId === ev.requestId)) msgs.splice(lastIdx, 0, askMessage(ev));
+      break;
     case "done": {
       let done = { ...withoutCompacting(bubble), endedAt: Date.now() };
       // The turn ended without every progress step's owning tool.result arriving in band (a dropped
@@ -553,7 +597,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // Streaming is over — reveal the cards below the finished answer.
       msgs[lastIdx] = promotePendingCards(done);
       let start = lastIdx;
-      while (start > 0 && (msgs[start - 1].role === "command" || msgs[start - 1].role === "question")) start--;
+      while (start > 0 && ["command", "question", "ask"].includes(msgs[start - 1].role)) start--;
+      // An ask still open when its turn ends was rejected with it.
+      for (let k = 0; k < msgs.length; k++) if (msgs[k].role === "ask" && msgs[k].state === "open") msgs[k] = { ...msgs[k], state: "ended" };
       if (start < lastIdx) {
         const bub = msgs[lastIdx];
         const cards = msgs.slice(start, lastIdx);
@@ -767,6 +813,11 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
       { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));
+    // What a call asked the person stands beside the turn, answered as it was.
+    used.forEach(tl => {
+      const p = tl.permission;
+      if (p && p.request) out.push(askMessage({ ...p.request, message: p.message }, p.reply || "ended"));
+    });
     used.forEach((tl, ti) => {
       const c = tl.confirmation;
       if (!c) return;
@@ -1026,7 +1077,7 @@ function mergeServerConversations(local, serverList, hostId) {
 export {
   NEW_CHAT_TITLE, conversationTitle,
   conversationsKey, forgetConversations, removeStrays, loadConversations, saveConversations,
-  uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal,
+  uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal, askMessage, settleAsk,
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,

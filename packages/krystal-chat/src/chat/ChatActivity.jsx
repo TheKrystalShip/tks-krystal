@@ -55,7 +55,6 @@ const KIND_WORDS = {
   search: ["search", "searches"],
   fetch: ["page fetched", "pages fetched"],
   write: ["change", "changes"],
-  staged: ["proposal", "proposals"],
   reversible: ["change", "changes"],
 };
 

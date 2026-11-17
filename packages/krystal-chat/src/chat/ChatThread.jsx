@@ -27,11 +27,12 @@ import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, day
 import { ChatMessage } from "./ChatMessage.jsx";
 import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
+import { ChatAsk } from "./ChatAsk.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
 import { askedBy } from "./conversation.js";
 import { isChange } from "./changes.js";
 
-const BESIDE = new Set(["command", "question"]);
+const BESIDE = new Set(["command", "question", "ask"]);
 
 /**
  * Each change drawn on a row, by the place of the answer it belongs to, keyed by that row's id.
@@ -72,6 +73,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {boolean} [props.readOnlyFeedback] Shows each answer's rating without letting it change.
  * @param {(name: string) => void} [props.onUseCommand] given to the /help card's Use buttons
  * @param {(msg: import("./types.js").Message, answers: import("./types.js").Answer[]) => void} [props.onAnswer] Called with the question message and the person's answers when they answer an asked question.
+ * @param {(msg: import("./types.js").Message, reply: "once" | "always" | "reject", message?: string) => unknown} [props.onReply] Answers an ask a running call put to the person; it may return a promise.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the thread may do with the pictures in it: read them, say where each stands, open the form on one's job, withdraw a job.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer; without it the line is only read.
@@ -83,7 +85,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
+  onAnswer, onReply, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
 }) {
   const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
@@ -153,6 +155,8 @@ function ChatThread({
         : m.role === "question"
           ? <ChatQuestions key={i} msg={m} onAnswer={onAnswer}
               open={!!onAnswer && m.state === "open" && i > lastUser} />
+        : m.role === "ask"
+          ? <ChatAsk key={i} msg={m} onReply={onReply} open={!!onReply && m.state === "open"} />
 
         : m.role === "verify"
           ? <ChatVerify key={i} msg={m} />

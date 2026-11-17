@@ -584,6 +584,16 @@ function createAssistantClient({ baseUrl, session }) {
     // could reach the next turn on a busy conversation.
     stopTurn: (turnId) => jsonOnce("DELETE", "/turns/" + enc(turnId)),
     turn,
+    // The person's answer to an ask a call of `turnId` waits on: `{ reply: "once" | "always" | "reject",
+    // message? }`, the message being what the model reads with a rejection. Sent once: a second answer is
+    // refused as already given.
+    reply: (turnId, requestId, body) =>
+      jsonOnce("POST", "/turns/" + enc(turnId) + "/permissions/" + enc(requestId), body),
+    // The rules the person's turns run under: `{ rules: [{ permission, pattern, action }], approvals:
+    // [{ id, permission, pattern, title, createdAt }] }`, the approvals being what their Always allow saved.
+    permissions: (opts) => json("GET", "/permissions", null, opts),
+    // Withdraws one saved approval; the next call it covered asks again.
+    removeApproval: (id) => jsonOnce("DELETE", "/permissions/" + enc(id)),
     // A proposal can be declined as well as confirmed.
     declines: true,
     confirm,
