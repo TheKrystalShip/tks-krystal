@@ -776,6 +776,15 @@ export {};
  */
 
 /**
+ * An ask as the product words it; whatever it leaves out is the ask's own.
+ * @typedef {object} AskView
+ * @property {string} [title] names the action in place of the ask's title
+ * @property {string | null} [sub] the line under the title in place of the summary; null draws none
+ * @property {import("react").ReactNode} [body] what the action does, drawn in the card under its title
+ * @property {string} [icon] a Lucide name for the card while it waits
+ */
+
+/**
  * What a confirmed action came to, in the product's words.
  * @typedef {object} Verdict
  * @property {boolean} ok
@@ -791,6 +800,7 @@ export {};
  * @property {(result: any) => ChatCardData | null} adaptCard a tool result to a card for `renderCards`, or null
  * @property {(verb: string) => string} proposalLabel what a proposed action is offered as, absent its own sentence
  * @property {(msg: Message) => ProposalView} proposal the card and the outcome of a proposed action
+ * @property {(msg: Message) => AskView} [ask] how an action a running call asks to take reads; absent, the ask's own title and summary
  * @property {(msg: Message, targetName: string, response: Partial<ConfirmResult> | null) => Verdict} verdict the outcome of a confirmed action
  */
 

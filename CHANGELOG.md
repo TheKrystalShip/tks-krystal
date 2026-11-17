@@ -1,5 +1,12 @@
 # Changelog
 
+## [18.6.0]
+
+### Added
+- **A product words an ask.** The profile's optional `ask(msg)` returns `{ title, sub, body, icon }`, each in
+  place of the ask's own, as `proposal(msg)` does for a proposal; `ChatAsk` takes the same four props and draws
+  the body above the edits' diff. `ChatThread` takes the function as `askView`.
+
 ## [18.5.0]
 
 ### Added

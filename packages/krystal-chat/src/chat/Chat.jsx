@@ -2364,7 +2364,7 @@ function Chat({
               // different fact from that person's satisfaction, and this surface collects only the latter.
               <ChatThread messages={reviewMessages} user={user} assistantName={assistantName}
                 renderEntry={renderEntry ? (m, i) => renderEntry(m, i, reviewApi) : undefined}
-                renderCommand={renderReviewCommand}
+                renderCommand={renderReviewCommand} askView={profile.ask}
                 renderCards={renderCards ? (m) => renderCards(m, reviewApi) : undefined}
                 loadAttachment={reviewAttachmentLoader} pictures={reviewPictureApi}
                 readOnlyFeedback />
@@ -2572,7 +2572,7 @@ function Chat({
           ) : (
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
-              onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk}
+              onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}

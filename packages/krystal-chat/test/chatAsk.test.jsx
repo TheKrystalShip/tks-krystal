@@ -86,6 +86,13 @@ describe("ChatAsk", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Allow once" }).hasAttribute("disabled")).toBe(false));
   });
 
+  it("takes the product's words for the action, and its body above the diff", () => {
+    render(<ChatAsk msg={msg} open onReply={vi.fn()} title="Change the config" sub={null} body={<p>Players go up to 20.</p>} />);
+    expect(screen.getByText("Change the config")).toBeTruthy();
+    expect(screen.getByText("Players go up to 20.")).toBeTruthy();
+    expect(screen.queryByText("Edit server.cfg")).toBeNull();
+  });
+
   it("is one line once answered", () => {
     render(<ChatAsk msg={{ ...msg, state: "reject", message: "not now" }} open onReply={vi.fn()} />);
     expect(screen.queryByRole("button")).toBeNull();

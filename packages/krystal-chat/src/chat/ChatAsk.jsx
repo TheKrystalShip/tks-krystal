@@ -5,7 +5,8 @@
 // saying how it ended, and what the person wrote with a rejection.
 //
 // `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message? }`, its state
-// `open`, `once`, `always`, `reject` or `ended`. `open` says the person may still answer;
+// `open`, `once`, `always`, `reject` or `ended`. A product names the action its own way through `title`,
+// `sub` (null draws no line), `body` (drawn above the edits) and `icon`. `open` says the person may still answer;
 // `onReply(msg, reply, message?)` takes `once`, `always` or `reject` and may return a promise, the
 // buttons staying busy until it settles. A reply that fails leaves the ask answerable.
 
@@ -27,10 +28,14 @@ const ENDED = {
 /**
  * @param {object} props
  * @param {import("./types.js").Message} props.msg
+ * @param {string} [props.title] names the action in place of the ask's title
+ * @param {string | null} [props.sub] the line under the title in place of the summary; null draws none
+ * @param {import("react").ReactNode} [props.body] what the action does, under its title
+ * @param {string} [props.icon] a Lucide name for the card while it waits
  * @param {boolean} [props.open] whether the person may still answer
  * @param {(msg: import("./types.js").Message, reply: "once" | "always" | "reject", message?: string) => unknown} [props.onReply]
  */
-function ChatAsk({ msg, open, onReply }) {
+function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, onReply }) {
   const [sending, setSending] = React.useState(/** @type {string | null} */ (null));
   const [rejecting, setRejecting] = React.useState(false);
   const [feedback, setFeedback] = React.useState("");
@@ -39,7 +44,7 @@ function ChatAsk({ msg, open, onReply }) {
     if (rejecting && fieldRef.current) fieldRef.current.focus({ preventScroll: true });
   }, [rejecting]);
 
-  const title = msg.title || msg.tool;
+  const title = named || msg.title || msg.tool;
   const answerable = open && msg.state === "open" && !!onReply;
 
   if (!answerable) {
@@ -63,8 +68,9 @@ function ChatAsk({ msg, open, onReply }) {
   const edits = Array.isArray(msg.edits) ? msg.edits : [];
 
   return (
-    <ChatCard className="k-chat-actcard k-chat-ask" tone="warn" icon="shield-question" title={title}
-      sub={msg.summary || null} subMono={false}>
+    <ChatCard className="k-chat-actcard k-chat-ask" tone="warn" icon={icon} title={title}
+      sub={subGiven !== undefined ? subGiven : msg.summary || null} subMono={false}>
+      {body}
       {edits.map((edit, i) => <ChatChangeDiff key={edit.path || i} edit={edit} />)}
       {rejecting ? (
         <div className="k-chat-ask__foot" role="group" aria-label={"Reject " + title}>
