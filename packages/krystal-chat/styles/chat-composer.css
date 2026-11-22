@@ -117,10 +117,6 @@
   background: var(--krystal-teal);
 }
 
-.k-chat-composer__dot--warn {
-  background: var(--warning);
-}
-
 /* ---- the context ring ---- */
 .k-chat-ctxring__track {
   fill: none;

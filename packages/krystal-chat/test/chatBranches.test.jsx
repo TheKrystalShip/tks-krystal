@@ -236,7 +236,7 @@ describe("the conversation list", () => {
 // ---------- Chat ----------
 
 const ORIGINAL = {
-  id: "orig", think: false, autorun: false,
+  id: "orig", think: false,
   entries: [
     turn(11, "my first question", "first answer"),
     turn(12, "ok keep it, and start it", "DeepCave is starting", { tools: [
@@ -251,7 +251,7 @@ const ORIGINAL = {
 /** A client with the conversation calls the branch flow makes; every other call stays pending. */
 function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
   const branchDetail = {
-    id: "br", think: false, autorun: false,
+    id: "br", think: false,
     branchedFrom: { conversationId: "orig", title: "my first question", throughRecordId: 11 },
     entries: [{ ...detail.entries[0], conversationId: "orig" }],
   };

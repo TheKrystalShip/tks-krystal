@@ -122,7 +122,7 @@ export {};
 /** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null }} EventTurnStarted */
 /** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" }} EventTurnEnded */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
-/** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean, autorun?: boolean }} EventSwitches */
+/** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "proposal.staged" | "proposal.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventProposal */
 /** @typedef {{ type: "proposal.resolved", seq?: number, origin?: string, conversationId: string, handle: string, status: "confirmed" | "declined" | "expired" | "failed", result?: string, at?: number }} EventProposalResolved */
 
@@ -144,7 +144,6 @@ export {};
  * @property {string} lastActivityAt
  * @property {number} turnCount
  * @property {boolean} think
- * @property {boolean} [autorun]
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of; absent on a conversation that is not a branch
  */
 
@@ -284,7 +283,6 @@ export {};
  * @typedef {object} ConversationDetail
  * @property {string} id
  * @property {boolean} think
- * @property {boolean} [autorun]
  * @property {HistoryEntry[]} entries
  * @property {CommandProposedFrame[]} [pending]
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
@@ -711,7 +709,7 @@ export {};
  * @property {string} [kind] `assistant-down` on a `system` entry, the line saying the assistant stopped answering, which goes when it is back; `proposal`, `change` or `edit` on a `command` entry
  * @property {string} [label] the words of an event line, or the heading of a `/help` or `/tools` card
  * @property {string} [name] the assistant a `scope` entry names
- * @property {"thinking" | "actions"} [toggle] which switch a `toggle` entry records
+ * @property {"thinking"} [toggle] which switch a `toggle` entry records
  * @property {boolean} [on] where the switch a `toggle` entry records now stands
  * @property {CommandInfo[]} [commands] the commands a `/help` card lists
  * @property {any} [field] a product's own fields ride on its own roles
@@ -727,7 +725,6 @@ export {};
  * @property {number} [lastActivity] epoch ms
  * @property {number} [turns]
  * @property {boolean} [think]
- * @property {boolean} [autorun]
  * @property {string} [hostId] the assistant that holds it
  * @property {boolean} [remote]
  * @property {boolean} [loaded] whether the transcript has been fetched
@@ -855,7 +852,7 @@ export {};
 /**
  * What a conversation's switches say in each state.
  * @typedef {{ on: string, off: string }} ToggleCopyPair
- * @typedef {{ thinking: ToggleCopyPair, actions: ToggleCopyPair }} ToggleCopy
+ * @typedef {{ thinking: ToggleCopyPair }} ToggleCopy
  */
 
 /**

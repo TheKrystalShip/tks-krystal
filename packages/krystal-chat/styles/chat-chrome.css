@@ -238,19 +238,6 @@
   color: var(--fg-3);
 }
 
-/* Auto-run skips the confirmation, so on it reads in the warning colour wherever it is drawn. */
-.k-chat-menu__row--warn .k-toggle[aria-checked="true"] {
-  background: var(--warning);
-}
-
-.k-chat-menu__row--warn .k-toggle[aria-checked="true"] .k-toggle__knob {
-  background: var(--on-warning);
-}
-
-.k-chat-menu__row--warn:has(.k-toggle[aria-checked="true"]) .k-chat-menu__icon {
-  color: var(--warning-fg);
-}
-
 .k-chat-menu__row .k-chat-ctxring {
   color: var(--fg-3);
 }

@@ -74,16 +74,14 @@ function baseName(path) {
 // latest progress step, so a multi-minute action reads as advancing rather than as a spinner that
 // might have died. `result` is the product's verdict, `{ ok, headline, lines, tone? }`: ok is
 // verified; otherwise `tone` says warn (it ran, the end state was not seen) or danger (it did not
-// run), and without one a warn line marks it as the former. `auto` is an action that ran without
-// being asked, so the card does not say somebody confirmed it.
+// run), and without one a warn line marks it as the former.
 /**
  * What a confirmed action came to, as the card's state.
  * @param {object} props
  * @param {import("./types.js").Message} props.msg The `verify` message holding the outcome of a confirmed action.
  * @param {import("react").ReactNode} [props.title] names the action; defaults to its label and target
- * @param {boolean} [props.auto] ran without being asked
  */
-function ChatVerify({ msg, title, auto }) {
+function ChatVerify({ msg, title }) {
   const action = msg.action || /** @type {{ label?: string, serverName?: string }} */ ({});
   const running = title || [action.label, action.serverName].filter(Boolean).join(" ");
   if (msg.state === "pending") {
@@ -98,8 +96,7 @@ function ChatVerify({ msg, title, auto }) {
     : (r.tone === "warn" || r.tone === "danger") ? r.tone
       : lines.some(l => LINE_VERDICT[l.status] === "warn") ? "warn" : "danger";
   const at = clockOf(entryTime(msg) ?? (r.at != null ? entryTime({ at: r.at }) : null));
-  const who = (auto || msg.auto) ? "Auto-run" : "You confirmed";
-  const sub = who + (at ? " · " + (tone === "ok" ? "verified " : tone === "warn" ? "checked " : "") + at : "");
+  const sub = "You confirmed" + (at ? " · " + (tone === "ok" ? "verified " : tone === "warn" ? "checked " : "") + at : "");
   return (
     <ChatCard className="k-chat-actcard" tone={tone}
       icon={tone === "ok" ? "circle-check" : tone === "warn" ? "alert-triangle" : "circle-x"}
@@ -216,7 +213,7 @@ function ChatCommand({
     : named || (meta.label + " " + (target || "")).trim();
   const word = file ? "save" : meta.label.toLowerCase();
 
-  if (outcome) return <ChatVerify msg={outcome} title={title} auto={msg.auto} />;
+  if (outcome) return <ChatVerify msg={outcome} title={title} />;
 
   if (msg.state === "confirmed") {
     return <ChatCard className="k-chat-actcard" icon="check" title={title} sub="You confirmed" subMono={false} />;
@@ -355,16 +352,9 @@ function ChatEvent({ msg }) {
   const at = entryTime(msg);
   switch (msg.role) {
     case "toggle":
-      if (msg.toggle === "thinking") {
-        return (
-          <ChatEventRow icon="lightbulb" tone={msg.on ? "accent" : undefined} at={at}>
-            {msg.on ? "Thinking turned on" : "Thinking turned off"}
-          </ChatEventRow>
-        );
-      }
       return (
-        <ChatEventRow icon={msg.on ? "zap" : "zap-off"} tone={msg.on ? "warning" : undefined} at={at}>
-          {msg.on ? "Auto-run turned on: actions run without asking" : "Auto-run turned off"}
+        <ChatEventRow icon="lightbulb" tone={msg.on ? "accent" : undefined} at={at}>
+          {msg.on ? "Thinking turned on" : "Thinking turned off"}
         </ChatEventRow>
       );
     case "scope":

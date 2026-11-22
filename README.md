@@ -1082,7 +1082,7 @@ on the answer, and reads as ended when its turn ends unanswered. Always allow sa
 options menu's Permissions page (`AssistantPermissions`) lists and removes, beside what the assistant
 asks about. Switches, scope changes, compaction and the assistant coming and going
 are event rows (`ChatEvent`), with a day row where the date changes. The conversation's switches
-(Thinking, Read aloud, Auto-run), how full its context window is and Compact stand behind the
+(Thinking, Read aloud, Hands-free), how full its context window is and Compact stand behind the
 composer's one options button, at every width.
 
 `profile` is how the product reads what the assistant sends: `adaptCard(result)` turns a tool's

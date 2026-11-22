@@ -1,5 +1,14 @@
 # Changelog
 
+## [19.0.0]
+
+### Removed
+- **The Auto-run switch.** What runs without asking is the assistant's permission rules and the person's saved
+  approvals, so the chat has no switch for it: `Chat` takes no `canSeeActions`, `canUseActions` or
+  `autorunHint`, `ToggleCopy` has only `thinking`, a conversation carries no `autorun`, the transcript draws no
+  Auto-run event row, a confirmed action's card always reads "You confirmed", and the
+  `k-chat-menu__row--warn` and `k-chat-composer__dot--warn` styles go.
+
 ## [18.6.0]
 
 ### Added

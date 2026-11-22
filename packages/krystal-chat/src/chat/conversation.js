@@ -955,7 +955,6 @@ function adoptServerConversation(s, hostId) {
     lastActivity: Date.parse(s.lastActivityAt) || 0,
     turns: typeof s.turnCount === "number" ? s.turnCount : undefined,
     think: typeof s.think === "boolean" ? s.think : undefined,
-    autorun: typeof s.autorun === "boolean" ? s.autorun : undefined,
     branchedFrom: s.branchedFrom || undefined,
     hostId,
     remote: true,
@@ -1052,11 +1051,10 @@ function mergeServerConversations(local, serverList, hostId) {
       // exactly the amount that matters to anything ordering by it.
       const touched = Date.parse(s.lastActivityAt);
       if (touched) patch.lastActivity = touched;
-      // The switches OVERWRITE, where everything else above only fills a gap: they are the
-      // assistant's, any surface may have moved them since this browser last looked, and what is
-      // cached here is only ever a record of what they were.
+      // The switch OVERWRITES, where everything else above only fills a gap: it is the
+      // assistant's, any surface may have moved it since this browser last looked, and what is
+      // cached here is only ever a record of where it stood.
       if (typeof s.think === "boolean") patch.think = s.think;
-      if (typeof s.autorun === "boolean") patch.autorun = s.autorun;
       // The turn count is how a re-read of the listing notices that a conversation grew while this
       // surface was not watching — a stream that was down, or a device only just opened. A transcript
       // is refetched because it demonstrably has more turns in it, never merely because a stream

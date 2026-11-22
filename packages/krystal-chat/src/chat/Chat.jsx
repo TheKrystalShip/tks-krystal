@@ -126,10 +126,6 @@ const DEFAULT_TOGGLE_COPY = {
     on:  "Thinking on — replies may take a little longer but tend to be more thorough and accurate.",
     off: "Thinking off — the assistant answers directly, for quicker replies.",
   },
-  actions: {
-    on:  "Auto-run on — the assistant will carry out actions immediately, without asking you to confirm each one.",
-    off: "Auto-run off — the assistant will propose actions and wait for you to confirm before anything runs.",
-  },
 };
 
 // Greetings for the empty-chat screen. One is drawn at random per conversation so opening a new chat
@@ -301,8 +297,6 @@ function connectionOf(standing, labels) {
  * @param {(hostId: string) => import("./types.js").AssistantClient} props.clientFor the client of the assistant with that id (`createAssistantClient`, or a site's own with the same methods)
  * @param {boolean} [props.authed] the site holds a session the assistant accepts
  * @param {import("./types.js").ConnectionLabels} [props.connectionLabels] the words of the header badge in each standing the chat measures (`/health` of the assistant addressed); the standing itself is never a site's to say
- * @param {boolean} [props.canSeeActions] the caller may see proposed actions
- * @param {boolean} [props.canUseActions] the caller may run actions without confirming
  * @param {((hostId: string, conversationId: string) => Promise<{ entries: import("./types.js").HistoryEntry[] }>) | null} [props.loadTranscript] reads a conversation under review
  * @param {((hostId: string, conversationId: string, attachment: import("./types.js").AttachmentInfo) => Promise<Blob>) | null} [props.loadReviewAttachment] Reads an attachment of a transcript under review as a Blob, given the host id, the conversation id and the attachment.
  * @param {((hostId: string, conversationId: string, image: import("./types.js").ImageInfo) => Promise<Blob>) | null} [props.loadReviewPicture] Reads a picture of a transcript under review as a Blob, given the host id, the conversation id and the picture; without it the pictures of a reviewed transcript are drawn as their jobs.
@@ -321,7 +315,6 @@ function connectionOf(standing, labels) {
  * @param {import("./types.js").ToggleCopy} [props.toggleCopy] what each switch means in the state it stands at
  * @param {import("./types.js").Suggestion[]} [props.suggestions] the empty screen's opening suggestions
  * @param {string} [props.noAssistant] what the empty screen says when there is no assistant to talk to
- * @param {{ locked: string, on?: string, off?: string }} [props.autorunHint] the auto-run switch's tooltip
  * @param {(msg: import("./types.js").Message, key: number, api: import("./types.js").ChatApi) => import("react").ReactNode | undefined} [props.renderEntry] a product's own transcript roles; `undefined` falls through
  * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards under an answer
  * @param {() => Record<string, any> | null} [props.turnExtras] extra fields the next turn carries (a draft open for review)
@@ -340,9 +333,6 @@ function Chat({
   // The header badge and the usable gate are the chat's own measurement of the assistant addressed
   // (its `/health`); a site words the badge with `connectionLabels`.
   connectionLabels,
-  // What the caller may do with THIS assistant: see proposed actions, and run them without
-  // confirming. The site asks the assistant it talks to.
-  canSeeActions = false, canUseActions = false,
   // Review of someone else's conversation: `loadTranscript(hostId, conversationId)` reads it, and
   // `loadReviewAttachment(hostId, conversationId, attachment)` (a Promise of a Blob) one of its
   // attachments, the conversation named as the site's review listing names it. Absent ⇒ the surface
@@ -387,9 +377,6 @@ function Chat({
   triggers = "hey assistant, hay assistant",
   // What the empty screen says when there is no assistant to talk to.
   noAssistant = "No assistant is available right now.",
-  // The auto-run switch's tooltip: `locked` when this caller may not turn it on, and `on` / `off`
-  // where a product words them apart from `toggleCopy.actions`.
-  autorunHint = { locked: "Auto-run is not available to you" },
   renderEntry, renderCards, turnExtras,
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
@@ -470,14 +457,10 @@ function Chat({
   }, [asPage]);
 
 
-  // Thinking and auto-run are the CONVERSATION's, held by the assistant and read by the turn — so these
-  // are a mirror of what the assistant last told us, never the value the turn runs on. Auto-run is
-  // deliberately per-conversation: it is the one switch that skips the confirmation gate, and a
-  // preference that followed the person around would arm chats they were not looking at.
+  // Thinking is the CONVERSATION's, held by the assistant and read by the turn, so this is a mirror of
+  // what the assistant last told us, never the value the turn runs on.
   const active = convos.find(c => c.id === activeId) || null;
   const thinkOn = !!(active && active.think);
-  const actionsOn = !!(active && active.autorun);
-  const autoAcceptActive = actionsOn && canUseActions;
   // Whether the open conversation's transcript is known to be behind — set when the assistant says its log
   // grew somewhere else. Read as a scalar so the detail effect can depend on it without depending on
   // the whole conversation list.
@@ -487,11 +470,10 @@ function Chat({
   // a toggle asked for is not a toggle granted, and showing the asked-for value would report a
   // change that may not have happened.
   const applySwitch = React.useCallback((convId, toggle, on) => {
-    const field = toggle === "thinking" ? "think" : "autorun";
     const label = toggleCopy[toggle][on ? "on" : "off"];
     setConvos(prev => prev.map(c => c.id !== convId ? c : {
       ...c,
-      [field]: on,
+      think: on,
       messages: c.messages.length > 0
         ? [...c.messages, { role: "toggle", toggle, on, label, at: Date.now() }]
         : c.messages,
@@ -938,21 +920,18 @@ function Chat({
       // Say it in the transcript too, not only on the toggle. A switch moved elsewhere changes what
       // the NEXT turn on this conversation does, and a toggle sliding over on its own reads as a
       // glitch — the same line the surface that moved it wrote is what makes it an event that
-      // happened. Which switch moved is derived by diffing: the frame states where BOTH now stand
-      // (so a client applying it lands where a listing would), not which one was touched.
+      // happened. The frame states where the switch now stands, so a client applying it lands where a
+      // listing would.
       setConvos(prev => prev.map(c => {
         if (c.id !== id) return c;
-        const next = { ...c, think: !!evt.think, autorun: !!evt.autorun };
+        const on = !!evt.think;
+        const next = { ...c, think: on };
         // Only a conversation whose value this surface already knew can have seen it change; the
         // first read of a switch is not somebody moving it.
-        const moved = /** @type {["thinking" | "actions", "think" | "autorun", boolean][]} */ ([
-          ["thinking", "think", !!evt.think],
-          ["actions", "autorun", !!evt.autorun],
-        ]).filter(([, field, on]) => typeof c[field] === "boolean" && c[field] !== on);
-        if (moved.length && c.messages.length > 0) {
-          next.messages = [...c.messages, ...moved.map(([toggle, , on]) => ({
-            role: "toggle", toggle, on, label: toggleCopy[toggle][on ? "on" : "off"], at: Date.now(),
-          }))];
+        if (typeof c.think === "boolean" && c.think !== on && c.messages.length > 0) {
+          next.messages = [...c.messages, {
+            role: "toggle", toggle: "thinking", on, label: toggleCopy.thinking[on ? "on" : "off"], at: Date.now(),
+          }];
         }
         return next;
       }));
@@ -1113,7 +1092,7 @@ function Chat({
     // is why `busy` is a dependency.
     const wantsHistory = (c.remote && !c.loaded && !(c.messages && c.messages.length > 0))
       || (c.stale && !busy);
-    const wantsSwitches = typeof c.think !== "boolean" || typeof c.autorun !== "boolean";
+    const wantsSwitches = typeof c.think !== "boolean";
     if (!wantsHistory && !wantsSwitches) return;
 
     let cancelled = false;
@@ -1122,7 +1101,7 @@ function Chat({
         if (cancelled) return;
         setConvos(prev => prev.map((x) => {
           if (x.id !== c.id) return x;
-          const next = { ...x, think: !!(data && data.think), autorun: !!(data && data.autorun) };
+          const next = { ...x, think: !!(data && data.think) };
           if (data && data.branchedFrom) next.branchedFrom = data.branchedFrom;
           return wantsHistory
             ? { ...next, messages: scaffoldConversation(data, profile), loaded: true, stale: false }
@@ -1375,9 +1354,9 @@ function Chat({
         : (text || "[The user sent a voice note; transcription was unavailable.]");
       // Whatever the product has open that the turn should see (a draft under review).
       const extras = turnExtras ? turnExtras() : null;
-      // Thinking and auto-run are NOT sent: they are the conversation's, held by the assistant and
-      // read when the turn runs. Sending them would let this browser contradict what the conversation
-      // carries — and two surfaces on one conversation would then disagree about what it is set to.
+      // Thinking is NOT sent: it is the conversation's, held by the assistant and read when the turn
+      // runs. Sending it would let this browser contradict what the conversation carries, and two
+      // surfaces on one conversation would then disagree about what it is set to.
       await clientFor(assistantHost.id).turn(
         { prompt, answers, conversationId: convId, ...extras, speak: speakRef.current || undefined,
           attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined },
@@ -1711,7 +1690,7 @@ function Chat({
       const data = await client.conversation(adopted.id);
       branch = {
         ...adopted, loaded: true, stale: false,
-        think: !!(data && data.think), autorun: !!(data && data.autorun),
+        think: !!(data && data.think),
         branchedFrom: (data && data.branchedFrom) || adopted.branchedFrom,
         messages: scaffoldConversation(data, profile),
       };
@@ -1752,8 +1731,8 @@ function Chat({
     }
 
     // A switch answers the state it now stands at — which is what lands, not what was asked for.
-    if (typeof result.state === "boolean" && (name === "think" || name === "autorun")) {
-      applySwitch(convId, name === "think" ? "thinking" : "actions", result.state);
+    if (typeof result.state === "boolean" && name === "think") {
+      applySwitch(convId, "thinking", result.state);
       return;
     }
 
@@ -1784,10 +1763,9 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, applySwitch]);
 
-  // The composer's two buttons are the same commands the popover offers, so a click and a typed
+  // The composer's switch is the same command the popover offers, so a click and a typed
   // `/think on` travel one path and cannot disagree about what the conversation is set to.
   const toggleThinking = () => runCommand("think", thinkOn ? "off" : "on", activeId);
-  const toggleActions  = () => runCommand("autorun", actionsOn ? "off" : "on", activeId);
 
   const compactActive = React.useCallback(async () => {
     if (!assistantHost || !activeId) return { compacted: false };
@@ -2256,11 +2234,6 @@ function Chat({
     : handsFree
       ? `Listening. Say “${firstTrigger}” and your request; the answer is read aloud.`
       : `Talk without touching the screen: say “${firstTrigger}” and your request.`;
-  const autorunTip = !canUseActions
-    ? autorunHint.locked
-    : autoAcceptActive
-      ? (autorunHint.on || toggleCopy.actions.on)
-      : (autorunHint.off || toggleCopy.actions.off);
 
   const [railOpen, setRailOpen] = React.useState(false);
   const railWrapRef = React.useRef(null);
@@ -2671,7 +2644,7 @@ function Chat({
                 {assistantHost && (
                   <div className="k-chat-composer__opts">
                     <IconButton ref={optsRef} icon="sliders-horizontal" variant="ghost" size="sm"
-                      label={"Chat options" + ([thinkOn && "Thinking on", speak && "Read aloud on", handsFree && "Hands-free on", autoAcceptActive && "Auto-run on"]
+                      label={"Chat options" + ([thinkOn && "Thinking on", speak && "Read aloud on", handsFree && "Hands-free on"]
                         .filter(Boolean).map((s, i) => (i ? ", " : ": ") + s).join(""))}
                       title="Chat options"
                       aria-haspopup="dialog" aria-expanded={optsOpen} onClick={() => setOptsOpen(o => !o)} />
@@ -2679,7 +2652,6 @@ function Chat({
                       {thinkOn && <i className="k-chat-composer__dot" />}
                       {speak && <i className="k-chat-composer__dot" />}
                       {handsFree && <i className="k-chat-composer__dot" />}
-                      {autoAcceptActive && <i className="k-chat-composer__dot k-chat-composer__dot--warn" />}
                     </span>
                   </div>
                 )}
@@ -2756,13 +2728,6 @@ function Chat({
                 <Icon name={handsFreeState === "denied" ? "mic-off" : "audio-lines"} size={14} className="k-chat-menu__icon" />
                 <span className="k-chat-menu__label">Hands-free</span>
                 <Toggle on={handsFree} label="Hands-free" onChange={toggleHandsFree} />
-              </div>
-            )}
-            {canSeeActions && (
-              <div className="k-chat-menu__row k-chat-menu__row--warn" title={autorunTip}>
-                <Icon name="zap" size={14} className="k-chat-menu__icon" />
-                <span className="k-chat-menu__label">Auto-run</span>
-                <Toggle on={autoAcceptActive} label="Auto-run" disabled={!canUseActions} onChange={toggleActions} />
               </div>
             )}
             {/* Compacting is offered here, beside how full the conversation is, whenever there is a
