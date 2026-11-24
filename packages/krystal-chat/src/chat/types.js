@@ -4,8 +4,9 @@
 //
 // Three families live here:
 //
-//  - the wire contract's frames and bodies, field names exactly as `reference/assistant-wire-contract.md`
-//    states them (turn frames, event-stream frames, conversations, attachments, memory, commands, push);
+//  - the wire contract's frames and bodies: a turn's frames and the event stream's are the harness's own,
+//    field names exactly as `tks-assistant/docs/harness-protocol.md` writes them, and the rest as
+//    `reference/assistant-wire-contract.md` states them (conversations, attachments, memory, commands, push);
 //  - the transcript this chat holds: a conversation and its messages, built from frames by
 //    `reduceTurnFrame` and from stored entries by `scaffoldHistory`;
 //  - what a site passes in: the `profile`, the slots and the badge's words.
@@ -21,19 +22,21 @@ export {};
  * @property {number} [usedTokens] tokens the conversation occupies in it
  */
 
-/** @typedef {{ type: "turn.started", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number }} TurnStartedFrame */
+/** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number }} TurnAdmittedFrame */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
-/** @typedef {{ type: "tool.start", seq?: number, id: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartFrame */
-/** @typedef {{ type: "progress", seq?: number, id?: string | number, tool?: string, label: string, status: "active", key?: string }} ProgressFrame */
-/** @typedef {{ type: "tool.result", seq?: number, id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError?: boolean, refused?: boolean }} ToolResultFrame */
-/** @typedef {{ type: "proposal", seq?: number, id?: string | number, tool?: string, handle: string, verb: string, subject: string, target: string, summary: string, expiresAt: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], conversationId?: string }} ProposalFrame */
-/** @typedef {{ type: "question", seq?: number, id?: string | number, questions: Question[] }} QuestionFrame */
-/** @typedef {{ type: "permission.asked", seq?: number, id: string, requestId: string, tool: string, permission: string, patterns: string[], always: string[], title: string, summary?: string, edits?: ChangeEdit[], conversationId?: string, turnId?: string }} PermissionAskedFrame */
-/** @typedef {{ type: "permission.replied", seq?: number, id?: string, requestId: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string }} PermissionRepliedFrame */
+/** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
+/** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame */
+/** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
+/** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean }} ToolResultFrame */
+/** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
+/** @typedef {{ type: "tool.confirmation", seq?: number, callId?: string | number, tool?: string, confirmation: Confirmation }} ToolConfirmationFrame */
+/** @typedef {{ type: "question", seq?: number, callId?: string | number, questions: Question[] }} QuestionFrame */
+/** @typedef {{ type: "permission.asked", seq?: number, request: PermissionRequest, conversationId?: string, turnId?: string }} PermissionAskedFrame */
+/** @typedef {{ type: "permission.replied", seq?: number, requestId: string, callId?: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string }} PermissionRepliedFrame */
 /** @typedef {{ type: "image.queued", seq?: number, imageId: string, conversationId: string, place: number }} ImageQueuedFrame */
 /** @typedef {{ type: "image.progress", seq?: number, imageId: string, conversationId: string, step: number, of: number }} ImageProgressFrame */
 /** @typedef {{ type: "image.ready", seq?: number, imageId: string, conversationId: string, image: ImageInfo }} ImageReadyFrame */
@@ -41,12 +44,12 @@ export {};
 /** @typedef {{ type: "image.kept" | "image.discarded", seq?: number, imageId: string, conversationId: string }} ImageDecidedFrame */
 /** @typedef {ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame} ImageCourseFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
-/** @typedef {{ type: "error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} ErrorFrame */
-/** @typedef {{ type: "done", seq?: number, text: string, completedAt?: string, usage?: Usage, turnId?: number }} DoneFrame */
+/** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} TurnErrorFrame */
+/** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number }} TurnFinalFrame */
 
 /**
- * A product's own proposal frame (a drafted blueprint, a file change), read beside the contract's
- * `proposal`. `subject` is `{ id, resource? }` here and a string on the contract's frame.
+ * A product's own proposal frame (a drafted blueprint, a file change), read beside the harness's
+ * `tool.confirmation`. `subject` is `{ id, resource? }` here and a string on the harness's frame.
  * @typedef {object} CommandProposedFrame
  * @property {"command.proposed"} type
  * @property {string} verb
@@ -78,10 +81,11 @@ export {};
 
 /**
  * Every frame a turn stream delivers to `onEvent`.
- * @typedef {TurnStartedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
- *   | ToolStartFrame | ProgressFrame | ToolResultFrame | ProposalFrame | QuestionFrame | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
+ * @typedef {TurnAdmittedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
+ *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
+ *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
- *   | ErrorFrame | DoneFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame} Frame
+ *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame} Frame
  */
 
 /**
@@ -123,14 +127,15 @@ export {};
 /** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" }} EventTurnEnded */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
-/** @typedef {{ type: "proposal.staged" | "proposal.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventProposal */
-/** @typedef {{ type: "proposal.resolved", seq?: number, origin?: string, conversationId: string, handle: string, status: "confirmed" | "declined" | "expired" | "failed", result?: string, at?: number }} EventProposalResolved */
+/** @typedef {{ type: "confirmation.pending", seq?: number, origin?: string, conversationId: string, confirmation: Confirmation }} EventConfirmationPending */
+/** @typedef {{ type: "confirmation.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventConfirmationRunning */
+/** @typedef {{ type: "confirmation.resolved", seq?: number, origin?: string, conversationId: string, handle: string, resolution: Resolution }} EventConfirmationResolved */
 
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventProposal
- *   | EventProposalResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventConfirmationPending
+ *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
  */
 
 // ---------- conversations on the wire ----------
@@ -957,7 +962,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<OpenTurn[]>} turns
  * @property {(turnId: string, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal, after?: number }) => Promise<void>} follow reads a turn another surface opened
  * @property {(turnId: string) => Promise<null>} stopTurn sent once
- * @property {(body: TurnRequest, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal }) => Promise<void>} turn streams frames until the terminal `done` or `error`
+ * @property {(body: TurnRequest, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal }) => Promise<void>} turn streams frames until the terminal `turn.final` or `turn.error`
  * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once
  * @property {(opts?: CallOptions) => Promise<PermissionList>} [permissions] what the person's turns may do without asking; a client without it offers no Permissions page
  * @property {(id: string) => Promise<null>} [removeApproval] withdraws a saved approval; sent once

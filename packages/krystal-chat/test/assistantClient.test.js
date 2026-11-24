@@ -156,13 +156,13 @@ describe("assistant client: the turn stream", () => {
   it("delivers frames in order and ends on done", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
-      { type: "turn.started", seq: 1, turnId: "t1", conversationId: "c" },
+      { type: "turn.admitted", seq: 1, turnId: "t1", conversationId: "c" },
       frames("text.delta", "Hel", 2), frames("text.delta", "lo", 3),
-      { type: "done", seq: 4, text: "Hello", turnId: 7 },
+      { type: "turn.final", seq: 4, text: "Hello", recordId: 7 },
     ]));
     const got = [];
     await client.turn({ prompt: "hi", conversationId: "c" }, { onEvent: (f) => got.push(f.type) });
-    expect(got).toEqual(["turn.started", "text.delta", "text.delta", "done"]);
+    expect(got).toEqual(["turn.admitted", "text.delta", "text.delta", "turn.final"]);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/a/turn");
     expect(init.headers.Accept).toBe("text/event-stream");
@@ -175,13 +175,13 @@ describe("assistant client: the turn stream", () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock
       .mockResolvedValueOnce(sse([
-        { type: "turn.started", seq: 1, turnId: "t 1", conversationId: "c" },
+        { type: "turn.admitted", seq: 1, turnId: "t 1", conversationId: "c" },
         frames("text.delta", "Hel", 2),
       ], { drop: true }))
       .mockResolvedValueOnce(sse([
         frames("text.delta", "Hel", 2),
         frames("text.delta", "lo", 3),
-        { type: "done", seq: 4, text: "Hello", turnId: 7 },
+        { type: "turn.final", seq: 4, text: "Hello", recordId: 7 },
       ]));
     const got = [];
     await client.turn({ prompt: "hi" }, { onEvent: (f) => got.push(f.seq) });
@@ -208,23 +208,23 @@ describe("assistant client: the turn stream", () => {
   it("ends with an AbortError when the turn was cancelled", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
-      { type: "turn.started", seq: 1, turnId: "t1" },
-      { type: "error", seq: 2, code: "cancelled", message: "Stopped." },
+      { type: "turn.admitted", seq: 1, turnId: "t1" },
+      { type: "turn.error", seq: 2, code: "cancelled", message: "Stopped." },
     ]));
     const got = [];
     await expect(client.turn({ prompt: "hi" }, { onEvent: (f) => got.push(f.type) })).rejects.toMatchObject({ name: "AbortError" });
-    expect(got).toEqual(["turn.started"]);
+    expect(got).toEqual(["turn.admitted"]);
   });
 
   it("delivers a failed turn's error frame and resolves", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValue(sse([
-      { type: "turn.started", seq: 1, turnId: "t1" },
-      { type: "error", seq: 2, code: "assistant_failed", message: "No model." },
+      { type: "turn.admitted", seq: 1, turnId: "t1" },
+      { type: "turn.error", seq: 2, code: "assistant_failed", message: "No model." },
     ]));
     const got = [];
     await client.turn({ prompt: "hi" }, { onEvent: (f) => got.push(f) });
-    expect(got[1]).toMatchObject({ type: "error", message: "No model." });
+    expect(got[1]).toMatchObject({ type: "turn.error", message: "No model." });
   });
 
   it("throws the refusal before the first byte with its code and sentence", async () => {
@@ -250,13 +250,13 @@ describe("assistant client: the turn stream", () => {
       start(c) {
         c.enqueue(enc.encode(": keepalive\n\n"));
         c.enqueue(enc.encode('data: {"type":"future.frame","seq":1,"x":1}\n\n'));
-        c.enqueue(enc.encode('data: {"type":"done","seq":2,"text":"ok"}\n\n'));
+        c.enqueue(enc.encode('data: {"type":"turn.final","seq":2,"text":"ok"}\n\n'));
         c.close();
       },
     }), { status: 200 }));
     const got = [];
     await client.turn({ prompt: "hi" }, { onEvent: (f) => got.push(f.type) });
-    expect(got).toEqual(["future.frame", "done"]);
+    expect(got).toEqual(["future.frame", "turn.final"]);
   });
 });
 

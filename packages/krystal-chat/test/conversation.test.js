@@ -30,7 +30,7 @@ describe("reduceTurnFrame", () => {
   });
 
   it("marks a turn queued behind another, and clears the wait on the next frame", () => {
-    let out = run([bubble()], [{ type: "turn.started", queuedBehind: "t0", ahead: 2 }]);
+    let out = run([bubble()], [{ type: "turn.admitted", queuedBehind: "t0", ahead: 2 }]);
     expect(out[0].waiting).toBe(2);
     out = run(out, [{ type: "text.delta", text: "go" }]);
     expect(out[0].waiting).toBeUndefined();
@@ -48,11 +48,11 @@ describe("reduceTurnFrame", () => {
 
   it("runs a tool from start to result, naming it by its title, else its label, else its name", () => {
     const out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "server_console", arguments: { server: "DeepCave", run: 0 },
+      { type: "tool.started", callId: "1", tool: "server_console", arguments: { server: "DeepCave", run: 0 },
         title: "Console of DeepCave, run 0", class: "read" },
-      { type: "tool.start", id: "2", tool: "list_servers", label: "Listing servers" },
-      { type: "tool.start", id: "3", tool: "get_status" },
-      { type: "tool.result", id: "1", tool: "server_console", summary: "212 lines of the console", outcome: "212 lines", durationMs: 600 },
+      { type: "tool.started", callId: "2", tool: "list_servers", label: "Listing servers" },
+      { type: "tool.started", callId: "3", tool: "get_status" },
+      { type: "tool.success", callId: "1", tool: "server_console", text: "212 lines of the console", outcome: "212 lines", durationMs: 600 },
     ]);
     expect(out[0].tools[0]).toEqual({
       id: "1", tool: "server_console", label: "Console of DeepCave, run 0", values: ["DeepCave", "0"], cls: "read",
@@ -65,10 +65,10 @@ describe("reduceTurnFrame", () => {
 
   it("settles a failed call as failed and one turned away before it ran as refused", () => {
     const out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "read_file" },
-      { type: "tool.start", id: "2", tool: "change_setting" },
-      { type: "tool.result", id: "1", tool: "read_file", summary: "There is no folder 'saves/worlds'.", isError: true },
-      { type: "tool.result", id: "2", tool: "change_setting", summary: "Not allowed.", isError: true, refused: true },
+      { type: "tool.started", callId: "1", tool: "read_file" },
+      { type: "tool.started", callId: "2", tool: "change_setting" },
+      { type: "tool.failed", callId: "1", tool: "read_file", text: "There is no folder 'saves/worlds'." },
+      { type: "tool.failed", callId: "2", tool: "change_setting", text: "Not allowed.", refused: true },
     ]);
     expect(out[0].tools.map((t) => t.state)).toEqual(["failed", "refused"]);
     expect(out[0].tools[0].startedAt).toBeUndefined();
@@ -76,9 +76,9 @@ describe("reduceTurnFrame", () => {
 
   it("draws a result whose start it never saw from the result alone, and no row for a question", () => {
     const out = run([bubble()], [
-      { type: "tool.result", id: "9", tool: "web_search", summary: "5 results", outcome: "5 results" },
-      { type: "tool.start", id: "q", tool: "ask_question", arguments: { questions: [] } },
-      { type: "tool.result", id: "q", tool: "ask_question", summary: "Asked." },
+      { type: "tool.success", callId: "9", tool: "web_search", text: "5 results", outcome: "5 results" },
+      { type: "tool.started", callId: "q", tool: "ask_question", arguments: { questions: [] } },
+      { type: "tool.success", callId: "q", tool: "ask_question", text: "Asked." },
     ]);
     expect(out[0].tools).toEqual([
       { id: "9", tool: "web_search", label: "Web search", values: [], state: "done", summary: "5 results", outcome: "5 results" },
@@ -87,7 +87,7 @@ describe("reduceTurnFrame", () => {
 
   it("marks a loaded skill with its name and the file it read", () => {
     const out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "use_skill", arguments: { name: "troubleshoot", file: "references/corekeeper.md" } },
+      { type: "tool.started", callId: "1", tool: "use_skill", arguments: { name: "troubleshoot", file: "references/corekeeper.md" } },
     ]);
     expect(out[0].tools[0].skill).toEqual({ name: "troubleshoot", file: "references/corekeeper.md" });
   });
@@ -95,25 +95,25 @@ describe("reduceTurnFrame", () => {
   it("holds a card back until done, then moves it below the answer", () => {
     const profile = { ...{ adaptCard: (r) => ({ kind: "card", tool: r.tool }), proposalLabel: (v) => v, proposal: () => ({}), verdict: () => ({}) } };
     let out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "t" },
-      { type: "tool.result", id: "1", tool: "t", summary: "s", result: { tool: "t" } },
+      { type: "tool.started", callId: "1", tool: "t" },
+      { type: "tool.success", callId: "1", tool: "t", text: "s", card: { tool: "t" } },
       { type: "text.delta", text: "answer" },
     ], profile);
     expect(out[0].cards).toBeUndefined();
     expect(out[0].pendingCards).toEqual([{ kind: "card", tool: "t" }]);
-    out = run(out, [{ type: "done", text: "answer", completedAt: "2026-10-14T10:00:00Z", turnId: 12, usage: { in: 1 } }], profile);
+    out = run(out, [{ type: "turn.final", text: "answer", recordId: 12, usage: { in: 1 } }], profile);
     expect(out[0].cards).toEqual([{ kind: "card", tool: "t" }]);
     expect(out[0].pendingCards).toBeUndefined();
-    expect(out[0]).toMatchObject({ content: "answer", turnId: 12, usage: { in: 1 }, ts: Date.parse("2026-10-14T10:00:00Z") });
+    expect(out[0]).toMatchObject({ content: "answer", turnId: 12, usage: { in: 1 }, ts: expect.any(Number) });
   });
 
   it("takes the memory the assistant wrote or forgot as a note, never as a product's card", () => {
     const adaptCard = vi.fn(() => ({ kind: "card" }));
     const profile = { adaptCard, proposalLabel: (v) => v, proposal: () => ({}), verdict: () => ({}) };
     const out = run([bubble()], [
-      { type: "tool.result", id: "1", tool: "remember", summary: "Remembered", result: { kind: "memory", action: "remembered", key: "drink", summary: "Prefers tea." } },
-      { type: "tool.result", id: "2", tool: "forget", summary: "Forgotten", result: { kind: "memory", action: "forgotten", key: "old", summary: "Likes coffee." } },
-      { type: "done", text: "ok" },
+      { type: "tool.success", callId: "1", tool: "remember", text: "Remembered", card: { kind: "memory", action: "remembered", key: "drink", summary: "Prefers tea." } },
+      { type: "tool.success", callId: "2", tool: "forget", text: "Forgotten", card: { kind: "memory", action: "forgotten", key: "old", summary: "Likes coffee." } },
+      { type: "turn.final", text: "ok" },
     ], profile);
     expect(out[0].memories).toEqual([
       { action: "remembered", key: "drink", summary: "Prefers tea." },
@@ -125,9 +125,9 @@ describe("reduceTurnFrame", () => {
 
   it("falls back to the summary alone for a tool whose result the product draws no card for", () => {
     const out = run([bubble()], [
-      { type: "tool.start", id: "1", tool: "novel" },
-      { type: "tool.result", id: "1", tool: "novel", summary: "did it", result: { shape: "unknown" } },
-      { type: "done", text: "ok" },
+      { type: "tool.started", callId: "1", tool: "novel" },
+      { type: "tool.success", callId: "1", tool: "novel", text: "did it", card: { shape: "unknown" } },
+      { type: "turn.final", text: "ok" },
     ]);
     expect(out[0].cards).toBeUndefined();
     expect(out[0].tools[0].summary).toBe("did it");
@@ -135,35 +135,36 @@ describe("reduceTurnFrame", () => {
 
   it("keys a stepping tool's progress by key or by call and words, checking earlier steps off", () => {
     const out = run([bubble()], [
-      { type: "progress", id: "1", label: "Draft" },
-      { type: "progress", id: "1", label: "Verify" },
-      { type: "progress", id: "1", label: "Draft" },
+      { type: "tool.progress", callId: "1", text: "Draft" },
+      { type: "tool.progress", callId: "1", text: "Verify" },
+      { type: "tool.progress", callId: "1", text: "Draft" },
     ]);
     expect(out[0].steps.map((s) => [s.label, s.status])).toEqual([["Draft", "active"], ["Verify", "done"]]);
     const keyed = run([bubble()], [
-      { type: "progress", key: "a", label: "One" },
-      { type: "progress", key: "a", label: "One again" },
+      { type: "tool.progress", key: "a", text: "One" },
+      { type: "tool.progress", key: "a", text: "One again" },
     ]);
     expect(keyed[0].steps).toEqual([{ key: "a", label: "One again", status: "active" }]);
   });
 
   it("checks off active steps when the turn errors or ends", () => {
-    const stepping = [{ type: "progress", id: "1", label: "Draft" }];
-    expect(run([bubble()], [...stepping, { type: "done", text: "ok" }])[0].steps[0].status).toBe("done");
-    const errored = run([bubble({ content: "partial" })], [...stepping, { type: "error", code: "assistant_failed", message: "No model." }]);
+    const stepping = [{ type: "tool.progress", callId: "1", text: "Draft" }];
+    expect(run([bubble()], [...stepping, { type: "turn.final", text: "ok" }])[0].steps[0].status).toBe("done");
+    const errored = run([bubble({ content: "partial" })], [...stepping, { type: "turn.error", code: "assistant_failed", message: "No model." }]);
     expect(errored[0]).toMatchObject({ error: true, errorText: "No model.", content: "partial" });
     expect(errored[0].steps[0].status).toBe("done");
   });
 
   it("states a default reason when an error frame carries none", () => {
-    expect(run([bubble()], [{ type: "error" }])[0].errorText).toBe("The assistant failed.");
+    expect(run([bubble()], [{ type: "turn.error" }])[0].errorText).toBe("The assistant failed.");
   });
 
   it("places a proposal before the live bubble, as the card a stored conversation restates", () => {
-    const frame = {
-      type: "proposal", id: "p1", tool: "restart", handle: "a".repeat(32), verb: "restart_server",
+    const confirmation = {
+      handle: "a".repeat(32), verb: "restart_server",
       subject: "factorio", target: "Factorio", summary: "Restart Factorio?", expiresAt: "2026-10-14T11:00:00Z",
     };
+    const frame = { type: "tool.confirmation", callId: "p1", tool: "restart", confirmation };
     const out = run([{ role: "user", content: "restart it" }, bubble()], [frame]);
     expect(out.map((m) => m.role)).toEqual(["user", "command", "assistant"]);
     expect(out[1]).toMatchObject({
@@ -171,16 +172,16 @@ describe("reduceTurnFrame", () => {
     });
     const { cmdId: _a, ...live } = out[1];
     const { cmdId: _b, ...stored } = waitingProposal({
-      verb: frame.verb, subject: frame.subject, target: frame.target, summary: frame.summary, handle: frame.handle, expiresAt: frame.expiresAt,
+      verb: confirmation.verb, subject: confirmation.subject, target: confirmation.target, summary: confirmation.summary, handle: confirmation.handle, expiresAt: confirmation.expiresAt,
     });
     expect(live).toEqual(stored);
   });
 
   it("places questions before the bubble and keeps them and proposals ahead of the answer at done", () => {
     const out = run([{ role: "user", content: "?" }, bubble()], [
-      { type: "question", id: "q", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
-      { type: "proposal", handle: "h", verb: "v" },
-      { type: "done", text: "Choose." },
+      { type: "question", callId: "q", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
+      { type: "tool.confirmation", confirmation: { handle: "h", verb: "v" } },
+      { type: "turn.final", text: "Choose." },
     ]);
     expect(out.map((m) => m.role)).toEqual(["user", "assistant", "question", "command"]);
     expect(out[1].content).toBe("Choose.");

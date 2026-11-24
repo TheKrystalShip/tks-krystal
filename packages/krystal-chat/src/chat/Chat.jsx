@@ -79,8 +79,8 @@ import { useConversationStream } from "./useConversationStream.js";
 const HISTORY_REFETCH_DEBOUNCE_MS = 500;
 
 const TURN_FRAMES = new Set([
-  "text.delta", "text.reset", "thinking.delta", "tool.start", "tool.result", "progress",
-  "command.proposed", "proposal", "question", "permission.asked", "permission.replied", "context.compacting", "done", "error",
+  "text.delta", "text.reset", "thinking.delta", "tool.started", "tool.success", "tool.failed", "tool.progress",
+  "command.proposed", "tool.confirmation", "question", "permission.asked", "permission.replied", "context.compacting", "turn.final", "turn.error",
   // The course of a picture the turn's call is drawing.
   "image.queued", "image.progress", "image.ready", "image.failed",
   // One sentence of the reply, spoken. Handled as a side effect rather than through the message
@@ -877,8 +877,8 @@ function Chat({
       // this stream, which is why an attach always precedes them.
       if (!liveTurnRef.current || ownTurnRef.current === liveTurnRef.current.turnId) return;
       applyTurnFrame(liveTurnRef.current.conversationId, evt);
-      if (evt.type === "done") picsRef.current.reload();
-      if (evt.type === "done" || evt.type === "error") {
+      if (evt.type === "turn.final") picsRef.current.reload();
+      if (evt.type === "turn.final" || evt.type === "turn.error") {
         setConvos(prev => prev.map(c => c.id !== liveTurnRef.current.conversationId ? c : {
           ...c,
           messages: c.messages.map(m => (m.live ? { ...m, live: false } : m)),
@@ -895,12 +895,12 @@ function Chat({
 
     // A proposal somebody else's surface is deciding, or decided: the card follows it. One that is not
     // on this surface's screen is restated by the conversation's next read.
-    if (evt.type === "proposal.staged") {
+    if (evt.type === "confirmation.pending") {
       if (ownActivity(id)) return;
       setConvos(prev => prev.map(c => (c.id === id && !c.messages.some(m => m.live) ? { ...c, stale: true } : c)));
       return;
     }
-    if (evt.type === "proposal.running") {
+    if (evt.type === "confirmation.running") {
       // A proposal running was confirmed; a change or an edit running is being kept or undone.
       setConvos(prev => prev.map(c => c.id !== id ? c : {
         ...c,
@@ -909,9 +909,9 @@ function Chat({
       }));
       return;
     }
-    if (evt.type === "proposal.resolved") {
+    if (evt.type === "confirmation.resolved") {
       setConvos(prev => prev.map(c => c.id !== id ? c : {
-        ...c, messages: settleProposal(c.messages, evt.handle, evt, profile),
+        ...c, messages: settleProposal(c.messages, evt.handle, evt.resolution, profile),
       }));
       return;
     }
@@ -1040,7 +1040,7 @@ function Chat({
       signal: ctrl.signal,
       onEvent: (ev) => {
         // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap.
-        if (ev.type === "turn.started" || ev.type === "audio.delta" || ev.type === "log.gap") return;
+        if (ev.type === "turn.admitted" || ev.type === "audio.delta" || ev.type === "log.gap") return;
         setConvos(prev => prev.map(c =>
           c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
       },
@@ -1299,7 +1299,7 @@ function Chat({
     // surface that asked for the turn would render it twice.
     const applyFrame = (ev) => {
       // The turn is addressed from here on: Stop reaches it by this id.
-      if (ev.type === "turn.started") {
+      if (ev.type === "turn.admitted") {
         ownTurnRef.current = ev.turnId;
         ownTurnIdRef.current = ev.turnId;
         setLiveTurn({ conversationId: convId, turnId: ev.turnId, state: "running", queued: [] });
@@ -1342,7 +1342,7 @@ function Chat({
           c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c);
         // A branch's finished turn is what lists it under the message it was sent from, so the original
         // this browser holds is behind from here and is read again when it is next opened.
-        const here = ev.type === "done" ? next.find(c => c.id === convId) : null;
+        const here = ev.type === "turn.final" ? next.find(c => c.id === convId) : null;
         const parent = here && here.branchedFrom && here.branchedFrom.conversationId;
         return parent ? next.map(c => (c.id === parent ? { ...c, stale: true } : c)) : next;
       });

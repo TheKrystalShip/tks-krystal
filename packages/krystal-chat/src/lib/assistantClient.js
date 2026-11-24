@@ -205,7 +205,7 @@ function createAssistantClient({ baseUrl, session }) {
     return payload;
   };
 
-  // POST /turn — the conversation itself. Frames stream until the terminal `done`/`error`.
+  // POST /turn — the conversation itself. Frames stream until the terminal `turn.final`/`turn.error`.
   //
   // A turn is a session at the assistant, not this request: when the connection drops before the
   // terminal frame, the turn is picked up again with `GET /turns/{id}/events?after=<seq>`, from the last
@@ -214,7 +214,7 @@ function createAssistantClient({ baseUrl, session }) {
   // a turn the assistant no longer holds, ends the call with a network error, so a surface reports a
   // turn that stopped rather than showing one that never finishes.
   //
-  // A turn the person stopped ends with an `error` frame coded `cancelled`; that is a stop, not a
+  // A turn the person stopped ends with a `turn.error` frame coded `cancelled`; that is a stop, not a
   // failure, so it surfaces as an AbortError. An abort of `signal` rethrows.
   /**
    * @param {{ body?: import("../chat/types.js").TurnRequest, turnId?: string, after?: number }} target a new turn's body, or the turn to follow
@@ -232,13 +232,14 @@ function createAssistantClient({ baseUrl, session }) {
     let stopped = false;             // the turn was cancelled
 
     const deliver = (evt) => {
-      if (typeof evt.seq === "number") {
+      // A gap is told whatever its position: it says where the frames after it begin.
+      if (typeof evt.seq === "number" && evt.type !== "log.gap") {
         if (evt.seq <= delivered) return;
         delivered = evt.seq;
       }
-      if (evt.type === "turn.started" && evt.turnId) turnId = evt.turnId;
-      if (evt.type === "done") ended = true;
-      if (evt.type === "error") {
+      if (evt.type === "turn.admitted" && evt.turnId) turnId = evt.turnId;
+      if (evt.type === "turn.final") ended = true;
+      if (evt.type === "turn.error") {
         ended = true;
         if (evt.code === "cancelled") { stopped = true; return; }
       }

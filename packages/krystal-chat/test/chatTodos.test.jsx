@@ -14,8 +14,8 @@ const working = list([A, "completed"], [B, "in_progress"], [C, "pending"], [D, "
 const settled = list([A, "completed"], [B, "completed"], [C, "completed"], [D, "cancelled"]);
 
 const write = (id, todos, outcome) => [
-  { type: "tool.start", id, tool: "todowrite", title: "Update the todo list" },
-  { type: "tool.result", id, tool: "todowrite", summary: "Todos updated", outcome, result: { todos } },
+  { type: "tool.started", callId: id, tool: "todowrite", title: "Update the todo list" },
+  { type: "tool.success", callId: id, tool: "todowrite", text: "Todos updated", outcome, card: { todos } },
 ];
 const run = (frames, from = [{ role: "user", content: "check my servers" }, { role: "assistant", content: "" }]) =>
   frames.reduce((m, f) => reduceTurnFrame(m, f), from);
@@ -37,8 +37,8 @@ describe("the todo list, read from the wire", () => {
 
   it("skips a call that failed and reads a status it does not know as pending", () => {
     const failed = [
-      { type: "tool.start", id: 3, tool: "todowrite" },
-      { type: "tool.result", id: 3, tool: "todowrite", summary: "bad", isError: true },
+      { type: "tool.started", callId: 3, tool: "todowrite" },
+      { type: "tool.failed", callId: 3, tool: "todowrite", text: "bad" },
     ];
     const messages = run([...write(1, working, "1 of 4 done"), ...failed]);
     expect(currentTodos(messages)).toEqual(working);

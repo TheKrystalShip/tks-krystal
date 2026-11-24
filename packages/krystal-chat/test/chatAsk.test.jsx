@@ -6,9 +6,13 @@ import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-const asked = (extra) => ({
-  type: "permission.asked", id: "c1", requestId: "r1", tool: "stop_server", permission: "stop_server",
-  patterns: ["valheim"], always: ["valheim"], title: "Stop Valheim", summary: "Players on it are disconnected.", ...extra,
+const asked = (extra, frame) => ({
+  type: "permission.asked",
+  ...frame,
+  request: {
+    callId: "c1", requestId: "r1", tool: "stop_server", permission: "stop_server",
+    patterns: ["valheim"], always: ["valheim"], title: "Stop Valheim", summary: "Players on it are disconnected.", ...extra,
+  },
 });
 const run = (messages, frames) => frames.reduce((m, f) => reduceTurnFrame(m, f), messages);
 const live = () => [{ role: "user", content: "stop it" }, { role: "assistant", content: "" }];
@@ -19,26 +23,31 @@ describe("an ask in the conversation", () => {
     expect(waiting.map((m) => m.role)).toEqual(["user", "ask", "assistant"]);
     expect(waiting[1]).toMatchObject({ requestId: "r1", title: "Stop Valheim", state: "open", summary: "Players on it are disconnected." });
 
-    const done = run(waiting, [{ type: "permission.replied", requestId: "r1", reply: "once" }, { type: "done", text: "Stopped." }]);
+    const done = run(waiting, [{ type: "permission.replied", requestId: "r1", reply: "once" }, { type: "turn.final", text: "Stopped." }]);
     expect(done.map((m) => m.role)).toEqual(["user", "assistant", "ask"]);
     expect(done[2].state).toBe("once");
   });
 
   it("is drawn once when the turn's stream and the person's event stream both tell of it", () => {
-    const out = run(live(), [asked(), asked({ conversationId: "conv", turnId: "t9" })]);
+    const out = run(live(), [asked(), asked({}, { conversationId: "conv", turnId: "t9" })]);
     expect(out.filter((m) => m.role === "ask")).toHaveLength(1);
+  });
+
+  it("names the turn it waits in when the person's event stream tells of it", () => {
+    const out = run(live(), [asked({}, { conversationId: "conv", turnId: "t9" })]);
+    expect(out.find((m) => m.role === "ask")).toMatchObject({ requestId: "r1", waitsIn: "t9" });
   });
 
   it("keeps what the person wrote with a rejection, and an unanswered ask ends with its turn", () => {
     const rejected = run(live(), [asked(), { type: "permission.replied", requestId: "r1", reply: "reject", message: "not now" }]);
     expect(rejected[1]).toMatchObject({ state: "reject", message: "not now" });
 
-    const ended = run(live(), [asked({ requestId: "r2" }), { type: "done", text: "" }]);
+    const ended = run(live(), [asked({ requestId: "r2" }), { type: "turn.final", text: "" }]);
     expect(ended.find((m) => m.role === "ask").state).toBe("ended");
   });
 
   it("settles from an answer that arrives after the person has said something else", () => {
-    const later = [...run(live(), [asked(), { type: "done", text: "" }]), { role: "user", content: "and?" }];
+    const later = [...run(live(), [asked(), { type: "turn.final", text: "" }]), { role: "user", content: "and?" }];
     // The turn ended with the ask open, so it reads as ended; an answer for an ask that is not open changes nothing.
     expect(reduceTurnFrame(later, { type: "permission.replied", requestId: "r1", reply: "once" })).toBe(later);
   });
@@ -110,7 +119,7 @@ describe("Chat answers an ask", () => {
       commands: vi.fn(() => Promise.resolve([])),
       turn: vi.fn((_body, { onEvent }) => new Promise(() => {
         emit = onEvent;
-        onEvent({ type: "turn.started", turnId: "t7", conversationId: "x" });
+        onEvent({ type: "turn.admitted", turnId: "t7", conversationId: "x" });
         onEvent(asked());
       })),
       reply,

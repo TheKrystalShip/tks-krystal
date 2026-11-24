@@ -1,5 +1,18 @@
 # Changelog
 
+## [20.0.0-dev.1]
+
+### Changed
+- **The chat reads the harness's frames.** A turn's stream and the person's event stream carry the frames the
+  assistant harness writes, relayed as they are, and `createAssistantClient`, `reduceTurnFrame` and `Chat` read
+  them under their names: `turn.admitted`, `tool.started`, `tool.progress` (its words in `text`), `tool.success`
+  and `tool.failed` (the model's words in `text`, the structured result in `card`), `tool.confirmation` (the
+  change under `confirmation`), `question` (its call in `callId`), `permission.asked` (the ask under `request`),
+  `turn.final` (the turn's record in `recordId`) and `turn.error`; the event stream's `confirmation.pending`,
+  `confirmation.running` and `confirmation.resolved` (its outcome under `resolution`). A turn's `done` frame
+  carries no `completedAt`: an answer is stamped when its `turn.final` arrives. The frame typedefs
+  (`Frame`, `EventFrame`) are the harness's.
+
 ## [19.0.0]
 
 ### Removed

@@ -10,7 +10,7 @@ function client(extra = {}) {
     health: () => Promise.resolve({ status: "ok", registered: true }),
     conversations: vi.fn(() => Promise.resolve([])),
     commands: vi.fn(() => Promise.resolve([])),
-    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "done", text: "sent", turnId: 1 }); }),
+    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "turn.final", text: "sent", recordId: 1 }); }),
     ...extra,
   };
   return new Proxy(impl, {

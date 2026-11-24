@@ -28,13 +28,15 @@ describe("the reducer and changes", () => {
   it("reads a change or an edit frame's kind and edits, and a frame without kind as a proposal", () => {
     const bubble = [{ role: "assistant", content: "", live: true }];
     const out = reduceTurnFrame(bubble, {
-      type: "proposal", handle: "h1", verb: "set", subject: "max-players", target: "Survival",
-      summary: "Set max-players of Survival", expiresAt: LATER, kind: "change", edits: [EDIT],
+      type: "tool.confirmation", confirmation: {
+        handle: "h1", verb: "set", subject: "max-players", target: "Survival",
+        summary: "Set max-players of Survival", expiresAt: LATER, kind: "change", edits: [EDIT],
+      },
     });
     expect(out[0]).toMatchObject({ role: "command", kind: "change", token: "h1", state: "proposed", edits: [EDIT] });
-    const edit = reduceTurnFrame(bubble, { type: "proposal", handle: "h3", verb: "edit", kind: "edit", edits: [EDIT] });
+    const edit = reduceTurnFrame(bubble, { type: "tool.confirmation", confirmation: { handle: "h3", verb: "edit", kind: "edit", edits: [EDIT] } });
     expect(edit[0]).toMatchObject({ kind: "edit", edits: [EDIT], state: "proposed" });
-    const plain = reduceTurnFrame(bubble, { type: "proposal", handle: "h2", verb: "restart", expiresAt: LATER });
+    const plain = reduceTurnFrame(bubble, { type: "tool.confirmation", confirmation: { handle: "h2", verb: "restart", expiresAt: LATER } });
     expect(plain[0].kind).toBe("proposal");
     expect(plain[0].edits).toBeUndefined();
   });
@@ -294,9 +296,9 @@ describe("a change on the row of the call that made it", () => {
   const thread = (messages, props = {}) => render(<ChatThread messages={messages} {...props} />);
 
   it("keeps the id of the call that made it, live and restated", () => {
-    const live = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "proposal", id: "c7", handle: "h", kind: "change", edits: [EDIT] });
+    const live = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "tool.confirmation", callId: "c7", confirmation: { handle: "h", kind: "change", edits: [EDIT] } });
     expect(live[0].toolId).toBe("c7");
-    const plain = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "proposal", id: "c8", handle: "p", verb: "restart" });
+    const plain = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "tool.confirmation", callId: "c8", confirmation: { handle: "p", verb: "restart" } });
     expect(plain[0].toolId).toBeUndefined();
     const out = scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "done", tools: [
       { tool: "server_status", summary: "up" },

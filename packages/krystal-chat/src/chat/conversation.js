@@ -2,12 +2,13 @@
 // how a stored conversation is rebuilt into one, and how this browser's list of conversations is
 // reconciled with the assistant's. Pure functions, no React.
 //
-// The vocabulary is the assistant wire contract's (`tks-assistant/docs/wire-contract.md`): `text.delta`,
-// `text.reset`, `tool.start`, `tool.result`, `proposal`, `question`, `done` and the rest. An assistant that
+// The vocabulary is the harness's (`tks-assistant/docs/harness-protocol.md`, relayed as it is by the assistant wire
+// contract, `tks-assistant/docs/wire-contract.md`): `text.delta`, `text.reset`, `tool.started`, `tool.success`,
+// `tool.failed`, `tool.confirmation`, `question`, `turn.final` and the rest. An assistant that
 // proposes through `command.proposed` is read as well. What a product shows for a tool's result or
 // names a proposed action is the product's, passed in as a `profile`:
 //
-//   adaptCard(result)    → a card to show under the answer, or null. `tool.result` frames and stored
+//   adaptCard(result)    → a card to show under the answer, or null. `tool.success` frames and stored
 //                          turns carry a structured `result`; a product that renders none returns null.
 //   proposalLabel(verb)  → the words a proposed action is offered with, when the frame carries no
 //                          `confirm` sentence of its own.
@@ -196,7 +197,7 @@ function memoryNote(card) {
   return { action: card.action, key: card.key, summary: typeof card.summary === "string" ? card.summary : card.key };
 }
 
-// Cards gathered from tool.result frames ride on `bubble.pendingCards` while the assistant is still
+// Cards gathered from tool.success and tool.failed frames ride on `bubble.pendingCards` while the assistant is still
 // streaming its answer, then move to `bubble.cards` when the turn ends (done/error/dropped). The card
 // stays hidden until the streamed text is complete, so the thread reads top-to-bottom (answer, then
 // evidence) instead of the card popping in above the growing text.
@@ -220,16 +221,16 @@ function withoutCompacting(bubble) {
 }
 
 // ---------- proposals ----------
-// An action a tool proposed and left waiting on the person: the `proposal` frame of a live turn, and
-// the `confirmation` a stored turn's tool carries. Both name the action the same way — `verb`,
+// An action a tool proposed and left waiting on the person: the `confirmation` of a live turn's
+// `tool.confirmation` frame, and the `confirmation` a stored turn's tool carries. Both name the action the same way — `verb`,
 // `subject`, `target`, `summary`, `expiresAt` — and the `handle` that redeems it, held as `token`.
 // Their `kind` says whether it waits to run (`proposal`), or waits to be kept or undone (`change`,
 // already made, or `edit`, written out and not applied, with the `edits` either makes); see changes.js.
 // A change or an edit keeps the id of the call that made it, `toolId`, which is its row's id in the
 // turn's activity list.
 /**
- * A proposal a tool left waiting on the person, as the transcript holds it: from a live `proposal` frame or a stored tool's `confirmation`.
- * @param {import("./types.js").ProposalFrame | import("./types.js").StoredConfirmation} ev
+ * A proposal a tool left waiting on the person, as the transcript holds it: from a live frame's `confirmation` or a stored tool's `confirmation`.
+ * @param {import("./types.js").Confirmation | import("./types.js").StoredConfirmation} ev
  * @param {string | number | null} [toolId] the id of the call that left it, which is its row's id
  * @returns {import("./types.js").Message}
  */
@@ -358,6 +359,18 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
   return settled;
 }
 
+/**
+ * What a `tool.success` or `tool.failed` frame settles a row with: the words the model read, the card, how it ended.
+ * @param {import("./types.js").ToolResultFrame} ev
+ * @returns {{ id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError: boolean, refused: boolean }}
+ */
+function settledBy(ev) {
+  return {
+    id: ev.callId, tool: ev.tool, summary: ev.text || "", outcome: ev.outcome, result: ev.card, durationMs: ev.durationMs,
+    isError: ev.type === "tool.failed", refused: ev.refused === true,
+  };
+}
+
 // Questions the assistant put to the person. `state` is `open` while the person may still answer, and
 // `answered` once they have; the thread draws one that is no longer the last word as plain text.
 /**
@@ -367,9 +380,9 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
  * @returns {import("./types.js").Message}
  */
 /**
- * An ask a running call put to the person (`permission.asked`), or one a stored call carries
- * (`permission`), with how it was answered.
- * @param {object} ev The frame, or the stored call's `permission.request`.
+ * An ask a running call put to the person (the `request` of a `permission.asked` frame, with the frame's `turnId`
+ * when it names one), or one a stored call carries (`permission`), with how it was answered.
+ * @param {object} ev The frame's request, or the stored call's `permission.request`.
  * @param {"open" | "once" | "always" | "reject" | "ended"} [state]
  * @returns {import("./types.js").Message}
  */
@@ -407,7 +420,7 @@ function settleAsk(messages, requestId, reply, message = null) {
 function questionMessage(ev, state = "open") {
   return {
     role: "question",
-    id: ev.id != null ? ev.id : uid(),
+    id: ev.callId != null ? ev.callId : uid(),
     state,
     questions: (Array.isArray(ev.questions) ? ev.questions : []).map(q => ({
       question: q.question || "",
@@ -462,7 +475,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "thinking.delta":
       msgs[lastIdx] = { ...withoutCompacting(bubble), thinking: (bubble.thinking || "") + (ev.text || "") };
       break;
-    case "turn.started":
+    case "turn.admitted":
       // The turn waits behind another on its conversation, and begins when that one ends.
       if (ev.queuedBehind) msgs[lastIdx] = { ...bubble, waiting: ev.ahead || 1 };
       break;
@@ -471,64 +484,66 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // seconds. The next frame of any other kind ends the wait.
       msgs[lastIdx] = { ...bubble, compacting: ev.stage === "summarizing" ? "summarizing" : "clearing" };
       break;
-    case "tool.start": {
+    case "tool.started": {
       // A question is drawn as a question, not as a tool row.
       if (ev.tool === ASK_QUESTION) break;
-      const startTools = (bubble.tools || []).concat({ ...toolRow(ev.id, ev), startedAt: Date.now() });
+      const startTools = (bubble.tools || []).concat({ ...toolRow(ev.callId, ev), startedAt: Date.now() });
       msgs[lastIdx] = { ...withoutCompacting(bubble), tools: startTools };
       // A call that draws a picture is a picture from the moment it begins, with the job it asked for.
       if (ev.tool === GENERATE_IMAGE) {
         msgs[lastIdx].pictures = (bubble.pictures || []).concat(
-          pendingPicture({ callId: ev.id, job: jobOfArguments(ev.arguments) }));
+          pendingPicture({ callId: ev.callId, job: jobOfArguments(ev.arguments) }));
       }
       break;
     }
-    case "progress": {
-      // A long-running tool narrates its own sub-steps before its tool.result lands. A step is keyed by
+    case "tool.progress": {
+      // A long-running tool narrates its own sub-steps before its result lands. A step is keyed by
       // `key` when the frame carries one, else by the call and the words, since a frame names no step
       // otherwise. A fresh key is appended as "active" after every OTHER active step is checked off
       // "done", which is what gives the live check-them-off effect. A repeat of the same key (a repair
       // loop re-entering a step) re-activates it in place rather than duplicating the row.
-      const key = ev.key != null ? ev.key : (ev.id != null ? ev.id + ":" : "") + (ev.label || "");
+      const key = ev.key != null ? ev.key : (ev.callId != null ? ev.callId + ":" : "") + (ev.text || "");
       const prevSteps = bubble.steps || [];
       /** @type {import("./types.js").StepRow[]} */
       const steps = prevSteps.map(s => s.status === "active" ? { ...s, status: "done" } : s);
       const idx = steps.findIndex(s => s.key === key);
       /** @type {import("./types.js").StepRow} */
-      const entry = { key, label: ev.label || "", status: "active" };
+      const entry = { key, label: ev.text || "", status: "active" };
       if (idx >= 0) steps[idx] = entry; else steps.push(entry);
       msgs[lastIdx] = { ...bubble, steps };
       break;
     }
-    case "tool.result": {
+    case "tool.success":
+    case "tool.failed": {
+      const res = settledBy(ev);
       const resTools = (bubble.tools || []).slice();
       let k = resTools.length - 1;
-      while (k >= 0 && !(resTools[k].id === ev.id && resTools[k].state === "pending")) k--;
+      while (k >= 0 && !(resTools[k].id === res.id && resTools[k].state === "pending")) k--;
       if (k >= 0) {
         const { startedAt, ...started } = resTools[k];
-        resTools[k] = settleRow(started, ev);
-      } else if (ev.tool !== ASK_QUESTION) {
+        resTools[k] = settleRow(started, res);
+      } else if (res.tool !== ASK_QUESTION) {
         // A result whose start this surface never saw is drawn from the result alone.
-        resTools.push(settleRow(toolRow(ev.id, ev), ev));
+        resTools.push(settleRow(toolRow(res.id, res), res));
       }
       let next = { ...bubble, tools: resTools };
-      // Progress steps carry no id to match against ev.id, so the stepping tool's own result is what
+      // Progress steps carry no id to match against the call's, so the stepping tool's own result is what
       // checks off whatever is still active (normally just the last step).
-      if (bubble.steps && bubble.steps.length && ev.result && ev.result.tool === "create_blueprint") {
+      if (bubble.steps && bubble.steps.length && res.result && res.result.tool === "create_blueprint") {
         next = { ...next, steps: bubble.steps.map(s => s.status === "active" ? { ...s, status: "done" } : s) };
       }
       // The picture tool's result is the picture, which the chat draws itself: it is no product's card.
-      if (ev.tool === GENERATE_IMAGE) {
-        next = { ...next, pictures: settlePictures(bubble.pictures, ev) };
+      if (res.tool === GENERATE_IMAGE) {
+        next = { ...next, pictures: settlePictures(bubble.pictures, res) };
         msgs[lastIdx] = next;
         break;
       }
-      const note = memoryNote(ev.result);
+      const note = memoryNote(res.result);
       if (note) {
         next = { ...next, memories: (bubble.memories || []).concat(note) };
-      } else if (ev.result && ev.tool !== TODOWRITE) {
+      } else if (res.result && res.tool !== TODOWRITE) {
         // The todo list is the chat's own: drawn above the composer, never as a product's card.
-        const card = profile.adaptCard(ev.result);
+        const card = profile.adaptCard(res.result);
         // Hold the card back until the turn finishes streaming (see promotePendingCards).
         if (card) next = { ...next, pendingCards: (bubble.pendingCards || []).concat(card) };
       }
@@ -541,7 +556,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "image.failed":
       msgs[lastIdx] = { ...withoutCompacting(bubble), pictures: advancePictures(bubble.pictures, ev) };
       break;
-    case "error": {
+    case "turn.error": {
       // A turn-ending error strands any still-active progress steps — check them off so the stepper
       // doesn't sit spinning forever. Whatever the answer had already said stays; the reason is
       // carried beside it, for the answer to state under that text.
@@ -568,21 +583,23 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       }
       msgs.splice(lastIdx, 0, proposalMessage(ev, profile));
       break;
-    case "proposal":
+    case "tool.confirmation":
       // An action a tool proposed and left waiting on the person. Held with the same shape a stored
       // conversation restates it in, so the card reads the same live and after a reload.
-      msgs.splice(lastIdx, 0, waitingProposal(ev, ev.id));
+      msgs.splice(lastIdx, 0, waitingProposal(ev.confirmation, ev.callId));
       break;
     case "question":
       msgs.splice(lastIdx, 0, questionMessage(ev));
       break;
     case "permission.asked":
       // A call waits on the person: drawn beside the turn, answerable until it is answered or the turn ends.
-      if (!msgs.some(m => m.role === "ask" && m.requestId === ev.requestId)) msgs.splice(lastIdx, 0, askMessage(ev));
+      if (!msgs.some(m => m.role === "ask" && m.requestId === ev.request.requestId)) {
+        msgs.splice(lastIdx, 0, askMessage({ ...ev.request, turnId: ev.turnId }));
+      }
       break;
-    case "done": {
+    case "turn.final": {
       let done = { ...withoutCompacting(bubble), endedAt: Date.now() };
-      // The turn ended without every progress step's owning tool.result arriving in band (a dropped
+      // The turn ended without every progress step's owning result arriving in band (a dropped
       // frame) — check off whatever is still active.
       if (bubble.steps && bubble.steps.some(s => s.status === "active")) {
         done = { ...done, steps: bubble.steps.map(s => s.status === "active" ? { ...s, status: "done" } : s) };
@@ -592,8 +609,8 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // The id the assistant recorded this turn under, so the answer can be rated the moment it lands
       // rather than only after a reload. 0/absent means the turn was not persisted and is not
       // addressable.
-      if (ev.turnId) done = { ...done, turnId: ev.turnId };
-      if (ev.completedAt) done = { ...done, ts: Date.parse(ev.completedAt) || undefined };
+      if (ev.recordId) done = { ...done, turnId: ev.recordId };
+      done = { ...done, ts: Date.now() };
       // Streaming is over — reveal the cards below the finished answer.
       msgs[lastIdx] = promotePendingCards(done);
       let start = lastIdx;

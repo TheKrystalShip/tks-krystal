@@ -144,7 +144,7 @@ function advancePictures(refs, evt) {
  * The call of the picture tool settled by its result: a drawn picture is its `result`, and a call that
  * drew nothing is failed with the words the tool gave, unless a frame already said why.
  * @param {import("./types.js").PictureRef[] | undefined} refs
- * @param {{ id?: string | number, result?: any, isError?: boolean, summary?: string }} ev the `tool.result` frame
+ * @param {{ id?: string | number, result?: any, isError?: boolean, summary?: string }} ev the call's settled result
  * @returns {import("./types.js").PictureRef[] | undefined}
  */
 function settlePictures(refs, ev) {

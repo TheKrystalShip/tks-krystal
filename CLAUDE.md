@@ -29,8 +29,10 @@ assistant client, the push calls that register with an assistant); a module a si
 assistant stays in core, `AssistantFabIcon` (the dock's launcher mark) and `lib/sse` among them.
 
 **The chat speaks a contract, and its words are that contract's.** `packages/krystal-chat/src/chat/` is a
-client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), so the frame and field names that
-contract defines — `proposal`, `question`, `done`, a stepping tool's `progress` — are what it reads. What a product makes of them is the product's: its cards, its verbs and their
+client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), whose frames are the
+harness's own (`../tks-assistant/docs/harness-protocol.md`, "The stream"), so the frame and field names the harness
+writes — `tool.confirmation`, `question`, `turn.final`, a stepping tool's `tool.progress` — are what it reads, and the
+chat moves with the harness's protocol. What a product makes of them is the product's: its cards, its verbs and their
 verdicts arrive through `profile` and the render slots, never as a branch here.
 
 ## Styles

@@ -263,7 +263,7 @@ function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
       id: "br", title: "edited", createdAt: "2026-10-30T12:00:00Z", lastActivityAt: "2026-10-30T12:00:00Z", turnCount: 0, think: false,
       branchedFrom: { conversationId: "orig", title: "my first question", throughRecordId: 11 },
     })),
-    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "done", text: "sent", turnId: 31 }); }),
+    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "turn.final", text: "sent", recordId: 31 }); }),
     stopTurn: vi.fn(() => Promise.resolve(null)),
     turns: vi.fn(() => Promise.resolve(turns)),
     follow: vi.fn(() => new Promise(() => {})),

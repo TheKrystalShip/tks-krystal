@@ -21,7 +21,7 @@ describe("the picture tool in a turn", () => {
   const live = () => [{ role: "assistant", content: "", live: true }];
 
   it("is a picture from the moment the call starts, named by the first frame about it", () => {
-    let m = reduceTurnFrame(live(), { type: "tool.start", id: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse", aspect: "landscape" } });
+    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse", aspect: "landscape" } });
     expect(m[0].pictures).toEqual([{ id: null, callId: "t1", job: { prompt: "A lighthouse", aspect: "landscape" }, status: "pending" }]);
     m = reduceTurnFrame(m, { type: "image.queued", imageId: "i1", conversationId: "c1", place: 2 });
     expect(m[0].pictures[0]).toMatchObject({ id: "i1", status: "queued", place: 2 });
@@ -33,8 +33,8 @@ describe("the picture tool in a turn", () => {
 
   it("is settled by the call's result: the picture, drawn, and no product's card", () => {
     const adaptCard = vi.fn(() => ({ kind: "other" }));
-    let m = reduceTurnFrame(live(), { type: "tool.start", id: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse" } });
-    m = reduceTurnFrame(m, { type: "tool.result", id: "t1", tool: "generate_image", summary: "Generated", result: image() }, { adaptCard });
+    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse" } });
+    m = reduceTurnFrame(m, { type: "tool.success", callId: "t1", tool: "generate_image", text: "Generated", card: image() }, { adaptCard });
     expect(m[0].pictures[0]).toMatchObject({ id: "i1", status: "ready" });
     expect(m[0].pictures[0].image.job.width).toBe(768);
     expect(m[0].pendingCards).toBeUndefined();
@@ -42,13 +42,13 @@ describe("the picture tool in a turn", () => {
   });
 
   it("fails with the harness's words when the call drew nothing, or with the reason a frame gave", () => {
-    let m = reduceTurnFrame(live(), { type: "tool.start", id: "t1", tool: "generate_image", arguments: { prompt: "x" } });
-    m = reduceTurnFrame(m, { type: "tool.result", id: "t1", tool: "generate_image", isError: true, summary: "Failed: The image program failed.\nTell the person." });
+    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "x" } });
+    m = reduceTurnFrame(m, { type: "tool.failed", callId: "t1", tool: "generate_image", text: "Failed: The image program failed.\nTell the person." });
     expect(m[0].pictures[0]).toMatchObject({ status: "failed", message: "The image program failed." });
 
-    let framed = reduceTurnFrame(live(), { type: "tool.start", id: "t2", tool: "generate_image", arguments: { prompt: "x" } });
+    let framed = reduceTurnFrame(live(), { type: "tool.started", callId: "t2", tool: "generate_image", arguments: { prompt: "x" } });
     framed = reduceTurnFrame(framed, { type: "image.failed", imageId: "i2", conversationId: "c1", reason: "busy", message: "The card is busy." });
-    framed = reduceTurnFrame(framed, { type: "tool.result", id: "t2", tool: "generate_image", isError: true, summary: "Failed: busy" });
+    framed = reduceTurnFrame(framed, { type: "tool.failed", callId: "t2", tool: "generate_image", text: "Failed: busy" });
     expect(framed[0].pictures[0]).toMatchObject({ status: "failed", reason: "busy", message: "The card is busy." });
   });
 
