@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.0.0-dev.1]
+## [20.0.0]
 
 ### Changed
 - **The chat reads the harness's frames.** A turn's stream and the person's event stream carry the frames the
