@@ -193,6 +193,17 @@ describe("assistant client: the turn stream", () => {
     expect(fetchMock.mock.calls[1][1].method).toBeUndefined();
   });
 
+  it("ends on input.held, the whole answer for a message the conversation's inbox holds, and sends nothing again", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
+    fetchMock.mockResolvedValue(sse([
+      { type: "input.held", seq: 1, inputId: "in1", delivery: "steer", conversationId: "c", turnId: "t1" },
+    ]));
+    const got = [];
+    await client.turn({ prompt: "and factorio too", conversationId: "c" }, { onEvent: (f) => got.push(f.type) });
+    expect(got).toEqual(["input.held"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("never sends the prompt again when the connection fails before any frame", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));

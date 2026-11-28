@@ -238,7 +238,8 @@ function createAssistantClient({ baseUrl, session }) {
         delivered = evt.seq;
       }
       if (evt.type === "turn.admitted" && evt.turnId) turnId = evt.turnId;
-      if (evt.type === "turn.final") ended = true;
+      // A message the conversation's inbox holds is answered with that frame alone: the request is over.
+      if (evt.type === "turn.final" || evt.type === "input.held") ended = true;
       if (evt.type === "turn.error") {
         ended = true;
         if (evt.code === "cancelled") { stopped = true; return; }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [20.1.1]
+
+### Fixed
+- **A message the conversation's inbox holds is sent once.** `createAssistantClient`'s turn ends on `input.held`, the
+  whole answer for a held message, instead of reading the stream's end as a dropped connection and posting the
+  message again. A message the chat sent as a new turn that comes back held, because another reached the
+  conversation first, takes back the bubbles drawn for it: the inbox row stands for it until the turn draws it.
+
 ## [20.1.0]
 
 ### Added

@@ -1322,6 +1322,13 @@ function Chat({
     // so they are applied here directly and the event stream's copy of them is skipped — otherwise the
     // surface that asked for the turn would render it twice.
     const applyFrame = (ev) => {
+      // Another message reached the conversation first and its turn takes this one as a steer: what was drawn for this
+      // one comes back out, the inbox row stands for it, and the turn draws it within its answer once it is delivered.
+      if (ev.type === "input.held") {
+        setConvos(prev => prev.map(c =>
+          c.id === convId ? { ...c, messages: c.messages.filter(m => !m.live) } : c));
+        return;
+      }
       // The turn is addressed from here on: Stop reaches it by this id.
       if (ev.type === "turn.admitted") {
         ownTurnRef.current = ev.turnId;

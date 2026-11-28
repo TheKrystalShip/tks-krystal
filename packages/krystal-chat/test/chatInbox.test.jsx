@@ -64,6 +64,28 @@ describe("Chat's inbox", () => {
     expect(screen.getByRole("button", { name: "Stop the answer" })).toBeTruthy();
   });
 
+  it("takes back what it drew for a message that another reached the conversation before, which is held as a steer", async () => {
+    let answer;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    const c = client([], {
+      turns: vi.fn(() => Promise.resolve([])),
+      turn: vi.fn(async (_body, { onEvent }) => {
+        await answered;
+        onEvent({ type: "input.held", inputId: "in2", delivery: "steer", conversationId: "c1", turnId: "t9" });
+      }),
+    });
+    draw(c);
+    const area = await waitFor(() => document.querySelector("textarea"));
+    await screen.findByText("how is terraria");
+
+    fireEvent.change(area, { target: { value: "and factorio too" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await screen.findByText("and factorio too");
+    answer();
+    await waitFor(() => expect(screen.queryByText("and factorio too")).toBeNull());
+  });
+
   it("offers a queued message with files no way to steer, since a steer is text", async () => {
     draw(client([{ ...steer, delivery: "queue", attachments: 1 }]));
 
