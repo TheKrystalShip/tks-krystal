@@ -479,6 +479,10 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // The turn waits behind another on its conversation, and begins when that one ends.
       if (ev.queuedBehind) msgs[lastIdx] = { ...bubble, waiting: ev.ahead || 1 };
       break;
+    case "input.delivered":
+      // A message the person sent while the turn ran reached it: drawn as theirs, within the answer it reached.
+      msgs[lastIdx] = { ...bubble, steers: (bubble.steers || []).concat({ text: ev.text || "", inputId: ev.inputId, messageId: ev.messageId }) };
+      break;
     case "context.compacting":
       // The context is being reduced to fit the window; `summarizing` is the stage that can take
       // seconds. The next frame of any other kind ends the wait.
@@ -805,6 +809,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     if (t.thinking) bubble.thinking = t.thinking;
     if (t.usage) bubble.usage = t.usage;
+    if (Array.isArray(t.steers) && t.steers.length) bubble.steers = t.steers.map(s => ({ text: s.text || "", messageId: s.messageId }));
     // A question the assistant asked is drawn as a question, not as a tool it used; the call that
     // asked it is the turn's last word when nothing follows it.
     const calls = Array.isArray(t.tools) ? t.tools : [];
@@ -826,7 +831,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (!t.final && t.outcome && t.outcome !== "ok") { bubble.error = true; bubble.errorText = "This turn didn’t complete."; }
     const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !bubble.error;
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !bubble.error
+      && !bubble.steers;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
       { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));

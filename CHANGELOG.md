@@ -1,5 +1,17 @@
 # Changelog
 
+## [20.1.0]
+
+### Added
+- **The chat sends to the conversation's inbox while a turn runs.** The composer keeps Send beside Stop, and a
+  message sent while a turn runs on the conversation goes to the turn as a steer (`delivery` on the turn request)
+  rather than into the transcript. What the inbox holds is drawn above the composer for every surface, from
+  `inbox.updated` on the event stream and `client.inbox(id)` when a conversation opens: each message says whether it
+  is sending now or after the answer, with Send after or Send now (`client.changeInput`) and Cancel
+  (`client.cancelInput`); a message with files waits for an answer of its own and offers no Send now. A steer that
+  reached the turn (`input.delivered`, and a stored turn's `steers`) is drawn as the person's bubble within the answer
+  it reached (`Message.steers`).
+
 ## [20.0.0]
 
 ### Changed

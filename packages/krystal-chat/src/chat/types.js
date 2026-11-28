@@ -78,6 +78,11 @@ export {};
 /** @typedef {{ type: "turn.queue", runningTurnId?: string, queued?: QueuedTurn[] }} TurnQueueFrame */
 
 /** @typedef {{ turnId: string, prompt?: string }} QueuedTurn */
+/** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
+/** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
+/** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string }} PendingInput A message a conversation's inbox holds, not yet delivered. */
+/** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
+/** @typedef {{ text: string, messageId?: string, inputId?: string }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached. */
 
 /**
  * Every frame a turn stream delivers to `onEvent`.
@@ -85,7 +90,8 @@ export {};
  *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
- *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame} Frame
+ *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame
+ *   | InputHeldFrame | InputDeliveredFrame} Frame
  */
 
 /**
@@ -118,6 +124,7 @@ export {};
  * @property {"voice"} [style] a reply about to be read aloud
  * @property {boolean} [speak]
  * @property {"wav" | "pcm"} [speechFormat]
+ * @property {"steer" | "queue"} [delivery] how the message reaches a conversation a turn runs on: into that turn before its next step (the default), or as a turn of its own after it
  */
 
 // ---------- the event stream ----------
@@ -267,7 +274,8 @@ export {};
  * @property {AttachmentInfo[]} [attachments]
  * @property {StoredToolCall[]} [tools]
  * @property {Usage} [usage]
- * @property {"ok" | "error" | "capHit" | "cancelled" | "empty"} [outcome]
+ * @property {"ok" | "error" | "capHit" | "cancelled" | "empty" | "interrupted" | "unfinished"} [outcome]
+ * @property {{ text: string, messageId?: string, at?: string, after?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  */
 
 /**
@@ -637,7 +645,7 @@ export {};
  * drawn by `renderEntry` and carry whatever fields the product sets.
  *
  * - `user`: `content`, `ts`, `attachments`, `voice`.
- * - `assistant`: `content`, `thinking`, `tools`, `steps`, `cards`, `pendingCards`, `memories`, `usage`, `turnId`,
+ * - `assistant`: `content`, `thinking`, `tools`, `steps`, `steers`, `cards`, `pendingCards`, `memories`, `usage`, `turnId`,
  *   `feedback`, `ts`, `startedAt`, `endedAt`, `live`, `error`, `errorText`, `waiting`, `compacting`.
  * - `command`: a proposed action: `cmdId`, `verb`, `subject`, `target`, `summary`, `confirm`, `token`
  *   (the handle that redeems it), `file`, `expiresAt`, `state`, and a product's `subjectId`,
@@ -662,6 +670,7 @@ export {};
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
+ * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
  * @property {MemoryNote[]} [memories] what the assistant wrote down or forgot about the person during the turn
@@ -930,6 +939,9 @@ export {};
  * @property {(id: string) => Promise<null>} deleteConversation
  * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a branch of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Edit or Retry
  * @property {(id: string) => Promise<CompactResult>} compact
+ * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
+ * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} changeInput switches a held message between steering the running turn and waiting for a turn of its own
+ * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once

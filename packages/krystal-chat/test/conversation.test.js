@@ -37,6 +37,16 @@ describe("reduceTurnFrame", () => {
     expect(out[0].content).toBe("go");
   });
 
+  it("draws a message steered into the turn as the person's, within the answer it reached", () => {
+    const out = run([bubble()], [
+      { type: "tool.started", callId: "tc_1", tool: "get_status" },
+      { type: "input.delivered", inputId: "in1", text: "and factorio too", messageId: "m2" },
+      { type: "text.delta", text: "Both run." },
+    ]);
+    expect(out[0].steers).toEqual([{ text: "and factorio too", inputId: "in1", messageId: "m2" }]);
+    expect(out[0].content).toBe("Both run.");
+  });
+
   it("shows compaction by stage and ends it on the next frame of another kind", () => {
     let out = run([bubble()], [{ type: "context.compacting", stage: "summarizing" }]);
     expect(out[0].compacting).toBe("summarizing");
@@ -254,6 +264,12 @@ describe("scaffoldHistory and scaffoldConversation", () => {
       role: "assistant", content: "hello", turnId: 41, feedback: { rating: "up", note: "good" },
       startedAt: Date.parse("2026-10-14T10:00:00Z"), endedAt: Date.parse("2026-10-14T10:00:02Z"),
     });
+  });
+
+  it("rebuilds what the person steered into a turn, within its answer", () => {
+    const out = scaffoldHistory([entry({}, { steers: [{ text: "and factorio too", messageId: "m2", after: 1 }] })]);
+    expect(out).toHaveLength(2);
+    expect(out[1].steers).toEqual([{ text: "and factorio too", messageId: "m2" }]);
   });
 
   it("draws a checkpoint, skips empty entries and tolerates a non-array", () => {

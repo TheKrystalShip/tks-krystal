@@ -1,7 +1,8 @@
 // ChatMessage — one turn of the conversation. A person's message is a bubble on the right with what
 // they attached above it, and under it a meta row with its time, Copy and, where the chat can branch,
 // Edit: on hover or focus with a mouse, on a tap of the bubble on a touch screen. The assistant's
-// answer is text in the column: its Activity line, the answer,
+// answer is text in the column: its Activity line, what the person steered into it while it ran (as their own
+// bubbles), the answer,
 // whatever cards the product draws under it (`renderCards(msg)`, given the message when it carries
 // `cards`), and once it is finished a meta row to copy it, retry it, rate it and read its time.
 //
@@ -94,6 +95,12 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
         </div>
       )}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
+      {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
+      {msg.steers && msg.steers.map((steer, i) => (
+        <div key={(steer.inputId || steer.messageId || "s") + ":" + i} className="k-chat-turn k-chat-turn--user k-chat-turn--steer">
+          <div className="k-chat-turn__bubble"><div className="k-chat-turn__said">{renderMarkdown(steer.text)}</div></div>
+        </div>
+      ))}
       {answer && <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>}
       {errorText && (
         <div className="k-chat-turn__warning" role="alert">

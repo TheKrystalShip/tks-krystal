@@ -782,8 +782,8 @@ function Chat({
   // way to be obtained, and a second streaming path for it could drift from the first.
   // The turn running on the conversation this surface is looking at, whoever asked for it:
   // { conversationId, turnId, state, queued: [{turnId, prompt}] }. It is the CONVERSATION's, not this
-  // browser's — which is why Stop is a call any surface can make and why the composer is busy for
-  // everyone while a turn runs, not only for whoever typed it.
+  // browser's — which is why Stop is a call any surface can make, and why a message typed while a turn runs
+  // goes to the conversation's inbox, whoever typed it and whichever surface started the turn.
   const [liveTurn, setLiveTurn] = React.useState(null);
   // The turn this surface is streaming over its own POST. Its frames arrive twice — once on that
   // response and once on the event stream — so the event stream's copy is skipped until the POST is
@@ -801,6 +801,10 @@ function Chat({
   // startedAt, state: "running" | "queued", queuedBehind }`, oldest first. A conversation runs one at
   // a time, so on a conversation the first is running and the rest wait.
   const [openTurns, setOpenTurns] = React.useState([]);
+  // What each conversation's inbox holds, by conversation id: the messages sent while a turn runs there, steered into
+  // it or queued for a turn of their own (`PendingInput[]`, oldest first). The inbox is the conversation's, so every
+  // surface shows the same rows, and each changes them by asking the assistant.
+  const [inboxes, setInboxes] = React.useState({});
   const noteTurnStarted = React.useCallback((evt) => {
     setOpenTurns(prev => (prev.some(t => t.turnId === evt.turnId) ? prev : [...prev, {
       turnId: evt.turnId, conversationId: evt.conversationId, prompt: evt.prompt || "",
@@ -829,6 +833,10 @@ function Chat({
     // ---- a turn opened, or ended, on any surface of the person's ----
     if (evt.type === "turn.started" && evt.turnId) { noteTurnStarted(evt); return; }
     if (evt.type === "turn.ended" && evt.turnId) { noteTurnEnded(evt.turnId); return; }
+    if (evt.type === "inbox.updated" && typeof id === "string") {
+      setInboxes(prev => ({ ...prev, [id]: Array.isArray(evt.inputs) ? evt.inputs : [] }));
+      return;
+    }
 
     // ---- the turn frames: a turn on the conversation this surface is attached to ----
     if (evt.type === "turn.attach") {
@@ -1059,7 +1067,23 @@ function Chat({
   }, [openTurns, activeId, followed, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
   React.useEffect(() => () => { if (followRef.current) followRef.current.ctrl.abort(); }, []);
 
-  const resyncAfterGap = React.useCallback(() => { loadServerHistory(); loadTurns(); picsRef.current.reload(); }, [loadServerHistory, loadTurns]);
+  // The open conversation's inbox, read when it opens and whenever the stream may have missed a change to it.
+  const [inboxRead, setInboxRead] = React.useState(0);
+  React.useEffect(() => {
+    if (!activeId || !assistantHost || !assistantUsable || !assistantAuthed) return undefined;
+    const client = clientFor(assistantHost.id);
+    if (typeof client.inbox !== "function") return undefined;
+    const ctrl = new AbortController();
+    client.inbox(activeId, { signal: ctrl.signal })
+      .then(inputs => setInboxes(prev => ({ ...prev, [activeId]: inputs })))
+      .catch(() => {});
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
+  }, [activeId, inboxRead, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+
+  const resyncAfterGap = React.useCallback(() => {
+    loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
+  }, [loadServerHistory, loadTurns]);
 
   useConversationStream({
     client: assistantHost ? clientFor(assistantHost.id) : null,
@@ -1506,7 +1530,41 @@ function Chat({
       return;
     }
 
+    // A turn runs on the conversation: the message goes to its inbox, steered into that turn before its next model call.
+    // It shows as a row above the composer until it is delivered, and then as the person's message within the answer.
+    if (turnRunningOn(convId)) {
+      sendInput(convId, text, carrying.map(a => a.info.id));
+      return;
+    }
+
     sendLive(convId, text, userMsg, undefined, carrying.map(a => a.info.id));
+  };
+
+  // Sends a message to a conversation a turn runs on. Its answer is `input.held` alone, and what the inbox holds then
+  // arrives on the event stream; a turn that ended meanwhile takes it as a turn of its own, and the conversation is read
+  // again to show it.
+  const sendInput = async (convId, text, attachmentIds, delivery) => {
+    const extras = turnExtras ? turnExtras() : null;
+    let held = false;
+    try {
+      await clientFor(assistantHost.id).turn(
+        { prompt: text, conversationId: convId, ...extras, delivery: delivery || undefined,
+          attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined },
+        { onEvent: (ev) => { if (ev.type === "input.held") held = true; } });
+    } catch {
+      // The rows above the composer are the inbox's own account; a message that did not reach it is not among them.
+    }
+    if (!held) setConvos(prev => prev.map(c => (c.id !== convId ? c : { ...c, stale: true })));
+  };
+
+  const changeInput = (inputId, delivery) => {
+    const hostId = assistantHost && assistantHost.id;
+    if (hostId && activeId) clientFor(hostId).changeInput(activeId, inputId, delivery).catch(() => {});
+  };
+
+  const cancelInput = (inputId) => {
+    const hostId = assistantHost && assistantHost.id;
+    if (hostId && activeId) clientFor(hostId).cancelInput(activeId, inputId).catch(() => {});
   };
 
   // A request heard hands-free is sent as the person's message. Listening holds while an answer is
@@ -1564,25 +1622,18 @@ function Chat({
     else if (abortRef.current) abortRef.current.abort();
   };
 
-  // Discard a turn waiting behind the running one. Stopping the running turn deliberately leaves these
-  // standing, so throwing one away is its own act.
-  const cancelQueued = (turnId) => {
-    const hostId = assistantHost && assistantHost.id;
-    if (hostId && turnId) clientFor(hostId).stopTurn(turnId).catch(() => {});
-  };
-
-  // A turn is the CONVERSATION's, so the composer is busy while one runs on the open conversation
-  // whether or not this surface is the one that asked for it.
+  // A turn is the CONVERSATION's, so it runs on the open conversation whether or not this surface is the one that
+  // asked for it, and what is sent meanwhile goes to its inbox.
   const openHere = openTurns.filter(t => t.conversationId === activeId);
   const turnRunning = busy || openHere.length > 0 || !!(liveTurn && liveTurn.conversationId === activeId);
+  function turnRunningOn(convId) {
+    return convId === activeId ? turnRunning
+      : openTurns.some(t => t.conversationId === convId) || !!(liveTurn && liveTurn.conversationId === convId);
+  }
   // The assistant's todo list: the newest `todowrite` result in the conversation, live or loaded.
   const todoList = React.useMemo(() => (active ? currentTodos(active.messages) : null), [active && active.messages]);
-  // Prompts waiting behind the running turn, each with how many turns are ahead of it. This surface's
-  // own waiting prompt is its bubble, and Stop is what cancels it.
-  const queuedHere = (liveTurn && liveTurn.conversationId === activeId && liveTurn.queued && liveTurn.queued.length
-    ? liveTurn.queued
-    : openHere.filter(t => t.state === "queued" && t.turnId !== ownTurnIdRef.current)
-      .map((t) => ({ turnId: t.turnId, prompt: t.prompt, ahead: openHere.indexOf(t) })));
+  // What the open conversation's inbox holds: messages for the running turn, or for turns of their own after it.
+  const inboxHere = (activeId && inboxes[activeId]) || [];
 
   // ===== Branching: Edit and Retry =====
   // Sending an edited message, or a message again, starts a new conversation that holds everything
@@ -2566,20 +2617,29 @@ function Chat({
               </span>
             </div>
           )}
-          {/* Prompts waiting behind the running turn. Stopping that turn leaves them standing, so
-              throwing one away is its own act. */}
-          {queuedHere.length > 0 && (
+          {/* The conversation's inbox: a steer reaches the running answer before its next step, a queued message waits
+              for a turn of its own. Each can be switched until it is delivered, and stopping the answer leaves them
+              standing, so throwing one away is its own act. A message with files waits for a turn of its own. */}
+          {inboxHere.length > 0 && (
             <div className="k-chat-queue">
-              {queuedHere.map(q => (
-                <div key={q.turnId} className="k-chat-queue__row">
-                  <Icon name="clock" size={14} className="k-chat-queue__icon" />
-                  <span className="k-chat-queue__text" title={q.prompt}>
-                    {q.ahead === undefined ? "Queued" : q.ahead > 1 ? "Queued, " + q.ahead + " ahead" : "Queued, next"}: {q.prompt}
-                  </span>
-                  <IconButton icon="x" label="Discard queued message" variant="ghost" size="xs"
-                    onClick={() => cancelQueued(q.turnId)} />
-                </div>
-              ))}
+              {inboxHere.map(input => {
+                const steering = input.delivery === "steer";
+                return (
+                  <div key={input.inputId} className="k-chat-queue__row">
+                    <Icon name={steering ? "corner-down-right" : "clock"} size={14} className="k-chat-queue__icon" />
+                    <span className="k-chat-queue__text" title={input.text}>
+                      {(steering ? "Sending now" : "Sending after this answer") + ": " + input.text}
+                    </span>
+                    {(steering || !input.attachments) && (
+                      <Button variant="ghost" size="xs" onClick={() => changeInput(input.inputId, steering ? "queue" : "steer")}>
+                        {steering ? "Send after" : "Send now"}
+                      </Button>
+                    )}
+                    <IconButton icon="x" label="Cancel this message" variant="ghost" size="xs"
+                      onClick={() => cancelInput(input.inputId)} />
+                  </div>
+                );
+              })}
             </div>
           )}
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
@@ -2659,9 +2719,8 @@ function Chat({
                 {!busy && !input.trim() && attached.length === 0 && assistantUsable && (
                   <IconButton icon="mic" label="Record a voice note" variant="ghost" size="sm" onClick={startVoice} />
                 )}
-                {turnRunning && !(editing && (input.trim() || attached.length > 0))
-                  ? <IconButton icon="square" label="Stop the answer" variant="outline" size="sm" onClick={stop} />
-                  : !input.trim() && attached.length === 0 ? null
+                {turnRunning && <IconButton icon="square" label="Stop the answer" variant="outline" size="sm" onClick={stop} />}
+                {!input.trim() && attached.length === 0 ? null
                   : <Button variant="primary" size="sm" icon="arrow-up" onClick={() => send()}
                       disabled={!canSend || !assistantUsable}
                       aria-label="Send" title={assistantUsable ? "Send" : "Assistant unavailable"} />}

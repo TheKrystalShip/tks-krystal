@@ -516,6 +516,12 @@ function createAssistantClient({ baseUrl, session }) {
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     deleteConversation: (id) => json("DELETE", "/conversations/" + enc(id)),
     compact: (id) => json("POST", "/conversations/" + enc(id) + "/compact"),
+    // A conversation's inbox: the messages it holds for the running turn or the turns after it. Switching one between
+    // steer and queue, or cancelling it, changes nothing once it is delivered, so both may be sent twice.
+    inbox: (id, opts) => json("GET", "/conversations/" + enc(id) + "/inbox", null, opts).then(listOf("inputs")),
+    changeInput: (id, inputId, delivery) =>
+      json("PATCH", "/conversations/" + enc(id) + "/inbox/" + enc(inputId), { delivery }),
+    cancelInput: (id, inputId) => json("DELETE", "/conversations/" + enc(id) + "/inbox/" + enc(inputId)),
     // A branch of a conversation: a new one that holds its turns through `throughRecordId` (none when
     // that is absent) and continues from there. Sent once: a second send would start a second branch.
     branchConversation: (id, body) => jsonOnce("POST", "/conversations/" + enc(id) + "/branches", body || {}),
