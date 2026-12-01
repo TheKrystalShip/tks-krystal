@@ -91,9 +91,9 @@ export {};
 /** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
-/** @typedef {{ type: "turn.gated", seq?: number, gate: "todo" | "verify", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
+/** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
 /** @typedef {{ type: "turn.resumed", seq?: number, after: number }} TurnResumedFrame The turn picks up where a restart of the assistant left it. */
-/** @typedef {{ gate: "todo" | "verify", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
+/** @typedef {{ gate: "todo", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
 /** @typedef {{ after: number }} ResumeNote The answer picking up after a restart of the assistant, after `after` of its calls. */
 
 /**
@@ -350,7 +350,7 @@ export {};
  * @property {Usage} [usage]
  * @property {"ok" | "error" | "capHit" | "cancelled" | "empty" | "interrupted" | "unfinished"} [outcome]
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
- * @property {{ gate: "todo" | "verify", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
+ * @property {{ gate: "todo", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
  * @property {TurnSource} [source] what started a turn nobody started
@@ -476,6 +476,48 @@ export {};
 /** @typedef {{ maxPerPerson: number, maxSummaryLength: number, maxBodyLength: number }} MemoryLimits */
 
 /** @typedef {{ summary: string, body?: string }} MemoryWrite */
+
+/**
+ * One field of what a person set about themselves, as `GET /profile` lists the fields the agent reads. `type` is
+ * `text`, `choice` (one of `options`), `date` (`yyyy-MM-dd`, or `MM-dd`), `time` (`HH:mm`), `hours` (`HH:mm-HH:mm`),
+ * `place`, or a list: `people`, `places` or `pets`.
+ * @typedef {object} PersonField
+ * @property {string} key
+ * @property {string} label what the field is called where it is shown
+ * @property {"text" | "choice" | "date" | "time" | "hours" | "place" | "people" | "places" | "pets"} type
+ * @property {string} [group]
+ * @property {string} [question] how the assistant asks for the field
+ * @property {string[] | null} [options] the values of a `choice` field
+ * @property {boolean | null} [deviceOnly] the field stays on the device that holds it
+ */
+
+/**
+ * One entry of a list field: a person (`relation`, `birthday`), a place (`address`) or a pet (`kind`).
+ * @typedef {object} PersonEntry
+ * @property {string} name
+ * @property {string | null} [relation]
+ * @property {string | null} [kind]
+ * @property {string | null} [address]
+ * @property {string | null} [birthday] `yyyy-MM-dd`, or `MM-dd` when the year is not known
+ */
+
+/**
+ * A field that holds something: `value` for a field of one value, `entries` for a list.
+ * @typedef {object} PersonFact
+ * @property {string} key
+ * @property {string | null} [value]
+ * @property {PersonEntry[] | null} [entries]
+ * @property {string} [writtenAt]
+ */
+
+/**
+ * `GET /profile`: every field the agent reads, in the order they are shown, and those that hold something.
+ * @typedef {object} PersonProfile
+ * @property {PersonField[]} fields
+ * @property {PersonFact[]} facts
+ */
+
+/** @typedef {{ value: string } | { entries: PersonEntry[] }} PersonFieldWrite The body of `PUT /profile/{key}`: a value, or every entry of a list. */
 
 /**
  * A command the assistant lists for this caller.
@@ -987,15 +1029,15 @@ export {};
 
 /**
  * @typedef {object} AssistantClientOptions
- * @property {string | (() => string)} baseUrl the assistant's address, asked on every call when a function
- * @property {AssistantSession} session the site's sign-in session; the client gets, renews and replays with it
+ * @property {string | (() => string)} baseUrl the assistant's origin, absolute, asked on every call when a function
+ * @property {AssistantSession} session the site's sign-in session: its bearer is the credential of every call to the assistant, which is another origin and sees no cookie
  */
 
 /**
  * What an assistant's `GET /health` answers.
  * @typedef {object} AssistantHealth
  * @property {string} status `ok` while the assistant is up
- * @property {boolean} registered whether the harness holds the assistant's profile
+ * @property {boolean} registered whether the harness holds the agent's profile
  * @property {string | null} [profile] the profile's hash
  */
 
@@ -1043,6 +1085,9 @@ export {};
  * @property {(opts?: CallOptions) => Promise<MemoryLimits>} memoryLimits
  * @property {(key: string, memory: MemoryWrite) => Promise<Memory>} writeMemory
  * @property {(key: string) => Promise<null>} deleteMemory
+ * @property {(opts?: CallOptions) => Promise<PersonProfile>} [profile] what the person set about themselves that this agent reads; a client without it offers no About you page
+ * @property {(key: string, write: PersonFieldWrite) => Promise<PersonFact>} [writeProfileField] sets one field, answered with the fact as stored
+ * @property {(key: string) => Promise<null>} [clearProfileField] clears one field
  * @property {(opts?: CallOptions) => Promise<PushKey>} pushKey the key a browser subscribes under, and whether the assistant sends pushes at all
  * @property {(opts?: CallOptions) => Promise<PushDevices>} pushDevices the endpoints registered for the caller
  * @property {(body: PushSubscription) => Promise<null>} pushSubscribe registers a browser's subscription with the assistant

@@ -149,4 +149,56 @@
 .k-assistant-memory-editor__spacer {
   flex: 1;
 }
+
+/* What the person set about themselves (AssistantProfile): a field per row, the lists' entries as a row
+   of inputs and a remove, and the foot's Save and Revert. */
+.k-assistant-profile__lead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.k-assistant-profile__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.k-assistant-profile__entries {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.k-assistant-profile__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.k-assistant-profile__entry > .k-input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.k-assistant-profile__hours {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.k-assistant-profile__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.k-assistant-profile__saved {
+  font-size: 12px;
+  color: var(--success-fg);
+}
+
 }

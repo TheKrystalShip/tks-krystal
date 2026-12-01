@@ -1,5 +1,30 @@
 # Changelog
 
+## [22.0.0]
+
+### Changed
+- **The assistant is a service at another origin.** `createAssistantClient`'s `baseUrl` is the assistant's
+  absolute origin, and every request names the site's bearer in `Authorization` and sends no cookie: the turn
+  and its pick-up, the event stream (a `fetch`, so it carries the header and a fresh bearer on every reopen),
+  confirmations, speech, uploads (`XMLHttpRequest`) and every read of an attachment, a picture or a reviewed
+  conversation. A site with an `/assistant/` proxy points `baseUrl` at the service's origin instead.
+- **Memory is this assistant's.** The Memory page lists the lines of the assistant it opens, says so, and no
+  longer names the product that wrote a line.
+
+### Added
+- **About you.** The options menu gains a page beside Memory, `AssistantProfile`, where the client has
+  `profile()`: the fields the assistant reads about the person, grouped as it groups them, each with the control
+  of its type (a line, a Select over a choice's options, a `TimeInput`, a pair for hours, a row per entry for
+  people, places and pets), saved field by field. `createAssistantClient` gains `profile()`,
+  `writeProfileField(key, { value } | { entries })` and `clearProfileField(key)`, over `GET /profile`,
+  `PUT /profile/{key}` and `DELETE /profile/{key}`; the types are `PersonField`, `PersonEntry`, `PersonFact`,
+  `PersonProfile` and `PersonFieldWrite`.
+
+### Removed
+- **The `verify` stop gate.** A `turn.gated` frame or a recorded gate named `verify` draws nothing; the type of a
+  gate is `todo`, and the Activity list no longer words a verifier's check. The confirmed command's outcome card
+  (`ChatVerify`, the transcript's `verify` entry) stays: it is what `POST /confirm` answers for a proposal.
+
 ## [21.2.0]
 
 ### Added

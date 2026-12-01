@@ -40,13 +40,28 @@ describe("what the harness tells about a turn's course", () => {
     expect(rows[2]).toBe("Went on: 1 item on its list was still open · Restart Ketchup");
   });
 
-  it("says a stop gate sent the reply back, after the calls so far", () => {
+  it("says the todo gate sent the reply back, after the calls so far", () => {
     const msgs = run([
+      { type: "tool.started", callId: "c1", tool: "server_status", title: "Status" },
+      { type: "tool.success", callId: "c1", tool: "server_status", text: "up" },
+      { type: "turn.gated", gate: "todo", open: ["Restart Ketchup"] },
+    ]);
+    expect(msgs[1].gates).toEqual([{ gate: "todo", open: ["Restart Ketchup"], after: 1 }]);
+  });
+
+  it("draws no verify gate, live or from the record", () => {
+    const live = run([
       { type: "tool.started", callId: "c1", tool: "server_status", title: "Status" },
       { type: "tool.success", callId: "c1", tool: "server_status", text: "up" },
       { type: "turn.gated", gate: "verify", open: [] },
     ]);
-    expect(msgs[1].gates).toEqual([{ gate: "verify", open: [], after: 1 }]);
+    expect(live[1].gates).toBeUndefined();
+
+    const stored = scaffoldHistory([{ kind: "turn", turn: {
+      prompt: "p", final: "Done.", outcome: "ok", tools: [{ tool: "server_status", summary: "up" }],
+      gates: [{ gate: "verify", open: [], after: 1, at: "2026-12-01T10:00:00Z" }],
+    } }]);
+    expect(stored.find((m) => m.role === "assistant").gates).toBeUndefined();
   });
 
   it("closes an answer that stopped itself with a line that offers to carry on", () => {

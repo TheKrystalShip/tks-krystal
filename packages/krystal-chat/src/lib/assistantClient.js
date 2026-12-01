@@ -1,14 +1,18 @@
 // createAssistantClient — a browser client of one assistant, over the assistant wire contract
-// (`tks-assistant/docs/wire-contract.md`): the turn stream, the confirm channel, the conversation event
-// stream, conversations and their feedback, the command surface and the tool list, memory, Web Push,
-// speech, review across people, the files a person attaches to a message and the pictures the assistant
-// draws. Imports nothing but
+// (`kgsm-docs/reference/assistant-wire-contract.md`): the turn stream, the confirm channel, the conversation event
+// stream, conversations and their feedback, the command surface and the tool list, memory, the person's
+// profile, Web Push, speech, review across people, the files a person attaches to a message and the pictures
+// the assistant draws. Imports nothing but
 // `lib/sse`, so code that runs outside a browser can load it (`@thekrystalship/krystal-chat/lib/assistantClient`).
 //
-//   const client = createAssistantClient({ baseUrl: "/assistant", session });
+//   const client = createAssistantClient({ baseUrl: "https://assistant.example", session });
 //
 // `baseUrl` is the assistant's address, or a function answering it, asked on every call: a site that
-// resolves the address as it goes throws its own error from it when there is none.
+// resolves the address as it goes throws its own error from it when there is none. It is an absolute
+// origin: the assistant is a service of its own, at another origin than the site's, and every request
+// (the event stream, an upload, a picture's bytes included) is a `fetch` or `XMLHttpRequest` to it that
+// names its credential in an `Authorization` header and sends no cookie. The assistant's CORS admits the
+// site's origin and that header. Nothing is built from a path the page serves.
 //
 // `session` is the site's sign-in session in the shape of `@thekrystalship/auth-client` 0.2 and later:
 // `fresh({ force })` answers a bearer valid for the call, renewed when it is near its end, and with
@@ -26,7 +30,7 @@
 //    the assistant.", for the site to send somebody to sign in.
 //
 // `health()` asks the assistant's own `GET /health` without a credential: `{ status, registered,
-// profile }`, `registered` saying whether the harness holds the plugin's profile. `assistantHealthOf`
+// profile }`, `registered` saying whether the harness holds the agent's profile. `assistantHealthOf`
 // (`lib/assistantHealth`) turns it into a standing the chat's badge reads.
 //
 // Every failure is an Error carrying `code` and `status` (the HTTP status, or "ECONNREFUSED" when the
@@ -554,6 +558,13 @@ function createAssistantClient({ baseUrl, session }) {
     memoryLimits: (opts) => json("GET", "/memories/limits", null, opts),
     writeMemory: (key, memory) => json("PUT", "/memories/" + enc(key), memory),
     deleteMemory: (key) => json("DELETE", "/memories/" + enc(key)),
+    // What the person set about themselves, as this agent reads it: `{ fields, facts }`, the fields the
+    // agent reads with their types and the facts that hold something. Setting a field answers the fact as
+    // stored; setting one to where it stands, or clearing one that holds nothing, changes nothing, so the
+    // writes may be sent twice.
+    profile: (opts) => json("GET", "/profile", null, opts),
+    writeProfileField: (key, write) => json("PUT", "/profile/" + enc(key), write),
+    clearProfileField: (key) => json("DELETE", "/profile/" + enc(key)),
     // Web Push: the key a browser subscribes against (and whether the assistant sends at all), this
     // caller's registered endpoints, and registering or forgetting this browser.
     pushKey: (opts) => json("GET", "/push/key", null, opts),

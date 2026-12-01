@@ -530,7 +530,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       break;
     }
     case "turn.gated":
-      // A stop gate sent the reply back and the turn goes on: a step of the answer's work, after the calls so far.
+      // The todo gate sent the reply back and the turn goes on: a step of the answer's work, after the calls so far.
+      // A gate of any other name is none this chat draws.
+      if (ev.gate !== "todo") break;
       msgs[lastIdx] = { ...bubble, gates: (bubble.gates || []).concat({ gate: ev.gate, open: ev.open || [], after: (bubble.tools || []).length }) };
       break;
     case "turn.resumed":
@@ -882,7 +884,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
         ? { text: s.text || "", messageId: s.messageId, replyAt: s.replyAt }
         : { text: s.text || "", messageId: s.messageId }));
     }
-    if (Array.isArray(t.gates) && t.gates.length) bubble.gates = t.gates.map(g => ({ gate: g.gate, open: g.open || [], after: g.after || 0 }));
+    const gates = Array.isArray(t.gates) ? t.gates.filter(g => g.gate === "todo") : [];
+    if (gates.length) bubble.gates = gates.map(g => ({ gate: g.gate, open: g.open || [], after: g.after || 0 }));
     if (Array.isArray(t.resumes) && t.resumes.length) bubble.resumes = t.resumes.map(r => ({ after: r.after || 0 }));
     if (t.outcome === "capHit") bubble.ended = "capHit";
     else if (t.outcome === "cancelled") bubble.ended = "stopped";

@@ -30,6 +30,7 @@ import { resolveCommand, suggestFor } from "./chatCommands.js";
 import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
+import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantSchedules } from "../assistant/AssistantSchedules.jsx";
@@ -200,16 +201,16 @@ function useWatchedInbox(inbox) {
   return useStore(inbox ? inbox.store : NO_INBOX);
 }
 
-// The header's menu: what the assistant remembers, what it knows how to do, what it can use, what it has
+// The header's menu: what the assistant remembers, what the person set about themselves, what it knows how to do, what it can use, what it has
 // told the person (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onSchedules, onNotifications, unread = 0, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onNotifications, unread = 0, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onSkills && !onTools && !onPermissions && !onSchedules && !onNotifications && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onNotifications && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -222,6 +223,12 @@ function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onSchedules, 
           <Button variant="ghost" size="sm" wide icon="brain" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onMemory(); }}>
             Memory
+          </Button>
+        )}
+        {onAbout && (
+          <Button variant="ghost" size="sm" wide icon="user" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onAbout(); }}>
+            About you
           </Button>
         )}
         {onSkills && (
@@ -255,7 +262,7 @@ function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onSchedules, 
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {(onMemory || onSkills || onTools || onPermissions || onSchedules || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -2428,6 +2435,7 @@ function Chat({
   const reviewChat = { ...chat, usable: false, ask: () => {}, draft: () => {}, newChat: () => {}, open: () => {} };
 
   // What stands in the conversation's place: null while the conversation is shown, else
+  // `{ view: "about" }` for what the person set about themselves,
   // `{ view: "memory", editing }` for what the assistant remembers — `editing` null for the list,
   // `{ memory }` for one open in the editor (a null memory is a new one), `{ key }` for the one a line in
   // the conversation names — `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
@@ -2471,11 +2479,13 @@ function Chat({
   const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
   // A site's own client offers skills and tools only when it has the call.
   const offers = (call) => !!panelHostId && assistantAuthed && typeof clientFor(panelHostId)[call] === "function";
+  const openAbout = offers("profile") ? () => setPanel({ view: "about" }) : null;
   const openSkills = offers("skills") ? () => setPanel({ view: "skills" }) : null;
   const openTools = offers("tools") ? () => setPanel({ view: "tools" }) : null;
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
   const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
   const panelTitle = !panel ? null
+    : panel.view === "about" ? "About you"
     : panel.view === "skills" ? "Skills"
     : panel.view === "tools" ? "Tools"
     : panel.view === "permissions" ? "Permissions"
@@ -2766,7 +2776,7 @@ function Chat({
               )}
             </div>}
             {!panel && (
-              <ChatOptions onMemory={openMemory} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
+              <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
                 onSchedules={openSchedules}
                 onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0}
                 onDelete={active ? () => deleteChat(active.id) : null} />
@@ -2789,7 +2799,10 @@ function Chat({
             it was left: its scroll, the draft in the composer. */}
         {panel && (
           <div className="k-chat-scroll k-chat-panel">
-            {panel.view === "skills" ? (
+            {panel.view === "about" ? (
+              <AssistantProfile client={panelClient}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so what you set about yourself can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "skills" ? (
               <AssistantSkills client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it can do can’t be read until it’s back.</Notice>} />
             ) : panel.view === "tools" ? (

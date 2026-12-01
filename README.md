@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1044,13 +1044,13 @@ const spatial = useSpatialFocus({ onBack: () => history.back() || true });
 ## The assistant chat
 
 `@thekrystalship/krystal-chat` holds it. `Chat` is a conversation with one assistant over the assistant wire contract
-(`tks-assistant/docs/wire-contract.md`): turns streamed over Server-Sent Events, proposed actions
+(`kgsm-docs/reference/assistant-wire-contract.md`): turns streamed over Server-Sent Events, proposed actions
 confirmed or declined by their handle, questions the assistant asks answered as the next turn, the
 conversation list kept in step with the assistant's, voice notes, pictures and text files attached to
 a message, and a read-only review of somebody else's conversation. It holds no credential and knows no product:
 
 ```jsx
-const client = createAssistantClient({ baseUrl: "/assistant", session });
+const client = createAssistantClient({ baseUrl: "https://assistant.example", session });
 
 <Chat
   user={{ userId: account.id, name: account.name }}
@@ -1066,7 +1066,7 @@ const client = createAssistantClient({ baseUrl: "/assistant", session });
 The window is drawn in three shapes: text in the column, a card, and a one-line event row. Your
 messages are bubbles on the right; an answer is text on the left, its name shown once per run. The
 assistant's work — thinking, the tools it used, a long tool's own steps — is one Activity line above
-the answer (`ChatActivity`), live while it runs and a closed summary with its duration after; it also lists a stop
+the answer (`ChatActivity`), live while it runs and a closed summary with its duration after; it also lists the todo
 gate that sent the reply back and the turn picking up after a restart. An answer that did not simply finish closes on
 one line: you stopped it, it was cut off, or it stopped itself, with Continue. One drawer stands over the composer
 (`ChatChangesDock`): a bar joined to the box's top edge that counts what it holds and opens to a sheet with a section
@@ -1138,9 +1138,12 @@ next turn. `clientFor` is called with the assistant's id, and must be stable acr
 
 **The client.** `createAssistantClient({ baseUrl, session })` is the one browser
 client of the wire contract, and is also a subpath for code that runs outside a browser
-(`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is a string or a function asked on every
-call, so a site that resolves where each assistant is throws its own error when there is none.
-`session` is the site's `@thekrystalship/auth-client` session (0.2 and later; the package imports
+(`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is the assistant's absolute origin, a
+string or a function asked on every call, so a site that resolves where each assistant is throws its own
+error when there is none. The assistant is a service at another origin than the site's: every request,
+the event stream and an upload included, is a `fetch` or `XMLHttpRequest` to that origin that names its
+credential in an `Authorization` header and sends no cookie, so the assistant's CORS admits the site's
+origin and that header. `session` is the site's `@thekrystalship/auth-client` session (0.2 and later; the package imports
 nothing from it and needs only `fresh({ force })`), and the client does the rest. A call that may be sent
 twice (a read, a delete, a memory write, a transcription, an attachment read) is sent with `fresh()` and,
 refused 401, renewed once with `fresh({ force: true })` and sent again; a call that must not be (a turn, a
@@ -1264,13 +1267,19 @@ new conversation starts; there is no New chat button. A `docked` chat, panel or 
 hide button that collapses it into its side of the screen and calls `onClose`; a chat that is the page
 itself has none.
 
-**Memory, skills, tools and notifications.** The header's options menu (`⋯`), in every layout, holds *Memory*,
-*Skills*, *Tools* and *Notifications* (*Skills* and *Tools* where the client has `skills()` or `tools()`, *Notifications* as described below) and, with a
-conversation open, *Delete conversation*, which asks twice. Each of the first four stands in the
-conversation's place, which is kept as it was left; the
+**About you, memory, skills, tools and notifications.** The header's options menu (`⋯`), in every layout, holds *Memory*,
+*About you* (where the client has `profile()`), *Skills* and *Tools* (where it has `skills()` or `tools()`) and
+*Notifications* (as described below) and, with a conversation open, *Delete conversation*, which asks twice. Each
+of the pages stands in the conversation's place, which is kept as it was left; the
 header names what is open and its back arrow leads out.
 
-- *Memory* shows what the assistant has written down about the person, from `/memories` with its count
+- *About you* shows what the person set about themselves that this assistant reads, from `/profile`
+  (`AssistantProfile`), where the client has `profile()`: each field with the control of its type (a line
+  for text, place and date; a Select for a choice; a time, or a pair for hours; a row per entry for people,
+  places and pets), grouped as the assistant groups them. Save sets each changed field with
+  `PUT /profile/{key}` and clears an emptied one with `DELETE`; a value the assistant refuses stays open with
+  its sentence against it, and the fields it accepted are kept.
+- *Memory* shows what this assistant has written down about the person, from `/memories` with its count
   against `/memories/limits`: each memory opens in an editor in the list's place, and Forget, in the
   list or the editor, asks twice. It is the one place a person reads, corrects and forgets what the
   assistant remembers. `MemoryBodyEditor` (a component taking `{ value, onChange, path, readOnly }`,

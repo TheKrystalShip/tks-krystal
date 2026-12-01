@@ -296,7 +296,6 @@ function MarkRow({ mark }) {
   const gate = mark.kind === "gate";
   const open = gate && mark.open && mark.open.length ? mark.open : null;
   const label = !gate ? "Picked up where it left off after the assistant restarted"
-    : mark.gate === "verify" ? "Went on: its check found the work not done"
     : open ? "Went on: " + plural(open.length, "item", "items") + " on its list " + (open.length === 1 ? "was" : "were") + " still open"
     : "Went on: its list was not finished";
   return (

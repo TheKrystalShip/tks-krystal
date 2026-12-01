@@ -152,7 +152,7 @@ function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEdit
 
   const cap = limits ? (limits.maxPerPerson ?? limits.maxPerOwner) : null;
   const full = cap != null && memories.length >= cap;
-  const lead = "What the assistant has written down about you, across your conversations.";
+  const lead = "What this assistant has written down about you, across your conversations with it.";
   const meta = cap != null && !loading ? `${lead} ${memories.length} of ${cap} kept.` : lead;
 
   return (
@@ -185,7 +185,6 @@ function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEdit
               <>
                 <span className="k-settings-value k-settings-value--mono">{m.key}</span>
                 {" · " + (byPerson(m) ? "Written by you" : "Learned in a conversation")}
-                {m.plugin ? " · " + m.plugin : ""}
                 {" · " + written(m.writtenAt)}
                 {m.body ? " · has a longer note" : ""}
               </>
