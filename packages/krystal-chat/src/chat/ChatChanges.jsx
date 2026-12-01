@@ -23,6 +23,7 @@ import React from "react";
 import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
 import { canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
 import { sourceWords } from "./schedules.js";
+import { heldText } from "./subagents.js";
 import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
 import { ChatDiff } from "./ChatDiff.jsx";
 import { PictureThumb } from "./ChatPictures.jsx";
@@ -508,7 +509,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             <>
               <span className="k-chat-change__pen"><Icon name="clock" size={14} strokeWidth={2} /></span>
               <span className="k-chat-changes__count">{inputs.length + " waiting"}</span>
-              {lone && <span className="k-chat-changes__lone">{lone.text}</span>}
+              {lone && <span className="k-chat-changes__lone">{heldText(lone)}</span>}
             </>
           )}
           {inputs.length > 0 && (todos || count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
@@ -581,17 +582,17 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                     const steering = input.delivery === "steer";
                     return (
                       <div key={input.inputId} className="k-chat-changes__item k-chat-changes__input" data-input={input.inputId}
-                        tabIndex={-1} role="group" aria-label={input.text}>
+                        tabIndex={-1} role="group" aria-label={heldText(input)}>
                         <div className="k-chat-changes__row">
                           <span className={"k-chat-change__pen" + (steering ? "" : " k-chat-change__pen--muted")}>
-                            <Icon name={steering ? "corner-down-right" : input.source ? "calendar-clock" : "clock"} size={14} strokeWidth={2} />
+                            <Icon name={steering ? "corner-down-right" : input.source ? (input.source.kind === "subagent" || input.source.kind === "subagent-report" ? "git-fork" : "calendar-clock") : "clock"} size={14} strokeWidth={2} />
                           </span>
                           <span className="k-chat-changes__titles">
                             <span className="k-chat-change__path">
                               {(input.source ? sourceWords(input.source) : "Yours") + " · " + heldWords(input, held && held.unattended).toLowerCase()
                                 + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}
                             </span>
-                            <span className="k-chat-change__title">{input.text}</span>
+                            <span className="k-chat-change__title">{heldText(input)}</span>
                           </span>
                         </div>
                         {held && (

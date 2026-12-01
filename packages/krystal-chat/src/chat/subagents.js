@@ -120,6 +120,17 @@ function sourceText(source) {
 }
 
 /**
+ * What a message held in the inbox says, for a place that lists it in a line: the person's words, or what a sub-agent's
+ * source states (a report's answer, a task's prompt) in place of the harness's text for the model, which is never shown.
+ * @param {{ text?: string, source?: import("./types.js").TurnSource | null }} input
+ * @returns {string}
+ */
+function heldText(input) {
+  const s = input.source;
+  return s && (s.kind === "subagent" || s.kind === "subagent-report") ? sourceText(s) : input.text || "";
+}
+
+/**
  * What a report is headed with: "Report from {description}".
  * @param {{ title?: string }} source
  * @returns {string}
@@ -185,5 +196,5 @@ function subagentStatus(convo) {
 
 export {
   SUBAGENT_TOOL, isSubagent, subagentsMade, subagentCallOf, subagentRowWords, subagentState, subagentRuns, subagentAsks,
-  sourceText, reportHead, subagentNotes, subagentStatus,
+  sourceText, heldText, reportHead, subagentNotes, subagentStatus,
 };

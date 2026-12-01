@@ -46,7 +46,7 @@ import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { SCHEDULE_TOOLS } from "./schedules.js";
-import { subagentRowWords } from "./subagents.js";
+import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -98,7 +98,7 @@ function summarize(thought, tools, changes) {
   let handed = 0;
   for (const t of tools) {
     if (t.skill) continue;
-    if (t.subagent) { if (t.state === "done") handed++; continue; }
+    if (t.tool === SUBAGENT_TOOL) { if (t.state === "done") handed++; continue; }
     if (t.tool === TODOWRITE) { listed++; continue; }
     // A picture is counted as drawn, not as a change.
     if (t.tool === GENERATE_IMAGE) { if (t.state === "done") drew++; continue; }

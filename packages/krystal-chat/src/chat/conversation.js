@@ -108,6 +108,16 @@ function removeStrays() {
 }
 
 /**
+ * Whether a kept transcript holds a `subagent` call from before the chat kept what a call asked and the sub-agent it
+ * started: such a transcript is read again from the assistant when it is opened, which draws the call's line and card.
+ * @param {import("./types.js").Conversation} c
+ * @returns {boolean}
+ */
+function keptBeforeSubagents(c) {
+  return (c.messages || []).some(m => m && m.role === "assistant" && (m.tools || []).some(t => t.tool === SUBAGENT_TOOL && !t.subagent));
+}
+
+/**
  * This browser's copy of the conversation list under `key`; empty when there is no key, storage has none
  * or it refuses.
  * @param {string | null} key
@@ -117,7 +127,7 @@ function loadConversations(key) {
   if (!key) return [];
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return withoutConnectionNotes(JSON.parse(raw));
+    if (raw) return withoutConnectionNotes(JSON.parse(raw)).map(c => (c && c.loaded && keptBeforeSubagents(c) ? { ...c, stale: true } : c));
   } catch { /* storage refused or unreadable */ }
   return [];
 }

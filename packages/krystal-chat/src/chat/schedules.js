@@ -199,6 +199,8 @@ function scheduleNotes(schedules, now = Date.now()) {
  * @param {import("./types.js").TurnSource} source
  */
 function sourceWords(source) {
+  if (source.kind === "subagent-report") return "Report from " + source.title;
+  if (source.kind === "subagent") return "From the assistant";
   const kind = source.kind === "schedule" ? "Schedule" : source.kind ? source.kind.charAt(0).toUpperCase() + source.kind.slice(1) : "";
   return [kind, source.title].filter(Boolean).join(" · ");
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [23.1.1]
+
+### Fixed
+- **A report or a task waiting in the inbox** reads "Report from …" or "From the assistant" in the drawer and its bar,
+  with the source's own text, never the message the model reads.
+- **A `subagent` call is never counted as a change** in the activity's summary, and a kept transcript holding one from
+  before the chat kept its call data is read again from the assistant.
+
 ## [23.1.0]
 
 ### Added
