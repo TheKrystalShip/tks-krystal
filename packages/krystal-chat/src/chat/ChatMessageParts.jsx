@@ -361,6 +361,8 @@ function ChatEvent({ msg }) {
       return <ChatEventRow icon="target" at={at}>{msg.name ? "Talking to " + msg.name : msg.label}</ChatEventRow>;
     case "checkpoint":
       return <ChatEventRow icon="history" at={at}>Earlier messages summarized</ChatEventRow>;
+    case "notice":
+      return <ChatEventRow icon="clock" at={at}>{msg.label}</ChatEventRow>;
     case "system":
       return (
         <ChatEventRow icon="alert-triangle" alert at={at}>

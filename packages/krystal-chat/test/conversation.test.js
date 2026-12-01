@@ -272,6 +272,16 @@ describe("scaffoldHistory and scaffoldConversation", () => {
     expect(out[1].steers).toEqual([{ text: "and factorio too", messageId: "m2" }]);
   });
 
+  it("draws a notice the harness wrote as one line, and nothing for a notice with no words", () => {
+    const out = scaffoldHistory([
+      { kind: "notice", notice: "This schedule is paused until you sign in again.", createdAt: "2026-12-01T10:00:00Z" },
+      { kind: "notice", createdAt: "2026-12-01T10:01:00Z" },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].role).toBe("notice");
+    expect(out[0].label).toBe("This schedule is paused until you sign in again.");
+  });
+
   it("draws a checkpoint, skips empty entries and tolerates a non-array", () => {
     expect(scaffoldHistory(undefined)).toEqual([]);
     const out = scaffoldHistory([null, { kind: "checkpoint", createdAt: "x" }, { kind: "turn" }]);

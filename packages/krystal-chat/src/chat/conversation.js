@@ -920,6 +920,11 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       out.push({ role: "checkpoint", label: "Conversation compacted to save context", at: e.createdAt });
       return;
     }
+    // A line the harness tells the person in the conversation, such as a schedule suspended until they sign in again.
+    if (e.kind === "notice") {
+      if (e.notice) out.push({ role: "notice", label: e.notice, at: e.createdAt });
+      return;
+    }
     const t = e.turn;
     if (!t) return;
     const userMsg = { role: "user", content: t.prompt || "" };

@@ -384,9 +384,10 @@ export {};
  */
 
 /**
- * One entry of a conversation's history: a turn or a checkpoint.
+ * One entry of a conversation's history: a turn, a checkpoint, or a notice the harness tells the person.
  * @typedef {object} HistoryEntry
- * @property {"turn" | "checkpoint"} [kind]
+ * @property {"turn" | "checkpoint" | "notice"} [kind]
+ * @property {string} [notice] the line told, on a notice
  * @property {TurnRecord} [turn]
  * @property {string} [startedAt]
  * @property {string} [createdAt]

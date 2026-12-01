@@ -1,5 +1,11 @@
 # Changelog
 
+## [23.0.1]
+
+### Added
+- **A notice in the conversation.** A history entry of kind `notice`, a line the harness tells the person such as a
+  schedule paused until they sign in again, is drawn as one quiet event line.
+
 ## [23.0.0]
 
 ### Added
