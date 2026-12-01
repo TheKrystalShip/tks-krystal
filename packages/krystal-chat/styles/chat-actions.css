@@ -506,13 +506,15 @@ button.k-chat-change__head:focus-visible {
   font-size: 12px;
 }
 
-/* ---- a schedule the assistant made, as a card under the answer ---- */
-/* A removed or finished schedule says so in the head; its words stay at full strength. */
-.k-chat-schedule.k-chat-card--muted {
+/* ---- a schedule or an event subscription the assistant made, as a card under the answer ---- */
+/* A removed or finished one says so in the head; its words stay at full strength. */
+.k-chat-schedule.k-chat-card--muted,
+.k-chat-subscription.k-chat-card--muted {
   opacity: 1;
 }
 
-.k-chat-schedule__end {
+.k-chat-schedule__end,
+.k-chat-subscription__end {
   font-size: 12px;
   color: var(--fg-3);
   white-space: nowrap;
@@ -602,6 +604,20 @@ button.k-chat-change__head:focus-visible {
   font-size: 12px;
   font-weight: 600;
   color: var(--fg-2);
+}
+
+.k-chat-source__quoted {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .k-chat-source__text {

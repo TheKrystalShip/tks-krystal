@@ -31,6 +31,7 @@ import {
 } from "./pictures.js";
 import { TODOWRITE, todosOf } from "./todos.js";
 import { SCHEDULE_CREATE, SCHEDULE_TOOLS, isSchedule } from "./schedules.js";
+import { EVENT_SUBSCRIBE, EVENT_TOOLS, isEventSubscription } from "./events.js";
 
 // What a conversation with nothing said in it is called.
 //
@@ -385,6 +386,30 @@ function withSchedule(list, schedule) {
 }
 
 /**
+ * An answer's event subscriptions with `subscription` among them, in place of an earlier copy of the same one.
+ * @param {import("./types.js").EventSubscriptionInfo[] | undefined} list
+ * @param {import("./types.js").EventSubscriptionInfo} subscription
+ */
+function withSubscription(list, subscription) {
+  return [...(list || []).filter(s => s.id !== subscription.id), subscription];
+}
+
+/**
+ * The messages with the newest answer marked silent: the unattended run it belongs to had nothing to tell the person.
+ * Unchanged when the newest answer is not an unattended one.
+ * @param {import("./types.js").Message[]} messages
+ * @returns {import("./types.js").Message[]}
+ */
+function markSilent(messages) {
+  let at = messages.length - 1;
+  while (at >= 0 && messages[at].role !== "assistant") at--;
+  if (at < 0 || !messages[at].unattended || messages[at].silent) return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], silent: true };
+  return out;
+}
+
+/**
  * The messages with the running turn marked as one nobody started: its answer carries `unattended` and the source, and
  * its message the source, which draws it as the source's card. Unchanged when `run` marks nothing or nothing runs.
  * @param {import("./types.js").Message[]} messages
@@ -400,6 +425,15 @@ function markRun(messages, run) {
   const asked = at - 1;
   if (run.source && asked >= 0 && out[asked].role === "user" && out[asked].live) out[asked] = { ...out[asked], source: run.source };
   return out;
+}
+
+/**
+ * The event subscriptions the calls made, from their results: an `event_subscribe` result is the subscription it made.
+ * @param {{ tool?: string, name?: string, result?: any }[]} calls
+ * @returns {import("./types.js").EventSubscriptionInfo[]}
+ */
+function subscriptionsMade(calls) {
+  return calls.filter(c => (c.tool || c.name) === EVENT_SUBSCRIBE && isEventSubscription(c.result)).map(c => c.result);
 }
 
 /**
@@ -601,6 +635,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // A schedule the assistant made is drawn by the chat as a card of its own; listing and removing draw none.
       if (SCHEDULE_TOOLS.has(res.tool)) {
         if (res.tool === SCHEDULE_CREATE && isSchedule(res.result)) next = { ...next, schedules: withSchedule(bubble.schedules, res.result) };
+        msgs[lastIdx] = next;
+        break;
+      }
+      // The same holds for an event subscription.
+      if (EVENT_TOOLS.has(res.tool)) {
+        if (res.tool === EVENT_SUBSCRIBE && isEventSubscription(res.result)) next = { ...next, subscriptions: withSubscription(bubble.subscriptions, res.result) };
         msgs[lastIdx] = next;
         break;
       }
@@ -877,6 +917,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (t.thinking) bubble.thinking = t.thinking;
     if (t.usage) bubble.usage = t.usage;
     if (t.unattended) bubble.unattended = true;
+    // An unattended run that replied `[SILENT]` had nothing to tell the person; the transcript folds it into a quiet line.
+    if (t.silent) bubble.silent = true;
     // A wake's message is the schedule's prompt, drawn as its source rather than as the person's.
     if (t.source) { bubble.source = t.source; userMsg.source = t.source; }
     if (Array.isArray(t.steers) && t.steers.length) {
@@ -906,8 +948,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (memories.length) bubble.memories = memories;
     const made = schedulesMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (made.length) bubble.schedules = made;
+    const followed = subscriptionsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
+    if (followed.length) bubble.subscriptions = followed;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
@@ -916,7 +960,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !bubble.error
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !followed.length && !bubble.error
       && !bubble.steers;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
@@ -1016,8 +1060,9 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
       ? pictureOfStoredCall(t, t.id)
       : pendingPicture({ callId: t.id, job: jobOfArguments(t.arguments) })));
   const made = schedulesMade((attach.tools || []).map(t => ({ tool: t.name, result: t.card })));
+  const followed = subscriptionsMade((attach.tools || []).map(t => ({ tool: t.name, result: t.card })));
   const cards = (attach.tools || [])
-    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !SCHEDULE_TOOLS.has(t.name) && !memoryNote(t.card))
+    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !SCHEDULE_TOOLS.has(t.name) && !EVENT_TOOLS.has(t.name) && !memoryNote(t.card))
     .map(t => (t.card ? profile.adaptCard(t.card) : null))
     .filter(Boolean);
 
@@ -1035,6 +1080,7 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
     memories: memories.length ? memories : undefined,
     pictures: pictures.length ? pictures : undefined,
     schedules: made.length ? made : undefined,
+    subscriptions: followed.length ? followed : undefined,
   };
 
   return [
@@ -1190,5 +1236,5 @@ export {
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,
-  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun,
+  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent,
 };

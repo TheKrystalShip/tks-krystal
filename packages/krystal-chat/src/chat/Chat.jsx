@@ -18,7 +18,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun,
+  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -832,6 +832,9 @@ function Chat({
   // person's whole list again where it is drawn.
   const [schedulesBy, setSchedulesBy] = React.useState(/** @type {Record<string, import("./types.js").ScheduleInfo[]>} */ ({}));
   const [schedulesSeen, setSchedulesSeen] = React.useState(0);
+  // Each conversation's event subscriptions, removed ones included, by conversation id, read when it opens and kept by
+  // the event stream, which says on every change and every occurrence.
+  const [eventsBy, setEventsBy] = React.useState(/** @type {Record<string, import("./types.js").EventSubscriptionInfo[]>} */ ({}));
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
@@ -877,8 +880,10 @@ function Chat({
       noteTurnEnded(evt.turnId);
       if (typeof id === "string") {
         setAsking(prev => { const { [id]: _, ...rest } = prev; return rest; });
+        // An unattended run with nothing to tell folds into a quiet line, and nothing marks the conversation unread.
+        if (evt.silent === true) setConvos(prev => prev.map(c => (c.id === id ? { ...c, messages: markSilent(c.messages) } : c)));
         if (evt.outcome === "error" || evt.outcome === "interrupted") setEndedBadly(prev => ({ ...prev, [id]: evt.outcome }));
-        else if (evt.outcome === "ok" && id !== activeIdRef.current) setUnread(prev => ({ ...prev, [id]: true }));
+        else if (evt.outcome === "ok" && evt.silent !== true && id !== activeIdRef.current) setUnread(prev => ({ ...prev, [id]: true }));
       }
       return;
     }
@@ -907,6 +912,11 @@ function Chat({
     if (evt.type === "schedules.updated" && typeof id === "string") {
       setSchedulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.schedules) ? evt.schedules : [] }));
       setSchedulesSeen(n => n + 1);
+      return;
+    }
+    // A conversation's event subscriptions changed or an occurrence came: its cards follow.
+    if (evt.type === "events.updated" && typeof id === "string") {
+      setEventsBy(prev => ({ ...prev, [id]: Array.isArray(evt.subscriptions) ? evt.subscriptions : [] }));
       return;
     }
 
@@ -1217,6 +1227,33 @@ function Chat({
     onRemove: removeSchedule,
   } : undefined), [offersSchedules, schedulesBy, removeSchedule]);
   const notesHere = React.useMemo(() => scheduleNotes(schedulesHere), [schedulesHere]);
+
+  // The open conversation's event subscriptions, read when it opens and whenever the stream may have missed a change to
+  // them. A client without the event calls offers none.
+  const offersEvents = !!(liveClient && typeof liveClient.conversationEventSubscriptions === "function"
+    && typeof liveClient.removeEventSubscription === "function");
+  const readEvents = React.useCallback((convId, signal) => {
+    if (!offersEvents || !convId) return Promise.resolve();
+    return liveClient.conversationEventSubscriptions(convId, signal ? { signal } : undefined)
+      .then(list => setEventsBy(prev => ({ ...prev, [convId]: list })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which offersEvents follows
+  }, [offersEvents, assistantHost && assistantHost.id]);
+  React.useEffect(() => {
+    if (!activeId || !offersEvents) return undefined;
+    const ctrl = new AbortController();
+    readEvents(activeId, ctrl.signal).catch(() => {});
+    return () => ctrl.abort();
+  }, [activeId, inboxRead, offersEvents, readEvents]);
+  // The person removes a subscription; one already gone is read again rather than reported.
+  const removeEventSubscription = React.useCallback((subscription) => liveClient.removeEventSubscription(subscription.id)
+    .catch((e) => { if (!(e && e.status === 404)) throw e; })
+    .then(() => (subscription.conversationId ? readEvents(subscription.conversationId).catch(() => {}) : undefined)),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which readEvents follows
+  [readEvents]);
+  const eventHandle = React.useMemo(() => (offersEvents ? {
+    current: (s) => (eventsBy[s.conversationId] || []).find(x => x.id === s.id) || s,
+    onRemove: removeEventSubscription,
+  } : undefined), [offersEvents, eventsBy, removeEventSubscription]);
 
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
@@ -2842,7 +2879,7 @@ function Chat({
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
-              schedules={scheduleHandle} notes={notesHere}
+              schedules={scheduleHandle} events={eventHandle} notes={notesHere}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}

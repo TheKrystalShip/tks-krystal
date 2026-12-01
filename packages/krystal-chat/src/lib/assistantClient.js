@@ -533,6 +533,12 @@ function createAssistantClient({ baseUrl, session }) {
     conversationSchedules: (id, opts) =>
       json("GET", "/conversations/" + enc(id) + "/schedules", null, opts).then(listOf("schedules")),
     removeSchedule: (id, scheduleId) => json("DELETE", "/conversations/" + enc(id) + "/schedules/" + enc(scheduleId)),
+    // Event subscriptions, after the schedules: every standing one of the caller's, a conversation's with removed ones
+    // included, and removing one, which a second time finds none standing.
+    eventSubscriptions: (opts) => json("GET", "/event-subscriptions", null, opts).then(listOf("subscriptions")),
+    conversationEventSubscriptions: (id, opts) =>
+      json("GET", "/conversations/" + enc(id) + "/event-subscriptions", null, opts).then(listOf("subscriptions")),
+    removeEventSubscription: (subscriptionId) => json("DELETE", "/event-subscriptions/" + enc(subscriptionId)),
     // A conversation's own rules: the permissions the product asks about, each allowed here or not, in the product's
     // order, then `*`, every ask in the conversation. Allowing one or taking it back answers the whole list again and
     // lets the asks it now covers go on; setting a rule to where it stands changes nothing, so it may be sent twice.

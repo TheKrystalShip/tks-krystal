@@ -1,5 +1,20 @@
 # Changelog
 
+## [22.1.0]
+
+### Added
+- **Event subscriptions in the chat.** `createAssistantClient` gains `eventSubscriptions()`,
+  `conversationEventSubscriptions(id)` and `removeEventSubscription(subscriptionId)`, over
+  `GET /event-subscriptions`, `GET /conversations/{id}/event-subscriptions` and
+  `DELETE /event-subscriptions/{id}`. The subscription an `event_subscribe` call made is a card under its answer
+  (`ChatEventSubscriptionCard`): the event type's title, what it follows in words and Remove, kept current by
+  `events.updated`. The types are `EventSubscriptionInfo`, `EventRun`, `EventHandle` and `EventEvents`.
+- **An event's wake.** A message whose source is of kind `event` is drawn as "Event · {title}" with the occurrence's
+  payload as quoted data, in a held inbox row and in the transcript, and its answer says an event started it.
+- **Silent runs.** An unattended run marked `silent` (`turn.ended`, history turn) is no empty answer and never the
+  literal `[SILENT]`: consecutive runs fold into one quiet line that counts them (`ChatSilentNote`), and a silent
+  run marks no conversation unread.
+
 ## [22.0.0]
 
 ### Changed

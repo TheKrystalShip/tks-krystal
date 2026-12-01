@@ -1089,7 +1089,14 @@ of yours (`ChatWakeSource`), and its answer says it was started by a schedule; a
 the model (a check that skipped, folded into one line however many times it did; an `until` that ended it; a missed
 time; a removal) is a quiet line among the turns by its time (`ChatScheduleNote`). The options menu's Schedules page
 (`AssistantSchedules`) lists every standing one across conversations, each opening its conversation. A client without
-the three calls draws none of it. Each
+the three calls draws none of it. A conversation's event
+subscriptions (`conversationEventSubscriptions`, `eventSubscriptions`, `removeEventSubscription`, followed on
+`events.updated`) are drawn the same way: the subscription an `event_subscribe` call made is a card under its answer
+(`ChatEventSubscriptionCard`: the event type's title, what it follows in words, Remove, or how it ended); an occurrence
+that wakes the conversation opens with the event's message, "Event · {title}", its payload shown as quoted data
+(`ChatWakeSource`); and unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are
+no turn at all: consecutive ones are one quiet line that counts them (`ChatSilentNote`), and none marks the
+conversation unread. A client without the three event calls draws no subscription cards. Each
 `todowrite` call is a single row in the Activity list with its outcome ("2 of 4 done"),
 opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
 answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button.

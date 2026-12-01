@@ -21,6 +21,8 @@ export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";
 export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource } from "./chat/ChatSchedules.jsx";
+export { ChatEventSubscriptionCard, ChatSilentNote } from "./chat/ChatEventSubscriptions.jsx";
+export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventLine } from "./chat/events.js";
 export {
   SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, scheduleLine, scheduleNotes,
 } from "./chat/schedules.js";

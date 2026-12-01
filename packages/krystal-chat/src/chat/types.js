@@ -26,9 +26,9 @@ export {};
 /**
  * What started a turn nobody started, or what a message the inbox holds comes from.
  * @typedef {object} TurnSource
- * @property {string} kind `schedule` for a schedule's wake
- * @property {string} [id] the schedule's id
- * @property {string} [title] what the schedule is called
+ * @property {string} kind `schedule` for a schedule's wake, `event` for an event's
+ * @property {string} [id] the schedule's or subscription's id
+ * @property {string} [title] what the schedule is called, or the event type's title
  */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
@@ -195,7 +195,41 @@ export {};
  * @property {(schedule: ScheduleInfo) => ScheduleInfo} current the schedule as the conversation's list now holds it
  * @property {(schedule: ScheduleInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
  */
-/** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted" }} EventTurnEnded */
+/** @typedef {{ type: "events.updated", seq?: number, origin?: string, conversationId?: string, subscriptions: EventSubscriptionInfo[] }} EventEvents A conversation's event subscriptions changed, or an occurrence came; it carries the conversation's whole list, removed ones included (absent `conversationId`: the person's standing ones that have no conversation). */
+/**
+ * One occurrence of an event subscription, or a gap in what the server held: `woke` (the conversation's inbox took it),
+ * `opened` (a conversation of its own was opened for it), `truncated` (the server skipped events before delivery
+ * resumed) or `failed`.
+ * @typedef {object} EventRun
+ * @property {string} at
+ * @property {string} [eventId]
+ * @property {"woke" | "opened" | "truncated" | "failed"} outcome
+ * @property {string} [detail]
+ */
+/**
+ * A subscription to an event type of the assistant's server, which wakes the conversation that made it.
+ * @typedef {object} EventSubscriptionInfo
+ * @property {string} id
+ * @property {string} [conversationId] the conversation an occurrence wakes; absent when each opens a conversation of its own
+ * @property {string} event the event type's name
+ * @property {string} eventTitle the event type's title, which a wake is drawn under
+ * @property {string} title the name the person reads
+ * @property {string} filter what it follows, in words: its arguments
+ * @property {any} arguments
+ * @property {"poll" | "push"} delivery
+ * @property {string} createdAt
+ * @property {string} [removedAt]
+ * @property {"person" | "assistant" | "server"} [removedBy]
+ * @property {string} [suspended] why nothing is delivered now: the person's grant has ended
+ * @property {EventRun[]} runs its latest runs, oldest first
+ */
+/**
+ * What the chat may do with the event subscriptions its answers drew: read a subscription as it stands now, and remove it.
+ * @typedef {object} EventHandle
+ * @property {(subscription: EventSubscriptionInfo) => EventSubscriptionInfo} current the subscription as the conversation's list now holds it
+ * @property {(subscription: EventSubscriptionInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
+ */
+/** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`. */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "conversation.rules", seq?: number, origin?: string, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
@@ -215,7 +249,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventConfirmationPending
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventEvents | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
  */
 
@@ -353,6 +387,7 @@ export {};
  * @property {{ gate: "todo", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
+ * @property {boolean} [silent] an unattended turn that replied `[SILENT]`: it had nothing to tell the person
  * @property {TurnSource} [source] what started a turn nobody started
  */
 
@@ -799,6 +834,8 @@ export {};
  * @property {boolean} [unattended] an answer nobody started: a schedule's wake or an event
  * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
  * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
+ * @property {EventSubscriptionInfo[]} [subscriptions] the event subscriptions an answer's calls made, drawn as cards under it
+ * @property {boolean} [silent] an unattended answer that had nothing to tell the person; the transcript folds it into a quiet line
  * @property {"stopped" | "cutoff" | "capHit"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off, or it stopped itself
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
@@ -1076,6 +1113,9 @@ export {};
  * @property {(opts?: CallOptions) => Promise<ScheduleInfo[]>} [schedules] every standing schedule of the person's conversations, soonest first; a client without the schedule calls offers no schedules
  * @property {(conversationId: string, opts?: CallOptions) => Promise<ScheduleInfo[]>} [conversationSchedules] a conversation's schedules, removed ones included, in the order made
  * @property {(conversationId: string, scheduleId: string) => Promise<null>} [removeSchedule] removes a standing schedule; refused 404 when none stands
+ * @property {(opts?: CallOptions) => Promise<EventSubscriptionInfo[]>} [eventSubscriptions] every standing event subscription of the person's; a client without the event calls offers no subscriptions
+ * @property {(conversationId: string, opts?: CallOptions) => Promise<EventSubscriptionInfo[]>} [conversationEventSubscriptions] a conversation's event subscriptions, removed ones included, in the order made
+ * @property {(subscriptionId: string) => Promise<null>} [removeEventSubscription] removes a standing event subscription; refused 404 when none stands
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once

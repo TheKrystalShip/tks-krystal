@@ -13,12 +13,13 @@ import { lastRunWords, scheduleEnd, scheduleIcon, scheduleLine, scheduleStanding
 
 /**
  * Runs a removal, holding the button busy while it runs and the reason it was refused after.
- * @param {((schedule: import("./types.js").ScheduleInfo) => Promise<unknown>) | undefined} onRemove
+ * @template {{ id: string }} T
+ * @param {((item: T) => Promise<unknown>) | undefined} onRemove
  */
 function useRemoval(onRemove) {
   const [busy, setBusy] = React.useState(/** @type {string | null} */ (null));
   const [failed, setFailed] = React.useState(/** @type {Record<string, string>} */ ({}));
-  /** @param {import("./types.js").ScheduleInfo} schedule */
+  /** @param {T} schedule */
   const remove = (schedule) => {
     if (!onRemove || busy) return;
     setBusy(schedule.id);
@@ -108,25 +109,46 @@ function ChatScheduleNote({ note }) {
 }
 
 /**
- * A message that comes from a source rather than the person, a schedule's wake: its tile, "Schedule · {title}" and the
- * time, over its words.
+ * An event's wake split into what the harness says of it and the occurrence's data it quotes; null when the text quotes
+ * nothing. Only the words before the quote and the data are kept: what follows the quote is addressed to the model.
+ * @param {string} text
+ * @returns {{ lead: string, data: string } | null}
+ */
+function quotedOccurrence(text) {
+  const open = /<quoted\b[^>]*>\r?\n?/.exec(text);
+  if (!open) return null;
+  const rest = text.slice(open.index + open[0].length);
+  const close = rest.search(/\r?\n?<\/quoted>/i);
+  return { lead: text.slice(0, open.index).trim(), data: (close < 0 ? rest : rest.slice(0, close)).replace(/<\\\/quoted/gi, "</quoted") };
+}
+
+/**
+ * A message that comes from a source rather than the person, a schedule's or an event's wake: its tile, "Schedule · {title}"
+ * or "Event · {title}" and the time, over its words. An event's words carry its occurrence as quoted data, which the
+ * chat draws as the text it is and never acts on.
  * @param {object} props
  * @param {import("./types.js").TurnSource} props.source
- * @param {string} props.text The message: the schedule's prompt.
+ * @param {string} props.text The message: the schedule's prompt, or the event's occurrence.
  * @param {number | null} [props.at] When it arrived, epoch ms.
  * @param {boolean} [props.held] It waits in the conversation's inbox, not yet delivered.
  */
 function ChatWakeSource({ source, text, at, held = false }) {
   const time = at != null ? clockOf(at) : null;
+  const quoted = source.kind === "event" ? quotedOccurrence(text) : null;
   return (
     <div className={"k-chat-source" + (held ? " k-chat-source--held" : "")}>
-      <span className="k-chat-source__tile"><Icon name="calendar-clock" size={12} strokeWidth={2} /></span>
+      <span className="k-chat-source__tile"><Icon name={source.kind === "event" ? "bell-ring" : "calendar-clock"} size={12} strokeWidth={2} /></span>
       <div className="k-chat-source__body">
         <span className="k-chat-source__from">{sourceWords(source) + (time ? " · " + time : "")}</span>
-        <span className="k-chat-source__text">{text}</span>
+        {quoted
+          ? <>
+              <span className="k-chat-source__text">{quoted.lead}</span>
+              <pre className="k-chat-source__quoted">{quoted.data}</pre>
+            </>
+          : <span className="k-chat-source__text">{text}</span>}
       </div>
     </div>
   );
 }
 
-export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource };
+export { useRemoval, ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource };
