@@ -6,6 +6,7 @@
 export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.jsx";
 export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { AssistantProfile } from "./assistant/AssistantProfile.jsx";
+export { AssistantEvents } from "./assistant/AssistantEvents.jsx";
 export { AssistantSchedules } from "./assistant/AssistantSchedules.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
@@ -21,10 +22,10 @@ export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";
 export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource } from "./chat/ChatSchedules.jsx";
-export { ChatEventSubscriptionCard, ChatSilentNote } from "./chat/ChatEventSubscriptions.jsx";
-export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventLine } from "./chat/events.js";
+export { ChatEventSubscriptionCard, ChatEventsButton, ChatSilentNote } from "./chat/ChatEventSubscriptions.jsx";
+export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventLine, eventLastRunWords } from "./chat/events.js";
 export {
-  SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, scheduleLine, scheduleNotes,
+  SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, schedulePaused, scheduleLine, scheduleNotes,
 } from "./chat/schedules.js";
 export { useConversationPictures, sortedPictures } from "./chat/usePictures.js";
 export {
@@ -50,7 +51,7 @@ export { useConversationStream } from "./chat/useConversationStream.js";
 export {
   NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
   proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,
-  scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
+  scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations, groupConversations, branchCut, askedBy,
   forgetConversations,
 } from "./chat/conversation.js";

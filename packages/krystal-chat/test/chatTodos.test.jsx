@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
 import { ChatChangesDock } from "../src/chat/ChatChanges.jsx";
-import { reduceTurnFrame, scaffoldHistory, scaffoldLiveTurn } from "../src/chat/conversation.js";
+import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
 import { currentTodos, todoOutcome, todosOf } from "../src/chat/todos.js";
 
 const A = "Investigate why romestead hit an unhandled exception at startup";
@@ -55,13 +55,6 @@ describe("the todo list, read from the wire", () => {
     expect(currentTodos(out)).toEqual(settled);
     expect(out[1].tools[0].todos).toEqual(working);
     expect(out[1].cards).toBeUndefined();
-  });
-
-  it("is read from a turn joined in progress", () => {
-    const out = scaffoldLiveTurn([], { prompt: "p", state: "running", tools: [
-      { id: "1", name: "todowrite", title: "Update the todo list", state: "done", outcome: "1 of 4 done", card: { todos: working } },
-    ] });
-    expect(currentTodos(out)).toEqual(working);
   });
 
   it("is never offered to the product as a card", () => {

@@ -1,13 +1,14 @@
 import React from "react";
 import { Button, IconButton, Notice, SettingsRow, SettingsSection, Skeleton } from "@thekrystalship/krystal";
-import { momentWords, scheduleIcon, whenWords } from "../chat/schedules.js";
+import { momentWords, pausedWords, scheduleIcon, whenWords } from "../chat/schedules.js";
 
 // AssistantSchedules — every standing schedule of the person's conversations, soonest first, drawn by the chat in the
 // conversation's place beside Permissions. Each row says when it is next due, which conversation it wakes and how
 // often, opens that conversation, and removes the schedule; removing one here removes it everywhere it is drawn.
 //
 // `client` is the assistant client, stable across renders; its `schedules` reads the list and `removeSchedule`
-// removes one. `version` changes whenever a conversation's schedules change, which reads the list again. With no
+// removes one. A schedule whose person's grant has ended is Paused, with no time it is next due, and offers Sign in again.
+// `version` changes whenever a conversation's schedules change, which reads the list again. With no
 // client there is nothing to read, and the view shows `unavailable`.
 
 /**
@@ -17,9 +18,10 @@ import { momentWords, scheduleIcon, whenWords } from "../chat/schedules.js";
  * @param {(conversationId: string) => string} [props.titleOf] The title of the conversation a schedule wakes.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a schedule wakes.
  * @param {(schedule: import("../chat/types.js").ScheduleInfo) => Promise<unknown>} [props.onRemove] Removes a schedule; the client's own `removeSchedule` when absent.
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on each paused schedule.
  * @param {import("react").ReactNode} [props.unavailable] why there is nothing to show
  */
-function AssistantSchedules({ client, version = 0, titleOf, onOpenConversation, onRemove, unavailable = null }) {
+function AssistantSchedules({ client, version = 0, titleOf, onOpenConversation, onRemove, onSignIn, unavailable = null }) {
   const [list, setList] = React.useState(/** @type {import("../chat/types.js").ScheduleInfo[] | null} */ (null));
   const [err, setErr] = React.useState(/** @type {string | null} */ (null));
   const [removing, setRemoving] = React.useState(/** @type {string | null} */ (null));
@@ -59,8 +61,10 @@ function AssistantSchedules({ client, version = 0, titleOf, onOpenConversation, 
         {list && list.length === 0 && <Notice>Nothing is scheduled. Ask the assistant to do something later or every so often.</Notice>}
         {list && list.map((s) => (
           <SettingsRow key={s.id} icon={scheduleIcon(s)} title={s.title}
-            sub={[s.nextAt && "next " + momentWords(s.nextAt, s.zone), titleOf && titleOf(s.conversationId), whenWords(s)]
+            sub={[pausedWords(s) ? "Paused: " + pausedWords(s) : s.nextAt && "next " + momentWords(s.nextAt, s.zone),
+              titleOf && titleOf(s.conversationId), whenWords(s)]
               .filter(Boolean).join(" · ")}>
+            {pausedWords(s) && onSignIn && <Button variant="ghost" size="sm" onClick={onSignIn}>Sign in again</Button>}
             {onOpenConversation && (
               <Button variant="ghost" size="sm" onClick={() => onOpenConversation(s.conversationId)}>Open</Button>
             )}

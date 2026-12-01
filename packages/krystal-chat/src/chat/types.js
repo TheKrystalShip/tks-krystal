@@ -42,7 +42,7 @@ export {};
 /** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
 /** @typedef {{ type: "tool.confirmation", seq?: number, callId?: string | number, tool?: string, confirmation: Confirmation }} ToolConfirmationFrame */
 /** @typedef {{ type: "question", seq?: number, callId?: string | number, questions: Question[] }} QuestionFrame */
-/** @typedef {{ type: "permission.asked", seq?: number, request: PermissionRequest, conversationId?: string, turnId?: string }} PermissionAskedFrame */
+/** @typedef {{ type: "permission.asked", seq?: number, request: PermissionRequest, conversationId?: string, turnId?: string, notifyAfter?: string }} PermissionAskedFrame `notifyAfter` is when the person's notification of the ask is held until, for quiet hours; absent when it is sent now. */
 /** @typedef {{ type: "permission.replied", seq?: number, requestId: string, callId?: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string }} PermissionRepliedFrame */
 /** @typedef {{ type: "image.queued", seq?: number, imageId: string, conversationId: string, place: number }} ImageQueuedFrame */
 /** @typedef {{ type: "image.progress", seq?: number, imageId: string, conversationId: string, step: number, of: number }} ImageProgressFrame */
@@ -69,22 +69,6 @@ export {};
  * @property {string} [configValue] a draft's starting content
  */
 
-/**
- * The state of a turn this surface did not watch from its start, restated whole.
- * @typedef {object} TurnAttachFrame
- * @property {"turn.attach"} type
- * @property {string} turnId
- * @property {"running" | "queued"} state
- * @property {string} [prompt]
- * @property {string} [text]
- * @property {string} [thinking]
- * @property {{ id: string | number, name: string, label?: string, title?: string, class?: string, arguments?: any, state?: "running" | "done", summary?: string, outcome?: string, isError?: boolean, durationMs?: number, card?: any }[]} [tools]
- * @property {QueuedTurn[]} [queued]
- */
-
-/** @typedef {{ type: "turn.queue", runningTurnId?: string, queued?: QueuedTurn[] }} TurnQueueFrame */
-
-/** @typedef {{ turnId: string, prompt?: string }} QueuedTurn */
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one, whose text is the schedule's prompt. */
@@ -102,7 +86,7 @@ export {};
  *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
- *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame
+ *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame
  *   | InputHeldFrame | InputDeliveredFrame | TurnGatedFrame | TurnResumedFrame} Frame
  */
 
@@ -128,7 +112,7 @@ export {};
 /**
  * The body of `POST /turn`.
  * @typedef {object} TurnRequest
- * @property {string} [prompt] required unless `answers` or `attachments` is given
+ * @property {string} [prompt] required unless `answers`, `attachments`, `resume` or `continue` is given
  * @property {Answer[]} [answers]
  * @property {string[]} [attachments] ids of the caller's uploads, in order
  * @property {string} [conversationId] at most 200 characters and no `/`; absent is `default`
@@ -137,13 +121,15 @@ export {};
  * @property {boolean} [speak]
  * @property {"wav" | "pcm"} [speechFormat]
  * @property {"steer" | "queue"} [delivery] how the message reaches a conversation a turn runs on: into that turn before its next step (the default), or as a turn of its own after it
+ * @property {boolean} [resume] goes on with the conversation's unfinished turn; carries no `prompt`, `answers` or `attachments`
+ * @property {boolean} [continue] starts a turn with no prompt that picks up the conversation's last turn, when it was cut off; carries no `prompt`, `answers` or `attachments`
  */
 
 // ---------- the event stream ----------
 
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
-/** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean, source?: TurnSource }} EventTurnStarted `unattended` marks a turn nobody started and `source` what started it; absent reads as a turn a person started. */
-/** @typedef {{ type: "schedules.updated", seq?: number, origin?: string, conversationId: string, schedules: ScheduleInfo[] }} EventSchedules A conversation's schedules changed or one fired; it carries the conversation's whole list. */
+/** @typedef {{ type: "turn.started", seq?: number, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean, source?: TurnSource }} EventTurnStarted `unattended` marks a turn nobody started and `source` what started it; absent reads as a turn a person started. */
+/** @typedef {{ type: "schedules.updated", seq?: number, conversationId: string, schedules: ScheduleInfo[] }} EventSchedules A conversation's schedules changed or one fired; it carries the conversation's whole list. */
 /**
  * A check a schedule makes without the model: one of the assistant's read-only tools, and a match on its result.
  * @typedef {object} ScheduleCheck
@@ -153,11 +139,11 @@ export {};
 /**
  * One time a schedule came due: it woke the conversation (`detail` `checking` while its check runs, or the `if` that
  * matched), skipped (the check result's first line), ended (its `until` matched; `says`), missed its time (`ran at …`)
- * or failed (why).
+ * failed (why) or suspended (the person's grant ended, `detail` says so; it fires late once they sign in again).
  * @typedef {object} ScheduleRun
  * @property {string} due
  * @property {string} at
- * @property {"woke" | "skipped" | "ended" | "missed" | "failed"} outcome
+ * @property {"woke" | "skipped" | "ended" | "missed" | "failed" | "suspended"} outcome
  * @property {string} [detail]
  */
 /**
@@ -170,7 +156,7 @@ export {};
  * @property {string} when when it runs, in words
  * @property {"once" | "every" | "cron"} kind
  * @property {string} zone the IANA zone its times are kept in, the person's
- * @property {string} [nextAt] when it is next due; absent once it is over or removed
+ * @property {string} [nextAt] when it is next due; absent once it is over or removed, and in the past while it is paused (its latest run is `suspended`)
  * @property {ScheduleCheck} [if] a check that must match for a run to wake the conversation
  * @property {ScheduleCheck} [until] a check that ends the schedule when it matches
  * @property {string} createdAt
@@ -194,16 +180,17 @@ export {};
  * @typedef {object} ScheduleHandle
  * @property {(schedule: ScheduleInfo) => ScheduleInfo} current the schedule as the conversation's list now holds it
  * @property {(schedule: ScheduleInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
+ * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused schedule; absent where the site gave none
  */
-/** @typedef {{ type: "events.updated", seq?: number, origin?: string, conversationId?: string, subscriptions: EventSubscriptionInfo[] }} EventEvents A conversation's event subscriptions changed, or an occurrence came; it carries the conversation's whole list, removed ones included (absent `conversationId`: the person's standing ones that have no conversation). */
+/** @typedef {{ type: "events.updated", seq?: number, conversationId?: string, subscriptions: EventSubscriptionInfo[] }} EventEvents A conversation's event subscriptions changed, or an occurrence came; it carries the conversation's whole list, removed ones included (absent `conversationId`: the person's standing ones that have no conversation). */
 /**
  * One occurrence of an event subscription, or a gap in what the server held: `woke` (the conversation's inbox took it),
  * `opened` (a conversation of its own was opened for it), `truncated` (the server skipped events before delivery
- * resumed) or `failed`.
+ * resumed), `failed` or `suspended` (the person's grant ended).
  * @typedef {object} EventRun
  * @property {string} at
  * @property {string} [eventId]
- * @property {"woke" | "opened" | "truncated" | "failed"} outcome
+ * @property {"woke" | "opened" | "truncated" | "failed" | "suspended"} outcome
  * @property {string} [detail]
  */
 /**
@@ -228,11 +215,12 @@ export {};
  * @typedef {object} EventHandle
  * @property {(subscription: EventSubscriptionInfo) => EventSubscriptionInfo} current the subscription as the conversation's list now holds it
  * @property {(subscription: EventSubscriptionInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
+ * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused subscription; absent where the site gave none
  */
-/** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`. */
-/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
-/** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
-/** @typedef {{ type: "conversation.rules", seq?: number, origin?: string, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
+/** @typedef {{ type: "turn.ended", seq?: number, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean, notifyAfter?: string }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`; `notifyAfter` is when its notification is held until, for the person's quiet hours. */
+/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
+/** @typedef {{ type: "conversation.switches", seq?: number, conversationId: string, think: boolean }} EventSwitches */
+/** @typedef {{ type: "conversation.rules", seq?: number, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
 /**
  * One of a conversation's own rules: a permission the product asks about by default, allowed in this conversation or
  * not. `permission` is `*` with an empty `title` for every ask in the conversation.
@@ -242,15 +230,15 @@ export {};
  * @property {boolean} allowed
  * @property {string} [changedAt] when it was last allowed or taken back
  */
-/** @typedef {{ type: "confirmation.pending", seq?: number, origin?: string, conversationId: string, confirmation: Confirmation }} EventConfirmationPending */
-/** @typedef {{ type: "confirmation.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventConfirmationRunning */
-/** @typedef {{ type: "confirmation.resolved", seq?: number, origin?: string, conversationId: string, handle: string, resolution: Resolution }} EventConfirmationResolved */
+/** @typedef {{ type: "confirmation.pending", seq?: number, conversationId: string, confirmation: Confirmation }} EventConfirmationPending */
+/** @typedef {{ type: "confirmation.running", seq?: number, conversationId: string, handle: string }} EventConfirmationRunning */
+/** @typedef {{ type: "confirmation.resolved", seq?: number, conversationId: string, handle: string, resolution: Resolution }} EventConfirmationResolved */
 
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
  * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventEvents | EventConfirmationPending
- *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
+ *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame)} EventFrame
  */
 
 // ---------- conversations on the wire ----------
@@ -302,6 +290,7 @@ export {};
  * @property {StoredConfirmation} [confirmation]
  * @property {StoredPermission} [permission] what the call asked the person, and how they answered
  * @property {Resolution} [resolution]
+ * @property {Question[]} [questions] what a tool of the agent's server put to the person, drawn as questions beside the turn
  */
 
 /**
@@ -316,6 +305,8 @@ export {};
  * @property {string} title the action as a person reads it
  * @property {string} [summary]
  * @property {ChangeEdit[]} [edits] what the call would edit
+ * @property {boolean} [notification] whether a push notification's buttons may answer it
+ * @property {boolean} [reasked] put again because what the person was shown changed since they answered
  */
 
 /**
@@ -388,6 +379,7 @@ export {};
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
  * @property {boolean} [silent] an unattended turn that replied `[SILENT]`: it had nothing to tell the person
+ * @property {number} [continues] the record id of the turn a continuation carries on from; the continuation's own prompt is empty
  * @property {TurnSource} [source] what started a turn nobody started
  */
 
@@ -836,7 +828,11 @@ export {};
  * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
  * @property {EventSubscriptionInfo[]} [subscriptions] the event subscriptions an answer's calls made, drawn as cards under it
  * @property {boolean} [silent] an unattended answer that had nothing to tell the person; the transcript folds it into a quiet line
- * @property {"stopped" | "cutoff" | "capHit"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off, or it stopped itself
+ * @property {"stopped" | "cutoff" | "capHit" | "unfinished"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off (it can be continued), it stopped part-way (it can be resumed), or it stopped itself
+ * @property {boolean} [continues] an answer that carries on a cut-off one: the person said nothing, so no message of theirs stands before it
+ * @property {number} [heldUntil] epoch ms the notification of an unattended answer, or of an ask, is held until, for the person's quiet hours
+ * @property {boolean} [reasked] an ask put again because what it will do changed since the person answered
+ * @property {boolean} [signIn] the turn failed because the person's grant ended, which signing in again mends
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
  * @property {MemoryNote[]} [memories] what the assistant wrote down or forgot about the person during the turn
@@ -1055,7 +1051,7 @@ export {};
 /**
  * Every failure of a client call. `code` and `status` are the HTTP status, or `"ECONNREFUSED"` when the
  * assistant could not be reached; `envCode` is the refusal's own code (`queue-full`); `userMessage` is
- * a sentence a surface can show as it stands.
+ * the sentence the refusal's body carries, which a surface shows as it stands (empty when the response held none).
  * @typedef {Error & { code: number | string, status?: number, envCode?: string | null, userMessage: string }} AssistantError
  */
 
@@ -1068,14 +1064,15 @@ export {};
  * @typedef {object} AssistantClientOptions
  * @property {string | (() => string)} baseUrl the assistant's origin, absolute, asked on every call when a function
  * @property {AssistantSession} session the site's sign-in session: its bearer is the credential of every call to the assistant, which is another origin and sees no cookie
+ * @property {string} [agent] the id of the agent the site's assistant is; `health()` asks `GET /health?agent=<id>` with it
  */
 
 /**
  * What an assistant's `GET /health` answers.
  * @typedef {object} AssistantHealth
  * @property {string} status `ok` while the assistant is up
- * @property {boolean} registered whether the harness holds the agent's profile
- * @property {string | null} [profile] the profile's hash
+ * @property {boolean} registered whether the harness holds the definition of every agent it serves, or of the one asked for with `?agent=`
+ * @property {Record<string, string>} [agents] the hash of the profile each agent runs under, absent while the harness holds none
  */
 
 /**
@@ -1092,8 +1089,7 @@ export {};
 
 /**
  * @typedef {object} AssistantClient
- * @property {(method: string, path: string, body?: any, opts?: RequestOptions) => Promise<any>} request a route of the product's own beside the contract's
- * @property {(opts?: CallOptions) => Promise<any>} me
+ * @property {(method: string, path: string, body?: any, opts?: RequestOptions) => Promise<any>} request a route of the assistant's beside the typed calls, as the notification routes are read
  * @property {(opts?: CallOptions) => Promise<AssistantHealth>} health the assistant's own `/health`, asked with no credential
  * @property {(opts?: CallOptions) => Promise<SpeechCapabilities>} speech
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
@@ -1158,8 +1154,6 @@ export {};
  * @property {boolean} declines whether the confirm channel takes a decline
  * @property {(body: ConfirmRequest, opts?: { onProgress?: (frame: ConfirmProgress) => void, signal?: AbortSignal }) => Promise<ConfirmResult>} confirm
  * @property {(opts?: { onEvent?: (frame: EventFrame) => void, signal?: AbortSignal }) => Promise<void>} events the caller's own conversation changes; resolves when the stream ends
- * @property {(conversationId: string | null) => Promise<any>} attach points an open stream at a conversation
- * @property {() => string | null} streamId the id the assistant gave the open event stream
  */
 
 // ---------- the composer's parts ----------

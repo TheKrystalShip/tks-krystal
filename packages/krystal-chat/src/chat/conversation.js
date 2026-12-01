@@ -26,7 +26,7 @@ const NO_PROFILE = {
 };
 
 import {
-  GENERATE_IMAGE, jobOfArguments, isImage, pendingPicture, advancePictures, settlePictures,
+  GENERATE_IMAGE, jobOfArguments, pendingPicture, advancePictures, settlePictures,
   pictureOfStoredCall, isFormJob,
 } from "./pictures.js";
 import { TODOWRITE, todosOf } from "./todos.js";
@@ -308,6 +308,19 @@ function settleProposal(messages, handle, resolution, profile = NO_PROFILE) {
 const ASK_QUESTION = "ask_question";
 const USE_SKILL = "use_skill";
 
+/**
+ * The questions a stored call put to the person: the `questions` its entry carries, which a tool of the agent's server
+ * puts, else the arguments of the assistant's own `ask_question`; null when it asked none.
+ * @param {import("./types.js").StoredToolCall | null | undefined} call
+ * @returns {import("./types.js").Question[] | null}
+ */
+function questionsOf(call) {
+  if (!call) return null;
+  if (Array.isArray(call.questions) && call.questions.length) return call.questions;
+  const args = call.tool === ASK_QUESTION ? call.arguments : null;
+  return args && Array.isArray(args.questions) && args.questions.length ? args.questions : null;
+}
+
 // ---------- tool rows ----------
 // A row is one call as the Activity list draws it. What it is called comes from the call itself: the
 // title the assistant filled from the call's arguments, else the frame's own label, else the tool's name
@@ -410,6 +423,23 @@ function markSilent(messages) {
 }
 
 /**
+ * The messages with the newest answer marked as held: its notification waits until `notifyAfter`, the end of the person's
+ * quiet hours. Unchanged when the newest answer is not an unattended one, or when `notifyAfter` is no moment.
+ * @param {import("./types.js").Message[]} messages
+ * @param {string | null | undefined} notifyAfter
+ * @returns {import("./types.js").Message[]}
+ */
+function markHeld(messages, notifyAfter) {
+  const until = notifyAfter ? Date.parse(notifyAfter) : NaN;
+  let at = messages.length - 1;
+  while (at >= 0 && messages[at].role !== "assistant") at--;
+  if (!Number.isFinite(until) || at < 0 || !messages[at].unattended || messages[at].silent || messages[at].heldUntil === until) return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], heldUntil: until };
+  return out;
+}
+
+/**
  * The messages with the running turn marked as one nobody started: its answer carries `unattended` and the source, and
  * its message the source, which draws it as the source's card. Unchanged when `run` marks nothing or nothing runs.
  * @param {import("./types.js").Message[]} messages
@@ -457,7 +487,7 @@ function schedulesMade(calls) {
  * An ask a running call put to the person (the `request` of a `permission.asked` frame, with the frame's `turnId`
  * when it names one), or one a stored call carries (`permission`), with how it was answered.
  * @param {object} ev The frame's request, or the stored call's `permission.request`.
- * @param {"open" | "once" | "always" | "reject" | "ended"} [state]
+ * @param {"open" | "once" | "always" | "reject" | "ended" | "elsewhere"} [state]
  * @returns {import("./types.js").Message}
  */
 function askMessage(ev, state = "open") {
@@ -472,6 +502,10 @@ function askMessage(ev, state = "open") {
     edits: Array.isArray(ev.edits) && ev.edits.length ? ev.edits : null,
     state,
     message: ev.message || null,
+    // Put again because what the person was shown changed since they answered.
+    ...(ev.reasked === true ? { reasked: true } : {}),
+    // The ask of a turn nobody started, in the person's quiet hours: its notification waits until then.
+    ...(ev.notifyAfter ? { heldUntil: Date.parse(ev.notifyAfter) || undefined } : {}),
   };
 }
 
@@ -479,7 +513,7 @@ function askMessage(ev, state = "open") {
  * The messages with the ask `requestId` settled as `reply`; unchanged when no open ask has that id.
  * @param {import("./types.js").Message[]} messages
  * @param {string} requestId
- * @param {string} reply `once`, `always` or `reject`
+ * @param {string} reply `once`, `always` or `reject`; `elsewhere` when it was answered on another surface
  * @param {string | null} [message]
  * @returns {import("./types.js").Message[]}
  */
@@ -487,7 +521,7 @@ function settleAsk(messages, requestId, reply, message = null) {
   const at = messages.findIndex(m => m.role === "ask" && m.requestId === requestId);
   if (at < 0 || messages[at].state !== "open") return messages;
   const out = messages.slice();
-  out[at] = { ...out[at], state: reply === "once" || reply === "always" ? reply : "reject", message: message || out[at].message };
+  out[at] = { ...out[at], state: reply === "once" || reply === "always" || reply === "elsewhere" ? reply : "reject", message: message || out[at].message };
   return out;
 }
 
@@ -703,7 +737,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "permission.asked":
       // A call waits on the person: drawn beside the turn, answerable until it is answered or the turn ends.
       if (!msgs.some(m => m.role === "ask" && m.requestId === ev.request.requestId)) {
-        msgs.splice(lastIdx, 0, askMessage({ ...ev.request, turnId: ev.turnId }));
+        msgs.splice(lastIdx, 0, askMessage({ ...ev.request, turnId: ev.turnId, notifyAfter: ev.notifyAfter }));
       }
       break;
     case "turn.final": {
@@ -898,7 +932,9 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     if (Array.isArray(t.attachments) && t.attachments.length > 0) userMsg.attachments = t.attachments;
     if (e.startedAt) userMsg.ts = Date.parse(e.startedAt) || undefined;
-    out.push(userMsg);
+    // A continuation has no prompt: the person asked nothing, so there is no message of theirs to draw.
+    const continuation = t.continues != null && !t.prompt;
+    if (!continuation) out.push(userMsg);
     const parted = toSlots.get(ei);
     if (parted) out.push({ role: "branchTo", branches: parted });
     /** @type {import("./types.js").Message} */
@@ -921,6 +957,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (t.silent) bubble.silent = true;
     // A wake's message is the schedule's prompt, drawn as its source rather than as the person's.
     if (t.source) { bubble.source = t.source; userMsg.source = t.source; }
+    if (continuation) bubble.continues = true;
     if (Array.isArray(t.steers) && t.steers.length) {
       bubble.steers = t.steers.map(s => (typeof s.replyAt === "number"
         ? { text: s.text || "", messageId: s.messageId, replyAt: s.replyAt }
@@ -932,8 +969,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (t.outcome === "capHit") bubble.ended = "capHit";
     else if (t.outcome === "cancelled") bubble.ended = "stopped";
     else if (t.outcome === "interrupted") bubble.ended = "cutoff";
-    // A question the assistant asked is drawn as a question, not as a tool it used; the call that
-    // asked it is the turn's last word when nothing follows it.
+    else if (t.outcome === "unfinished") bubble.ended = "unfinished";
+    // A question is drawn as a question: one the assistant asked is not a tool it used, and the questions a tool of
+    // its server put to the person stand beside that tool's row. The call that asked is the turn's last word when
+    // nothing follows it.
     const calls = Array.isArray(t.tools) ? t.tools : [];
     const used = calls.filter(tl => tl && tl.tool !== ASK_QUESTION);
     /** @type {import("./types.js").ToolRow[]} */
@@ -955,16 +994,16 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
-    if (!t.final && t.outcome && !["ok", "cancelled", "interrupted", "capHit"].includes(t.outcome)) {
+    if (!t.final && t.outcome && !["ok", "cancelled", "interrupted", "capHit", "unfinished"].includes(t.outcome)) {
       bubble.error = true; bubble.errorText = "This turn didn’t complete.";
     }
-    const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
+    const asked = calls.map(c => ({ questions: questionsOf(c) })).filter(a => a.questions);
     // An answerless turn that only asked has nothing of its own to draw.
     const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !followed.length && !bubble.error
-      && !bubble.steers;
+      && !bubble.steers && !bubble.ended;
     if (!(asked.length && blank)) out.push(bubble);
-    asked.forEach(tl => out.push(questionMessage(
-      { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));
+    asked.forEach(a => out.push(questionMessage(
+      { id: "h" + ei, questions: a.questions }, ei === entries.length - 1 ? "open" : "asked")));
     // What a call asked the person stands beside the turn, answered as it was. A call the conversation's own rules let
     // run asked nobody: its row says so.
     used.forEach(tl => {
@@ -1025,69 +1064,6 @@ function latestUsage(messages) {
     if (m && m.role === "assistant" && m.usage) return m.usage;
   }
   return null;
-}
-
-// Render a turn from a `turn.attach` snapshot — the state of a turn this surface did not watch from
-// the start, or one it has just been redrawn with after falling behind.
-//
-// The snapshot REPLACES whatever this surface was rendering for the live turn rather than being merged
-// into it: it is the assistant's own account of that turn, and reconciling two partial views is how a
-// duplicated tool row or a doubled sentence gets in. Everything before the live turn is untouched.
-/**
- * A turn this surface did not watch from its start, rendered from the assistant's snapshot of it. The snapshot replaces the live turn.
- * @param {import("./types.js").Message[]} messages
- * @param {import("./types.js").TurnAttachFrame} attach
- * @param {import("./types.js").Profile} [profile]
- * @returns {import("./types.js").Message[]}
- */
-function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
-  const settled = messages.filter(m => !m.live);
-  // When the turn began. The bubble this surface put up as it sent the prompt holds the moment it was
-  // sent; a running snapshot with nothing in it yet is a turn starting now; any other snapshot joins a
-  // turn part-way or one still queued, and its start is not known here.
-  const prior = messages.find(m => m.live && m.role === "assistant");
-  const empty = !attach.text && !attach.thinking && !(attach.tools && attach.tools.length);
-  const startedAt = (prior && prior.startedAt) || (empty && attach.state === "running" ? Date.now() : undefined);
-  /** @type {import("./types.js").ToolRow[]} */
-  const tools = (attach.tools || []).map(t => {
-    const row = toolRow(t.id, { tool: t.name, title: t.title, label: t.label, arguments: t.arguments, class: t.class });
-    return t.state === "done" ? settleRow(row, { ...t, result: t.card }) : row;
-  });
-  const memories = (attach.tools || []).map(t => memoryNote(t.card)).filter(Boolean);
-  const pictures = (attach.tools || [])
-    .filter(t => t.name === GENERATE_IMAGE)
-    .map(t => (isImage(t.card)
-      ? pictureOfStoredCall(t, t.id)
-      : pendingPicture({ callId: t.id, job: jobOfArguments(t.arguments) })));
-  const made = schedulesMade((attach.tools || []).map(t => ({ tool: t.name, result: t.card })));
-  const followed = subscriptionsMade((attach.tools || []).map(t => ({ tool: t.name, result: t.card })));
-  const cards = (attach.tools || [])
-    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !SCHEDULE_TOOLS.has(t.name) && !EVENT_TOOLS.has(t.name) && !memoryNote(t.card))
-    .map(t => (t.card ? profile.adaptCard(t.card) : null))
-    .filter(Boolean);
-
-  /** @type {import("./types.js").Message} */
-  const bubble = {
-    role: "assistant",
-    live: true,
-    startedAt,
-    content: attach.text || "",
-    thinking: attach.thinking || undefined,
-    tools: tools.length ? tools : undefined,
-    // Cards are held back until the turn finishes, exactly as a watched turn holds them — so a
-    // mirrored turn and a first-hand one reach their final shape through the same step.
-    pendingCards: cards.length ? cards : undefined,
-    memories: memories.length ? memories : undefined,
-    pictures: pictures.length ? pictures : undefined,
-    schedules: made.length ? made : undefined,
-    subscriptions: followed.length ? followed : undefined,
-  };
-
-  return [
-    ...settled,
-    { role: "user", content: attach.prompt || "", live: true },
-    bubble,
-  ];
 }
 
 // One conversation as the ASSISTANT states it, turned into a row this surface holds. The listing path
@@ -1234,7 +1210,7 @@ export {
   conversationsKey, forgetConversations, removeStrays, loadConversations, saveConversations,
   uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal, askMessage, settleAsk,
   questionMessage, answersText,
-  scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
+  scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations,
-  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent,
+  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
 };

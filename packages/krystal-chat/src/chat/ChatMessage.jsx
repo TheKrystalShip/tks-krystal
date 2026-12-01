@@ -29,6 +29,8 @@ import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
 import { ChatEventSubscriptionCard } from "./ChatEventSubscriptions.jsx";
+import { momentWords } from "./schedules.js";
+import { isSilentReply } from "./silent.js";
 
 const FAILED = "This turn didn’t complete.";
 
@@ -113,8 +115,9 @@ function AnswerWithSteers({ answer, steers }) {
 }
 
 // How an answer that did not simply finish ended, as one closing line: the person stopped it, a call nobody answered
-// cut it off, or it stopped itself (the loop guard or its step limit), which offers to carry on.
-function TurnEnd({ msg, onContinue }) {
+// cut it off (which offers to continue it), it stopped part-way (which offers to resume it) or it stopped itself (the
+// loop guard or its step limit), which offers to carry on.
+function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   if (msg.ended === "stopped") {
     return <div className="k-chat-turn__end"><Icon name="square" size={12} strokeWidth={2} /><span>You stopped it</span></div>;
   }
@@ -123,6 +126,16 @@ function TurnEnd({ msg, onContinue }) {
       <div className="k-chat-turn__end k-chat-turn__end--warn">
         <Icon name="unplug" size={12} strokeWidth={2} />
         <span>{"Cut off" + (msg.errorText ? ": " + msg.errorText : "")}</span>
+        {onContinue && <Button variant="ghost" size="xs" onClick={onContinue}>Continue</Button>}
+      </div>
+    );
+  }
+  if (msg.ended === "unfinished") {
+    return (
+      <div className="k-chat-turn__end k-chat-turn__end--warn">
+        <Icon name="circle-pause" size={12} strokeWidth={2} />
+        <span>Stopped part-way</span>
+        {onResume && <Button variant="ghost" size="xs" onClick={onResume}>Resume</Button>}
       </div>
     );
   }
@@ -131,19 +144,20 @@ function TurnEnd({ msg, onContinue }) {
       <div className="k-chat-turn__end k-chat-turn__end--warn">
         <Icon name="octagon-alert" size={12} strokeWidth={2} />
         <span>Stopped itself</span>
-        {onContinue && <Button variant="ghost" size="xs" onClick={onContinue}>Continue</Button>}
+        {onCarryOn && <Button variant="ghost" size="xs" onClick={onCarryOn}>Continue</Button>}
       </div>
     );
   }
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, events, onRate, readOnlyFeedback, onRetry, onContinue, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, events, onRate, readOnlyFeedback, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
   const early = steers.filter((st) => !(typeof st.replyAt === "number" && st.replyAt > 0));
-  const answer = errorOnly ? "" : msg.content;
+  // A run with nothing to tell replies `[SILENT]`, which is never drawn, whether or not the turn has ended yet.
+  const answer = errorOnly || isSilentReply(msg.content, !!msg.live) ? "" : msg.content;
   const errorText = msg.error ? (msg.errorText || msg.content || FAILED) : null;
   const finished = !msg.live && !!answer;
 
@@ -169,19 +183,28 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
       {answer && (early.length === steers.length
         ? <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>
         : <AnswerWithSteers answer={answer} steers={steers} />)}
-      {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} />}
+      {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} />}
+      {msg.heldUntil != null && !msg.live && (
+        <div className="k-chat-turn__end">
+          <Icon name="moon" size={12} strokeWidth={2} />
+          <span>{"Held until " + momentWords(msg.heldUntil)}</span>
+        </div>
+      )}
       {errorText && msg.ended !== "cutoff" && (
         <div className="k-chat-turn__warning" role="alert">
           <Icon name="alert-triangle" size={14} strokeWidth={2} />
           <span>{errorText}</span>
+          {msg.signIn && onSignIn && <Button variant="ghost" size="xs" onClick={onSignIn}>Sign in again</Button>}
         </div>
       )}
       {msg.pictures && msg.pictures.map((p, i) => <ChatPictureCard key={p.callId ?? p.id ?? i} picture={p} pictures={pictures} />)}
       {msg.schedules && msg.schedules.map((s) => (
-        <ChatScheduleCard key={s.id} schedule={schedules ? schedules.current(s) : s} onRemove={schedules && schedules.onRemove} />
+        <ChatScheduleCard key={s.id} schedule={schedules ? schedules.current(s) : s}
+          onRemove={schedules && schedules.onRemove} onSignIn={schedules && schedules.onSignIn} />
       ))}
       {msg.subscriptions && msg.subscriptions.map((s) => (
-        <ChatEventSubscriptionCard key={s.id} subscription={events ? events.current(s) : s} onRemove={events && events.onRemove} />
+        <ChatEventSubscriptionCard key={s.id} subscription={events ? events.current(s) : s}
+          onRemove={events && events.onRemove} onSignIn={events && events.onSignIn} />
       ))}
       {msg.cards && msg.cards.length > 0 && renderCards && renderCards(msg)}
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
@@ -223,17 +246,20 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
- * @param {() => void} [props.onContinue] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.
+ * @param {() => void} [props.onContinue] Continues an answer that was cut off, as a turn with no prompt; without it the closing line offers nothing.
+ * @param {() => void} [props.onResume] Resumes an answer that stopped part-way, as the same turn; without it the closing line offers nothing.
+ * @param {() => void} [props.onCarryOn] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on an answer that failed because their grant ended; without it the failure offers nothing.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, onEdit, editing, onRetry, onContinue, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   if (msg.role === "user" && msg.source) return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} />;
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
       renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
-      onContinue={onContinue} changes={changes} onOpenChange={onOpenChange} />
+      onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange} />
   );
 }
 

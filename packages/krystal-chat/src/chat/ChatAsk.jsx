@@ -4,26 +4,33 @@
 // rejection with those words, or without any. Once answered, or once its turn has ended, it is one line
 // saying how it ended, and what the person wrote with a rejection.
 //
-// `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message? }`, its state
-// `open`, `once`, `always`, `reject` or `ended`. A product names the action its own way through `title`,
-// `sub` (null draws no line), `body` (drawn above the edits) and `icon`. `open` says the person may still answer;
-// `onReply(msg, reply, message?)` takes `once`, `always` or `reject` and may return a promise, the
-// buttons staying busy until it settles. A reply that fails leaves the ask answerable.
+// `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message?, reasked?, heldUntil? }`, its
+// state `open`, `once`, `always`, `reject`, `ended` (its turn ended first) or `elsewhere` (answered on another
+// surface). A product names the action its own way through `title`, `sub` (null draws no line), `body` (drawn above
+// the edits) and `icon`. An ask put again because what it will do changed since the person answered says so, and one
+// whose notification waits for the person's quiet hours to end says until when. `open` says the person may still answer;
+// `onReply(msg, reply, message?)` takes `once`, `always` or `reject` and may return a promise, the buttons staying
+// busy until it settles. A reply that fails leaves the ask answerable and says why on the card, in the assistant's own
+// sentence; one refused because the person's grant ended offers `onSignIn`.
 
 import React from "react";
 
 import { Button } from "@thekrystalship/krystal";
 import { Input } from "@thekrystalship/krystal";
 
-import { ChatCard } from "./ChatCard.jsx";
+import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatChangeDiff } from "./ChatChanges.jsx";
+import { momentWords } from "./schedules.js";
 
 const ENDED = {
   once: { icon: "check", sub: "Allowed once" },
   always: { icon: "check-check", sub: "Always allowed" },
   reject: { icon: "x", sub: "Rejected" },
   ended: { icon: "clock", sub: "Ended before you answered" },
+  elsewhere: { icon: "check", sub: "Answered on another device" },
 };
+
+const REASKED = "What this will do changed since you answered, so it asks again.";
 
 /**
  * @param {object} props
@@ -34,9 +41,11 @@ const ENDED = {
  * @param {string} [props.icon] a Lucide name for the card while it waits
  * @param {boolean} [props.open] whether the person may still answer
  * @param {(msg: import("./types.js").Message, reply: "once" | "always" | "reject", message?: string) => unknown} [props.onReply]
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered when a reply is refused because their grant ended.
  */
-function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, onReply }) {
+function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, onReply, onSignIn }) {
   const [sending, setSending] = React.useState(/** @type {string | null} */ (null));
+  const [failed, setFailed] = React.useState(/** @type {{ why: string, signIn: boolean } | null} */ (null));
   const [rejecting, setRejecting] = React.useState(false);
   const [feedback, setFeedback] = React.useState("");
   const fieldRef = React.useRef(/** @type {HTMLInputElement | null} */ (null));
@@ -57,11 +66,16 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
   const send = async (reply) => {
     if (sending) return;
     setSending(reply);
+    setFailed(null);
     try {
       const text = feedback.trim();
       await onReply(msg, reply, reply === "reject" && text ? text : undefined);
-    } catch {
+    } catch (e) {
       setSending(null);
+      setFailed({
+        why: (e && e.userMessage) || "That didn\u2019t go through. Try again.",
+        signIn: !!(e && e.envCode === "grant-ended"),
+      });
     }
   };
 
@@ -72,6 +86,20 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
       sub={subGiven !== undefined ? subGiven : msg.summary || null} subMono={false}>
       {body}
       {edits.map((edit, i) => <ChatChangeDiff key={edit.path || i} edit={edit} />)}
+      {(msg.reasked || msg.heldUntil != null || failed) && (
+        <ChatCardRows>
+          {msg.reasked && <ChatCardRow label="Changed" value={REASKED} />}
+          {msg.heldUntil != null && <ChatCardRow label="Notification" value={"Held until " + momentWords(msg.heldUntil)} />}
+          {failed && (
+            <ChatCardRow value={<span role="alert">{failed.why}</span>} verdict="danger" verdictLabel="Not sent" />
+          )}
+        </ChatCardRows>
+      )}
+      {failed && failed.signIn && onSignIn && (
+        <div className="k-chat-ask__foot">
+          <Button variant="secondary" size="sm" icon="log-in" onClick={onSignIn}>Sign in again</Button>
+        </div>
+      )}
       {rejecting ? (
         <div className="k-chat-ask__foot" role="group" aria-label={"Reject " + title}>
           <Input ref={fieldRef} size="sm" wide value={feedback} disabled={!!sending} maxLength={2000}

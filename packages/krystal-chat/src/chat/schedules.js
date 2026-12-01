@@ -37,6 +37,27 @@ function scheduleStanding(s) {
 }
 
 /**
+ * Whether a standing schedule is paused: the person's grant ended, so its latest run is `suspended` and nothing fires it
+ * until they sign in again. Its `nextAt` is then a time that has passed, which is never shown.
+ * @param {import("./types.js").ScheduleInfo} s
+ */
+function schedulePaused(s) {
+  const last = s.runs && s.runs.length ? s.runs[s.runs.length - 1] : null;
+  return scheduleStanding(s) && !!last && last.outcome === "suspended";
+}
+
+/**
+ * Why a paused schedule waits, as the suspension's own run says it; the person's own words when it says nothing.
+ * @param {import("./types.js").ScheduleInfo} s
+ * @returns {string | null} null while the schedule is not paused
+ */
+function pausedWords(s) {
+  if (!schedulePaused(s)) return null;
+  const last = s.runs[s.runs.length - 1];
+  return last.detail || "Your sign-in has ended. It runs again when you sign in.";
+}
+
+/**
  * `zone` when the browser knows it, else undefined, which reads as the browser's own.
  * @param {string} [zone]
  * @returns {string | undefined}
@@ -101,10 +122,11 @@ function scheduleEnd(s) {
  */
 function scheduleLine(s, now = Date.now()) {
   const end = scheduleEnd(s);
+  if (schedulePaused(s)) return whenWords(s) + " · paused";
   return whenWords(s) + (end ? " · " + end : s.nextAt ? " · next " + momentWords(s.nextAt, s.zone, now) : "");
 }
 
-const RUN_WORDS = { woke: "woke", skipped: "skipped", ended: "ended", missed: "missed", failed: "failed" };
+const RUN_WORDS = { woke: "woke", skipped: "skipped", ended: "ended", missed: "missed", failed: "failed", suspended: "paused" };
 
 /**
  * A schedule's last run in words ("last: skipped, still 4 players"), or null when it has not run.
@@ -119,7 +141,7 @@ function lastRunWords(s) {
 
 /**
  * The quiet lines the transcript draws for what a conversation's schedules did without waking the model, oldest
- * first: an `until` that ended one, a run that missed its time or failed, a removal, and the checks that did not match,
+ * first: an `until` that ended one, a run that missed its time or failed, one the person's ended grant paused, a removal, and the checks that did not match,
  * each run of consecutive skips folded into one line that says how many there were since the first. A wake is its own
  * turn and has no line. `at` places a line among the turns; `time` is the moment it shows, absent where its words say it.
  * @param {import("./types.js").ScheduleInfo[] | null | undefined} schedules
@@ -155,6 +177,9 @@ function scheduleNotes(schedules, now = Date.now()) {
       } else if (run.outcome === "missed") {
         out.push({ key: s.id + ":run:" + i, at, icon: "triangle-alert", alert: true,
           text: s.title + " could not run at " + momentWords(run.due, s.zone, now) + (run.detail ? " · " + run.detail : "") });
+      } else if (run.outcome === "suspended") {
+        out.push({ key: s.id + ":run:" + i, at, time: at, icon: "pause", alert: true,
+          text: s.title + " is paused" + (run.detail ? ": " + run.detail : "") });
       } else if (run.outcome === "failed") {
         out.push({ key: s.id + ":run:" + i, at, time: at, icon: "triangle-alert", alert: true,
           text: s.title + " failed" + (run.detail ? ": " + run.detail : "") });
@@ -180,6 +205,6 @@ function sourceWords(source) {
 
 export {
   SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS,
-  isSchedule, scheduleIcon, scheduleStanding, momentWords, whenWords, scheduleEnd, scheduleLine, lastRunWords,
+  isSchedule, scheduleIcon, scheduleStanding, schedulePaused, pausedWords, momentWords, whenWords, scheduleEnd, scheduleLine, lastRunWords,
   scheduleNotes, sourceWords,
 };

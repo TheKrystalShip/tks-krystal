@@ -7,6 +7,9 @@
 //
 //   const client = createAssistantClient({ baseUrl: "https://assistant.example", session });
 //
+// `agent`, optional, is the id of the agent the site's assistant is; `health()` then asks about that agent
+// alone (`GET /health?agent=<id>`).
+//
 // `baseUrl` is the assistant's address, or a function answering it, asked on every call: a site that
 // resolves the address as it goes throws its own error from it when there is none. It is an absolute
 // origin: the assistant is a service of its own, at another origin than the site's, and every request
@@ -30,12 +33,15 @@
 //    the assistant.", for the site to send somebody to sign in.
 //
 // `health()` asks the assistant's own `GET /health` without a credential: `{ status, registered,
-// profile }`, `registered` saying whether the harness holds the agent's profile. `assistantHealthOf`
-// (`lib/assistantHealth`) turns it into a standing the chat's badge reads.
+// agents }`, `registered` saying whether the harness holds the definition of every agent it serves. A
+// client made with an `agent` asks `GET /health?agent=<id>`, so `registered` speaks of that agent alone.
+// `assistantHealthOf` (`lib/assistantHealth`) turns it into a standing the chat's badge reads.
 //
 // Every failure is an Error carrying `code` and `status` (the HTTP status, or "ECONNREFUSED" when the
 // assistant could not be reached), `envCode` (the refusal's own `code`, as `queue-full`) and
-// `userMessage`, a sentence a surface can show as it stands. The lists the contract wraps
+// `userMessage`, the sentence the refusal's body carries, which a surface shows as it stands; it is empty
+// when the response held none (a gateway's error page), and the surface words the status itself. The
+// lists the contract wraps
 // (`{ conversations }`, `{ commands }`, `{ tools }`, `{ memories }`, `{ turns }`) are handed over as
 // arrays.
 
@@ -61,7 +67,7 @@ function failure(status, body) {
   e.code = status;
   e.status = status;
   e.envCode = (typeof env === "object" && env.code) || (body && body.code) || null;
-  e.userMessage = message || "The assistant returned an error.";
+  e.userMessage = message || "";
   return e;
 }
 /** @returns {import("../chat/types.js").AssistantError} */
@@ -122,14 +128,9 @@ function timeZone() {
  * @param {import("../chat/types.js").AssistantClientOptions} options
  * @returns {import("../chat/types.js").AssistantClient}
  */
-function createAssistantClient({ baseUrl, session }) {
+function createAssistantClient({ baseUrl, session, agent }) {
   const baseOf = () => String((typeof baseUrl === "function" ? baseUrl() : baseUrl) || "").replace(/\/$/, "");
 
-  // The id the assistant gave this browser's event stream, for an assistant that names one in a
-  // `hello` frame. Sent on every call so the changes this surface causes come back stamped with it,
-  // which is how the stream tells its own echo from a change made in another tab. Empty until a stream
-  // that names itself is open.
-  let streamId = null;
   // The position of the last event the stream delivered, so a stream that reopens asks for what it
   // missed rather than for everything.
   let eventSeq = 0;
@@ -148,7 +149,6 @@ function createAssistantClient({ baseUrl, session }) {
   // zone they are in: a product's assistant reads and writes times in the person's clock, not its host's.
   const headersOf = (token, extra) => {
     const h = { ...extra, Authorization: "Bearer " + token };
-    if (streamId) h["X-Assistant-Origin"] = streamId;
     const zone = timeZone();
     if (zone) h["X-Time-Zone"] = zone;
     return h;
@@ -197,13 +197,14 @@ function createAssistantClient({ baseUrl, session }) {
   };
   const jsonOnce = (method, path, body) => json(method, path, body, { once: true });
 
-  // GET /health — open, so it is asked of a signed-out browser as well and never renews anything.
+  // GET /health — open, so it is asked of a signed-out browser as well and never renews anything. With an
+  // `agent` it is `GET /health?agent=<id>`: whether the harness holds that agent's definition.
   /**
    * @param {{ signal?: AbortSignal }} [opts]
    * @returns {Promise<import("../chat/types.js").AssistantHealth>}
    */
   const health = async (opts) => {
-    const res = await send(baseOf(), "/health", { method: "GET", headers: { Accept: "application/json" }, signal: opts && opts.signal });
+    const res = await send(baseOf(), "/health" + (agent ? "?agent=" + encodeURIComponent(agent) : ""), { method: "GET", headers: { Accept: "application/json" }, signal: opts && opts.signal });
     const payload = await payloadOf(res);
     if (!res.ok) throw failure(res.status, payload);
     return payload;
@@ -299,12 +300,12 @@ function createAssistantClient({ baseUrl, session }) {
   const follow = (turnId, opts) => runTurn({ turnId, after: (opts && opts.after) || 0 }, opts);
 
   // GET /events — the caller's own conversation changes, as they happen. The assistant sends nothing
-  // when it opens, so the open is reported as a `hello` frame: that is what tells a reconnecting
-  // surface to re-read what it missed. The bearer is taken fresh, because a stream is long-lived and
-  // there is no 401 to heal once its body is flowing. Ending is normal and is the caller's to retry
-  // (useConversationStream does). A reopened stream asks for the events after the last one delivered;
-  // when the assistant no longer holds them it says so with `log.gap`, and the position becomes the
-  // gap's.
+  // when it opens, so the client reports the open itself as a `hello` frame: that is what tells a
+  // reconnecting surface to re-read what it missed. The bearer is taken fresh, because a stream is
+  // long-lived and there is no 401 to heal once its body is flowing. Ending is normal and is the
+  // caller's to retry (useConversationStream does). A reopened stream asks for the events after the
+  // last one delivered; when the assistant no longer holds them it says so with `log.gap`, and the
+  // position becomes the gap's.
   const events = async (opts) => {
     const { onEvent, signal } = opts || {};
     const base = baseOf();
@@ -321,30 +322,13 @@ function createAssistantClient({ baseUrl, session }) {
     }
     if (!res.ok) throw failure(res.status, await payloadOf(res));
 
-    try {
-      if (onEvent) onEvent({ type: "hello" });
-      await readSseStream(res, (evt) => {
-        // An assistant that names its stream does so in a `hello` of its own, already reported.
-        if (evt.type === "hello") {
-          if (evt.streamId) streamId = evt.streamId;
-          return;
-        }
-        if (evt.type === "log.gap" && typeof evt.firstSeq === "number") eventSeq = Math.max(0, evt.firstSeq - 1);
-        else if (typeof evt.seq === "number") eventSeq = evt.seq;
-        if (onEvent) onEvent(evt);
-      }, signal);
-    } finally {
-      // The id belongs to a connection: a dead one left behind would stamp later calls with a stream
-      // nothing is listening on.
-      streamId = null;
-    }
+    if (onEvent) onEvent({ type: "hello" });
+    await readSseStream(res, (evt) => {
+      if (evt.type === "log.gap" && typeof evt.firstSeq === "number") eventSeq = Math.max(0, evt.firstSeq - 1);
+      else if (typeof evt.seq === "number") eventSeq = evt.seq;
+      if (onEvent) onEvent(evt);
+    }, signal);
   };
-
-  // Points the open stream at a conversation, for an assistant whose stream names itself and carries
-  // one conversation's turn frames. Any other has nothing to point.
-  const attach = (conversationId) => (streamId
-    ? jsonOnce("POST", "/events/attach", { conversationId: conversationId || null })
-    : Promise.resolve(null));
 
   // POST /confirm — deciding what a turn proposed. `body.token` is the handle, `body.decision` is
   // `confirm` (the default) or `decline` for a proposal and `keep` or `undo` for a change or an edit,
@@ -503,10 +487,9 @@ function createAssistantClient({ baseUrl, session }) {
     "/review/people/" + enc(person) + "/conversations/" + enc(conversationId);
 
   return {
-    // A route of the product's own beside the contract's (`wire-contract.md` §14): JSON in and out, with
-    // the same renewal, sent once when `opts.once` says it must not be sent twice.
+    // A route of the assistant's beside the typed calls: JSON in and out, with the same renewal, sent once when `opts.once`
+    // says it must not be sent twice. The chat reads the notification routes (`/notifications`, wire contract §8) through it.
     request: (method, path, body, opts) => json(method, path, body, opts),
-    me: (opts) => json("GET", "/me", null, opts),
     // The assistant's own `GET /health`, asked with no credential: alive, and whether the harness holds
     // its profile.
     health,
@@ -635,8 +618,6 @@ function createAssistantClient({ baseUrl, session }) {
     declines: true,
     confirm,
     events,
-    attach,
-    streamId: () => streamId,
   };
 }
 

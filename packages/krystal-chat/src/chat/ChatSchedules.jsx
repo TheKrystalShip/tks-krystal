@@ -1,7 +1,8 @@
 // What the chat draws of a conversation's schedules (schedules.js). A schedule the assistant made is a card under the
 // answer whose call made it: its tile by kind, its title, when it runs and when next, Remove, and the prompt it wakes the
 // conversation with; once removed or over, the card says so in Remove's place and dims. The header's tag counts the
-// conversation's standing schedules and opens them, each with its last run and Remove. A wake's message is the
+// conversation's standing schedules and opens them, each with its last run and Remove. A schedule whose person's grant
+// has ended is Paused, says so in place of when it is next due, and offers Sign in again. A wake's message is the
 // schedule's prompt under "Schedule · {title}", drawn as its source rather than as the person's bubble, and what a
 // schedule did without waking the model stands among the turns as a quiet line.
 
@@ -9,7 +10,7 @@ import React from "react";
 import { Button, Icon, IconButton, Popover } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatEventRow, clockOf } from "./ChatMessageParts.jsx";
-import { lastRunWords, scheduleEnd, scheduleIcon, scheduleLine, scheduleStanding, sourceWords, whenWords } from "./schedules.js";
+import { lastRunWords, pausedWords, scheduleEnd, scheduleIcon, scheduleLine, scheduleStanding, sourceWords, whenWords } from "./schedules.js";
 
 /**
  * Runs a removal, holding the button busy while it runs and the reason it was refused after.
@@ -40,11 +41,13 @@ function useRemoval(onRemove) {
  * @param {object} props
  * @param {import("./types.js").ScheduleInfo} props.schedule The schedule as the conversation's list holds it now.
  * @param {(schedule: import("./types.js").ScheduleInfo) => Promise<unknown>} [props.onRemove] Removes it; absent, the card offers no Remove.
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered while the schedule is paused; absent, the card only says it is paused.
  */
-function ChatScheduleCard({ schedule, onRemove }) {
+function ChatScheduleCard({ schedule, onRemove, onSignIn }) {
   const { busy, failed, remove } = useRemoval(onRemove);
   const standing = scheduleStanding(schedule);
   const end = scheduleEnd(schedule);
+  const paused = pausedWords(schedule);
   const why = failed[schedule.id];
   return (
     <ChatCard className="k-chat-schedule" icon={scheduleIcon(schedule)} tone={standing ? "accent" : "muted"}
@@ -54,6 +57,10 @@ function ChatScheduleCard({ schedule, onRemove }) {
         : end ? <span className="k-chat-schedule__end">{end}</span> : null}>
       <ChatCardRows>
         <ChatCardRow label="Prompt" value={schedule.prompt} />
+        {paused && (
+          <ChatCardRow label="Paused" value={paused}
+            action={onSignIn ? <Button variant="ghost" size="xs" onClick={onSignIn}>Sign in again</Button> : undefined} />
+        )}
         {why && <ChatCardRow value={<span role="alert">{why}</span>} verdict="danger" verdictLabel="Not removed" />}
       </ChatCardRows>
     </ChatCard>
@@ -66,8 +73,9 @@ function ChatScheduleCard({ schedule, onRemove }) {
  * @param {object} props
  * @param {import("./types.js").ScheduleInfo[]} props.schedules The conversation's schedules, removed ones included.
  * @param {(schedule: import("./types.js").ScheduleInfo) => Promise<unknown>} [props.onRemove] Removes one.
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on each paused schedule.
  */
-function ChatSchedulesButton({ schedules, onRemove }) {
+function ChatSchedulesButton({ schedules, onRemove, onSignIn }) {
   const { busy, failed, remove } = useRemoval(onRemove);
   const standing = schedules.filter(scheduleStanding);
   if (!standing.length) return null;
@@ -81,7 +89,10 @@ function ChatSchedulesButton({ schedules, onRemove }) {
             <span className="k-chat-schedules__tile"><Icon name={scheduleIcon(s)} size={12} strokeWidth={2} /></span>
             <span className="k-chat-schedules__titles">
               <span className="k-chat-schedules__title">{s.title}</span>
-              <span className="k-chat-schedules__sub">{[scheduleLine(s), lastRunWords(s)].filter(Boolean).join(" · ")}</span>
+              <span className="k-chat-schedules__sub">
+                {[scheduleLine(s), pausedWords(s) ? "paused: " + pausedWords(s) : lastRunWords(s)].filter(Boolean).join(" · ")}
+              </span>
+              {pausedWords(s) && onSignIn && <Button variant="ghost" size="xs" onClick={onSignIn}>Sign in again</Button>}
               {failed[s.id] && <span className="k-chat-schedules__sub k-chat-schedules__sub--error" role="alert">{failed[s.id]}</span>}
             </span>
             {onRemove && (

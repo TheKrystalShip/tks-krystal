@@ -4,7 +4,7 @@ import { NotificationList } from "@thekrystalship/krystal";
 import { NotificationSettings } from "@thekrystalship/krystal";
 
 // AssistantInbox — what the assistant has told the person, drawn by the chat in the conversation's
-// place. The rows are the assistant's own notifications (`GET /notifications` on the plugin); one
+// place. The rows are the assistant's own notifications (`GET /notifications` on the assistant); one
 // that belongs to a conversation (`data.conversationId`) opens it. "Settings" turns the view to the
 // per-kind switches and this browser's push, and the header's back returns to the list.
 //

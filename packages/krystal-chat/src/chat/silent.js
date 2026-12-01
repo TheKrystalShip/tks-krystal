@@ -2,6 +2,20 @@
 // `silent`, and the transcript draws no wake and no answer for it: consecutive ones fold into one quiet line that
 // counts them. This module finds those runs among a conversation's messages; it holds no state.
 
+const SILENT = "[SILENT]";
+
+/**
+ * Whether a reply is the marker of a run with nothing to tell, or, while it is still being written, the start of it.
+ * The marker is never drawn, so a reply that is exactly `[SILENT]` shows nothing before `turn.ended` says the run was silent.
+ * @param {string | undefined} content
+ * @param {boolean} [writing] the reply is still being written, so a start of the marker may yet become it
+ */
+function isSilentReply(content, writing = false) {
+  const text = String(content || "").trim();
+  if (!text) return false;
+  return text === SILENT || (writing && SILENT.startsWith(text));
+}
+
 /**
  * Whether a message is the answer of a silent run.
  * @param {import("./types.js").Message | undefined} m
@@ -41,4 +55,4 @@ function silentRuns(messages) {
   return { hidden, runs };
 }
 
-export { isSilentAnswer, silentRuns };
+export { isSilentAnswer, isSilentReply, silentRuns };

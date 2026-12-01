@@ -17,8 +17,8 @@ import {
   conversationsKey, loadConversations, saveConversations, removeStrays,
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
-  scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent,
+  latestUsage, mergeServerConversations, adoptServerConversation,
+  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -34,7 +34,9 @@ import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantSchedules } from "../assistant/AssistantSchedules.jsx";
+import { AssistantEvents } from "../assistant/AssistantEvents.jsx";
 import { ChatSchedulesButton } from "./ChatSchedules.jsx";
+import { ChatEventsButton } from "./ChatEventSubscriptions.jsx";
 import { scheduleNotes } from "./schedules.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
@@ -76,22 +78,8 @@ import { useConversationStream } from "./useConversationStream.js";
 // `api` is what those renderers may do to the conversation: `run(msg)` confirms a proposal,
 // `setMessages(updater)` patches the open transcript, `client()` is the open assistant's client.
 //
-// The frames that belong to a running TURN, as opposed to the state events about the chat list. They
-// carry no turn id of their own, so they apply to whichever turn last announced itself on the stream.
 // How long the activity events stay quiet before the conversation listing is read again.
 const HISTORY_REFETCH_DEBOUNCE_MS = 500;
-
-const TURN_FRAMES = new Set([
-  "text.delta", "text.reset", "thinking.delta", "tool.started", "tool.success", "tool.failed", "tool.progress",
-  "command.proposed", "tool.confirmation", "question", "permission.asked", "permission.replied", "context.compacting", "turn.final", "turn.error",
-  // What reached the turn while it ran, a stop gate that sent its reply back, and its picking up after a restart.
-  "input.delivered", "turn.gated", "turn.resumed",
-  // The course of a picture the turn's call is drawing.
-  "image.queued", "image.progress", "image.ready", "image.failed",
-  // One sentence of the reply, spoken. Handled as a side effect rather than through the message
-  // reducer: it is audio to play, not state to render, and nothing about the transcript changes.
-  "audio.delta",
-]);
 
 // An assistant's title reads mid-sentence ("hotrod\u2019s assistant", "the cinema\u2019s assistant"), which
 // is where most of them appear. This is the same phrase starting one.
@@ -100,6 +88,24 @@ const sentence = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // How a sentence names an assistant: its title, else its name, else plainly "the assistant" — a site
 // with one assistant may give it no title.
 const titleOf = (host) => (host && (host.title || host.name)) || "the assistant";
+
+// The words a failed send is shown in. The assistant's own sentence, when its refusal carries one, is what the person
+// reads; the status is worded here only when the response held none (a gateway's error page), and a refusal of the
+// person's access, which is theirs to act on, has words of its own.
+/**
+ * @param {any} e the failure of the call
+ * @param {import("./types.js").AssistantHost | undefined} host
+ */
+function refusalWords(e, host) {
+  if (e && e.userMessage) return e.userMessage;
+  const name = titleOf(host);
+  if (e && e.envCode === "not-entitled") return "Your account doesn\u2019t include " + name + ".";
+  if (e && e.envCode === "grant-ended") return "Your sign-in has ended, so " + name + " can\u2019t act for you until you sign in again.";
+  if (e && e.code === 503) return sentence(name) + " is currently unavailable.";
+  if (e && e.code === 502) return "Couldn\u2019t reach " + name + " \u2014 try again, or check that it is running.";
+  if (e && e.code === 404) return sentence(name) + " isn\u2019t answering right now.";
+  return sentence(name) + " didn\u2019t respond.";
+}
 
 // A proposed action this surface knows nothing about: named by its verb, aimed at its subject, and
 // redeemable — the assistant that proposed it is the one that performs it.
@@ -205,12 +211,12 @@ function useWatchedInbox(inbox) {
 // told the person (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onNotifications, unread = 0, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onEvents, onNotifications, unread = 0, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onNotifications && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onEvents && !onNotifications && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -255,6 +261,12 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSc
             Schedules
           </Button>
         )}
+        {onEvents && (
+          <Button variant="ghost" size="sm" wide icon="bell-ring" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onEvents(); }}>
+            Events
+          </Button>
+        )}
         {onNotifications && (
           <Button variant="ghost" size="sm" wide icon="bell" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onNotifications(); }}>
@@ -262,7 +274,7 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSc
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -315,6 +327,7 @@ function connectionOf(standing, labels) {
  * @param {() => void} [props.onExitReview] Called by the buttons that leave a transcript under review.
  * @param {(hostId: string) => import("./types.js").AssistantClient} props.clientFor the client of the assistant with that id (`createAssistantClient`, or a site's own with the same methods)
  * @param {boolean} [props.authed] the site holds a session the assistant accepts
+ * @param {() => void} [props.onSignIn] takes the person through the site's own sign-in again. The chat offers it where the assistant says the person's grant has ended: on a failed answer or ask, and on a paused schedule or event subscription. Without it those only say so.
  * @param {import("./types.js").ConnectionLabels} [props.connectionLabels] the words of the header badge in each standing the chat measures (`/health` of the assistant addressed); the standing itself is never a site's to say
  * @param {((hostId: string, conversationId: string) => Promise<{ entries: import("./types.js").HistoryEntry[] }>) | null} [props.loadTranscript] reads a conversation under review
  * @param {((hostId: string, conversationId: string, attachment: import("./types.js").AttachmentInfo) => Promise<Blob>) | null} [props.loadReviewAttachment] Reads an attachment of a transcript under review as a Blob, given the host id, the conversation id and the attachment.
@@ -347,7 +360,7 @@ function Chat({
   assistantHost, assistantHosts = [], onSelectAssistantHost,
   showPin, pinned, pinDisabled, onTogglePin, review, onExitReview,
   // ---- the assistant ----
-  clientFor, authed = false,
+  clientFor, authed = false, onSignIn,
   // ---- the environment ----
   // The header badge and the usable gate are the chat's own measurement of the assistant addressed
   // (its `/health`); a site words the badge with `connectionLabels`.
@@ -793,20 +806,17 @@ function Chat({
   }, [loadServerHistory]);
 
   // What the assistant pushes while this surface is open, so a conversation held in two places agrees with
-  // itself. Only changes made SOMEWHERE ELSE arrive here — the hook drops this surface's own echoes —
-  // so every branch below is reacting to another tab, another device, or Discord.
+  // itself. The stream carries this surface's own changes as well as the others', so a branch that must not
+  // redraw what this surface's own request drew first asks `ownActivity`.
   //
   // The switches are applied from the frame, which carries them; everything else names a conversation
   // and nothing more, and is answered by re-reading. That split is deliberate: a transcript has one
   // way to be obtained, and a second streaming path for it could drift from the first.
-  // The turn running on the conversation this surface is looking at, whoever asked for it:
-  // { conversationId, turnId, state, queued: [{turnId, prompt}] }. It is the CONVERSATION's, not this
-  // browser's — which is why Stop is a call any surface can make, and why a message typed while a turn runs
-  // goes to the conversation's inbox, whoever typed it and whichever surface started the turn.
+  // The turn this surface is streaming over its own POST: { conversationId, turnId, state, queued }. It is the
+  // CONVERSATION's, not this browser's — which is why Stop is a call any surface can make, and why a message typed
+  // while a turn runs goes to the conversation's inbox, whoever typed it and whichever surface started the turn.
   const [liveTurn, setLiveTurn] = React.useState(null);
-  // The turn this surface is streaming over its own POST. Its frames arrive twice — once on that
-  // response and once on the event stream — so the event stream's copy is skipped until the POST is
-  // done, at which point the next attach takes over.
+  // The id of the turn this surface is streaming over its own POST, which is drawn by that request and never followed.
   const ownTurnRef = React.useRef(null);
   // The conversation this surface last sent a turn on, and when that turn ended (null while it runs).
   // The changes a turn announces on the event stream are not stamped with who caused them, so this is
@@ -835,6 +845,9 @@ function Chat({
   // Each conversation's event subscriptions, removed ones included, by conversation id, read when it opens and kept by
   // the event stream, which says on every change and every occurrence.
   const [eventsBy, setEventsBy] = React.useState(/** @type {Record<string, import("./types.js").EventSubscriptionInfo[]>} */ ({}));
+  // How many changes to the person's event subscriptions the stream has told, which reads the whole list again where it
+  // is drawn.
+  const [eventsSeen, setEventsSeen] = React.useState(0);
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
@@ -882,6 +895,8 @@ function Chat({
         setAsking(prev => { const { [id]: _, ...rest } = prev; return rest; });
         // An unattended run with nothing to tell folds into a quiet line, and nothing marks the conversation unread.
         if (evt.silent === true) setConvos(prev => prev.map(c => (c.id === id ? { ...c, messages: markSilent(c.messages) } : c)));
+        // An unattended run's notification waits out the person's quiet hours: its answer says until when.
+        else if (evt.notifyAfter) setConvos(prev => prev.map(c => (c.id === id ? { ...c, messages: markHeld(c.messages, evt.notifyAfter) } : c)));
         if (evt.outcome === "error" || evt.outcome === "interrupted") setEndedBadly(prev => ({ ...prev, [id]: evt.outcome }));
         else if (evt.outcome === "ok" && evt.silent !== true && id !== activeIdRef.current) setUnread(prev => ({ ...prev, [id]: true }));
       }
@@ -914,33 +929,11 @@ function Chat({
       setSchedulesSeen(n => n + 1);
       return;
     }
-    // A conversation's event subscriptions changed or an occurrence came: its cards follow.
-    if (evt.type === "events.updated" && typeof id === "string") {
-      setEventsBy(prev => ({ ...prev, [id]: Array.isArray(evt.subscriptions) ? evt.subscriptions : [] }));
-      return;
-    }
-
-    // ---- the turn frames: a turn on the conversation this surface is attached to ----
-    if (evt.type === "turn.attach") {
-      // A turn announcing itself, or the assistant restating one after this stream fell behind. Either way
-      // the snapshot is the assistant's own account and replaces whatever was being rendered for it.
-      if (ownTurnRef.current === evt.turnId) return;
-      setLiveTurn({
-        conversationId: id, turnId: evt.turnId, state: evt.state, queued: evt.queued || [],
-      });
-      // A snapshot does not say who started the turn; its `turn.started` did.
-      const open = openTurnsRef.current.find(t => t.turnId === evt.turnId) || null;
-      setConvos(prev => prev.map(c =>
-        c.id === id ? { ...c, messages: markRun(scaffoldLiveTurn(c.messages, evt, profile), open) } : c));
-      return;
-    }
-
-    if (evt.type === "turn.queue") {
-      setLiveTurn(prev => {
-        if (!evt.runningTurnId) return null;             // nothing is running here any more
-        if (!prev || prev.turnId !== evt.runningTurnId) return prev;
-        return { ...prev, queued: evt.queued || [] };
-      });
+    // The person's event subscriptions changed or an occurrence came: the Events view reads its list again, and a
+    // conversation's cards and header tag follow its own. One with no conversation belongs to none.
+    if (evt.type === "events.updated") {
+      if (typeof id === "string") setEventsBy(prev => ({ ...prev, [id]: Array.isArray(evt.subscriptions) ? evt.subscriptions : [] }));
+      setEventsSeen(n => n + 1);
       return;
     }
 
@@ -961,22 +954,6 @@ function Chat({
     // shows it, deduplicated against the same ask on a turn's own stream.
     if ((evt.type === "permission.asked" || evt.type === "permission.replied") && typeof id === "string") {
       applyTurnFrame(id, evt);
-      return;
-    }
-
-    if (TURN_FRAMES.has(evt.type)) {
-      // Frames carry no turn id of their own — they belong to whatever turn last announced itself on
-      // this stream, which is why an attach always precedes them.
-      if (!liveTurnRef.current || ownTurnRef.current === liveTurnRef.current.turnId) return;
-      applyTurnFrame(liveTurnRef.current.conversationId, evt);
-      if (evt.type === "turn.final") picsRef.current.reload();
-      if (evt.type === "turn.final" || evt.type === "turn.error") {
-        setConvos(prev => prev.map(c => c.id !== liveTurnRef.current.conversationId ? c : {
-          ...c,
-          messages: c.messages.map(m => (m.live ? { ...m, live: false } : m)),
-        }));
-        setLiveTurn(null);
-      }
       return;
     }
 
@@ -1030,19 +1007,6 @@ function Chat({
       return;
     }
 
-    // A thumb left on an answer somewhere else. Applied by turn id, which addresses one bubble
-    // wherever it is rendered, so this lands whether or not the conversation is the one on screen.
-    if (evt.type === "conversation.feedback") {
-      setConvos(prev => prev.map(c => c.id !== id ? c : {
-        ...c,
-        messages: c.messages.map(m => m.turnId !== evt.turnId ? m : {
-          ...m,
-          feedback: evt.rating ? { rating: evt.rating, note: evt.note || null } : null,
-        }),
-      }));
-      return;
-    }
-
     if (evt.type === "conversation.deleted") {
       setConvos(prev => {
         const next = prev.filter(c => c.id !== id);
@@ -1066,12 +1030,9 @@ function Chat({
         ? { ...c, stale: true } : c)));
       loadServerHistoryLater();
     }
-    // liveTurn is absent from the deps on purpose: it is read through liveTurnRef so a frame
-    // handler is not rebuilt on every delta.
   }, [loadServerHistory, loadServerHistoryLater, applyTurnFrame, profile, toggleCopy, noteTurnStarted, noteTurnEnded]);
 
-  // Read inside the frame handler through a ref: the handler must not be rebuilt on every text delta,
-  // and it needs the CURRENT turn rather than the one captured when it was created.
+  // Read through refs by callbacks that must see the current turn and the open turns without being rebuilt with them.
   const liveTurnRef = React.useRef(liveTurn);
   liveTurnRef.current = liveTurn;
   const openTurnsRef = React.useRef(openTurns);
@@ -1225,7 +1186,8 @@ function Chat({
   const scheduleHandle = React.useMemo(() => (offersSchedules ? {
     current: (s) => (schedulesBy[s.conversationId] || []).find(x => x.id === s.id) || s,
     onRemove: removeSchedule,
-  } : undefined), [offersSchedules, schedulesBy, removeSchedule]);
+    onSignIn,
+  } : undefined), [offersSchedules, schedulesBy, removeSchedule, onSignIn]);
   const notesHere = React.useMemo(() => scheduleNotes(schedulesHere), [schedulesHere]);
 
   // The open conversation's event subscriptions, read when it opens and whenever the stream may have missed a change to
@@ -1247,13 +1209,21 @@ function Chat({
   // The person removes a subscription; one already gone is read again rather than reported.
   const removeEventSubscription = React.useCallback((subscription) => liveClient.removeEventSubscription(subscription.id)
     .catch((e) => { if (!(e && e.status === 404)) throw e; })
-    .then(() => (subscription.conversationId ? readEvents(subscription.conversationId).catch(() => {}) : undefined)),
+    .then(() => {
+      setEventsSeen(n => n + 1);
+      return subscription.conversationId ? readEvents(subscription.conversationId).catch(() => {}) : undefined;
+    }),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which readEvents follows
   [readEvents]);
   const eventHandle = React.useMemo(() => (offersEvents ? {
     current: (s) => (eventsBy[s.conversationId] || []).find(x => x.id === s.id) || s,
     onRemove: removeEventSubscription,
-  } : undefined), [offersEvents, eventsBy, removeEventSubscription]);
+    onSignIn,
+  } : undefined), [offersEvents, eventsBy, removeEventSubscription, onSignIn]);
+  const eventsHere = offersEvents && activeId ? eventsBy[activeId] || null : null;
+  // The Events view lists every subscription the person holds, those with no conversation of their own included.
+  const offersEventList = !!(liveClient && typeof liveClient.eventSubscriptions === "function"
+    && typeof liveClient.removeEventSubscription === "function");
 
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
@@ -1263,14 +1233,12 @@ function Chat({
     client: assistantHost ? clientFor(assistantHost.id) : null,
     clientKey: assistantHost && assistantHost.id,
     enabled: !!(assistantHost && assistantUsable && assistantAuthed),
-    // Turn frames arrive at token rate, so the assistant sends them only for the conversation on screen.
-    conversationId: activeId,
     onEvent: applyAssistantEvent,
     onResync: resyncAfterGap,
   });
 
-  // Switching conversations abandons whatever was being rendered for the old one's turn: the attach
-  // that follows says what is happening on the new one, and the old turn goes on running without us.
+  // Switching conversations abandons whatever was being rendered for the old one's turn: the old turn goes on running
+  // without us.
   React.useEffect(() => { setLiveTurn(null); }, [activeId]);
 
   // Fetch the open conversation's detail when we are missing either half of it: its transcript (a
@@ -1470,7 +1438,10 @@ function Chat({
     }));
   };
 
-  const sendLive = async (convId, text, userMsg, answers, attachmentIds) => {
+  // Sends a turn. `continuation` is `continue` (the last answer was cut off and goes on as a turn with no prompt of the
+  // person's) or `resume` (an answer that stopped part-way goes on as the same turn); neither carries a message, so
+  // none is drawn for the person.
+  const sendLive = async (convId, text, userMsg, answers, attachmentIds, continuation) => {
     ownActivityRef.current = { convId, endedAt: null };
     ownTurnIdRef.current = null;
     // Deliberately does NOT name the conversation from the prompt. The assistant names it — first prompt,
@@ -1481,7 +1452,8 @@ function Chat({
     // listing read, which the turn's own completion triggers.
     setConvos(prev => prev.map(c => (c.id !== convId ? c : {
       ...c, lastActivity: Date.now(),
-      messages: [...c.messages, { ...userMsg, live: true }, { role: "assistant", content: "", live: true, startedAt: Date.now() }],
+      messages: [...c.messages, ...(continuation ? [] : [{ ...userMsg, live: true }]),
+        { role: "assistant", content: "", live: true, startedAt: Date.now(), ...(continuation === "continue" ? { continues: true } : {}) }],
     })));
 
     setBusy(true);
@@ -1495,9 +1467,8 @@ function Chat({
     if (spokenRef.current) spokenRef.current.stop();
     spokenRef.current = speakRef.current ? createSpokenReply({ onIdle: () => setSaying(false) }) : null;
 
-    // This POST is the turn's first attach. Its frames are the same ones every other surface receives,
-    // so they are applied here directly and the event stream's copy of them is skipped — otherwise the
-    // surface that asked for the turn would render it twice.
+    // This POST's frames are applied here directly: the event stream names the turn's conversation and nothing more,
+    // so the surface that asked for the turn draws it from its own request alone.
     const applyFrame = (ev) => {
       // Another message reached the conversation first and its turn takes this one as a steer: what was drawn for this
       // one comes back out, the inbox row stands for it, and the turn draws it within its answer once it is delivered.
@@ -1519,30 +1490,10 @@ function Chat({
         }
         return;
       }
-      if (ev.type === "turn.attach") {
-        ownTurnRef.current = ev.turnId;
-        if (ev.state === "queued") {
-          // Something else is still answering. This prompt waits its turn, and it waits as a chip on
-          // the composer rather than as a message half-rendered into the transcript — the optimistic
-          // bubbles put up a moment ago come back out until it actually starts.
-          setConvos(prev => prev.map(c =>
-            c.id === convId ? { ...c, messages: c.messages.filter(m => !m.live) } : c));
-          return;
-        }
-        setLiveTurn({ conversationId: convId, turnId: ev.turnId, state: ev.state, queued: ev.queued || [] });
-        setConvos(prev => prev.map(c =>
-          c.id === convId ? { ...c, messages: scaffoldLiveTurn(c.messages, ev, profile) } : c));
-        return;
-      }
       // Audio is played, never rendered: it belongs to no message and changes no state, so it is
       // handled here rather than in the reducer.
       if (ev.type === "audio.delta") {
         if (spokenRef.current) { setSaying(true); spokenRef.current.push(ev); }
-        return;
-      }
-      if (ev.type === "turn.queue") {
-        setLiveTurn(prev => (prev && prev.turnId === ev.runningTurnId
-          ? { ...prev, queued: ev.queued || [] } : prev));
         return;
       }
       if (ev.type === "image.ready" && ev.image) picsRef.current.learn(ev.image);
@@ -1559,17 +1510,18 @@ function Chat({
 
     try {
       // Answers to the questions just asked are a turn of their own, and need no words beside them.
-      const prompt = answers || (attachmentIds && attachmentIds.length) ? text
+      const prompt = continuation || answers || (attachmentIds && attachmentIds.length) ? text
         : (text || "[The user sent a voice note; transcription was unavailable.]");
       // Whatever the product has open that the turn should see (a draft under review).
       const extras = turnExtras ? turnExtras() : null;
       // Thinking is NOT sent: it is the conversation's, held by the assistant and read when the turn
       // runs. Sending it would let this browser contradict what the conversation carries, and two
       // surfaces on one conversation would then disagree about what it is set to.
-      await clientFor(assistantHost.id).turn(
-        { prompt, answers, conversationId: convId, ...extras, speak: speakRef.current || undefined,
-          attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined },
-        { onEvent: applyFrame, signal: ctrl.signal });
+      const request = continuation
+        ? { conversationId: convId, ...(continuation === "resume" ? { resume: true } : { continue: true }), speak: speakRef.current || undefined }
+        : { prompt, answers, conversationId: convId, ...extras, speak: speakRef.current || undefined,
+          attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined };
+      await clientFor(assistantHost.id).turn(request, { onEvent: applyFrame, signal: ctrl.signal });
     } catch (e) {
       const aborted = e && e.name === "AbortError";
       // Came back to the foreground and dropped a connection we could not have kept. Nothing is
@@ -1587,10 +1539,8 @@ function Chat({
         setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, stale: true }));
         return;
       }
-      const reason = e && e.code === 503 ? sentence(titleOf(assistantHost)) + " is currently unavailable."
-        : e && e.code === 502 ? "Couldn\u2019t reach " + titleOf(assistantHost) + " \u2014 try again, or check that it is running."
-        : e && e.code === 404 ? sentence(titleOf(assistantHost)) + " isn\u2019t answering right now."
-        : (e && e.userMessage) || (sentence(titleOf(assistantHost)) + " didn\u2019t respond.");
+      const reason = refusalWords(e, assistantHost);
+      const signIn = !!(e && e.envCode === "grant-ended");
       setConvos(prev => prev.map(c => {
         if (c.id !== convId) return c;
         const msgs = c.messages.slice();
@@ -1601,7 +1551,7 @@ function Chat({
           ? { ...bubble, content: bubble.content || "_Stopped._" }
           : bubble.content
             ? { ...bubble, error: true, errorText: "Interrupted \u2014 the assistant connection dropped.", endedAt: Date.now() }
-            : { ...bubble, error: true, errorText: reason, endedAt: Date.now() };
+            : { ...bubble, error: true, errorText: reason, endedAt: Date.now(), ...(signIn ? { signIn: true } : {}) };
         // The stream ended without a done frame — still surface any gathered evidence.
         msgs[lastIdx] = promotePendingCards(finalized);
         return { ...c, messages: msgs };
@@ -2111,6 +2061,11 @@ function Chat({
   // assistant performs every kind itself, watches the ones with a postcondition until they reach it,
   // and answers a verdict. There is no second execution path, so one proposed action has one way to
   // happen, one authority gate, and one outcome shape.
+  // A decision the assistant refused because it was already taken, or the handle is no longer held: how it ended is in
+  // the conversation's own record, which is read again.
+  const settledElsewhere = (refusal) => refusal === "confirmation-handled" || refusal === "confirmation-unknown";
+  const markBehind = (convId) => setConvos(prev => prev.map(c => (c.id === convId ? { ...c, stale: true } : c)));
+
   const runLiveCommand = (card) => {
     const proposal = profile.proposal(card);
     if (!proposal.runnable) return;
@@ -2152,9 +2107,11 @@ function Chat({
             .map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, state: "expired" } : m)));
           return;
         }
-        // Refusals the assistant words for the person: decided elsewhere, waiting on somebody else, gone.
-        if (refusal === "confirmation-handled" || refusal === "confirmation-unknown" || refusal === "forbidden") {
-          resolveVerify({ ok: false, tone: "warn", headline: err.userMessage, lines: [] });
+        // Refusals the assistant words for the person: decided elsewhere, waiting on somebody else, gone. One decided
+        // elsewhere or no longer held is read again, so the card is drawn as the conversation's record has it.
+        if (refusal === "confirmation-handled" || refusal === "confirmation-unknown" || refusal === "confirmation-foreign" || refusal === "forbidden") {
+          resolveVerify({ ok: false, tone: "warn", headline: err.userMessage || "That can\u2019t be run from here.", lines: [] });
+          if (settledElsewhere(refusal)) markBehind(card.conversationId || activeId);
           return;
         }
         resolveVerify(expired
@@ -2177,7 +2134,10 @@ function Chat({
       err => {
         const refusal = err && err.envCode;
         if (refusal === "confirmation-expired") patch({ state: "expired", error: null });
-        else patch({ error: (err && err.userMessage) || "That didn’t go through." });
+        else {
+          patch({ error: (err && err.userMessage) || "That didn’t go through." });
+          if (settledElsewhere(refusal)) markBehind(activeId);
+        }
       });
   };
 
@@ -2206,6 +2166,9 @@ function Chat({
       },
       err => {
         patch({ state: "proposed", progress: null, error: (err && err.userMessage) || "That didn’t go through." });
+        // Decided on another surface, or no longer held: the conversation's record says how it ended, so it is read
+        // again and the card is drawn as decided, with the assistant's sentence on it until then.
+        if (settledElsewhere(err && err.envCode)) markBehind(convId);
         return "proposed";
       });
   };
@@ -2252,6 +2215,15 @@ function Chat({
   const dockRules = rulesHere ? { rules: rulesHere, onSet: setRule, failed: ruleFailed, asked: rulesAsked } : undefined;
 
   // Send the person's answers to the questions just asked, as the next turn of the conversation.
+  // Goes on with the last answer: a cut-off one continues as a turn with no prompt of the person's, an unfinished one
+  // resumes as the same turn. Nothing is drawn as the person's message, because they said nothing.
+  const goOn = (kind) => () => {
+    if (!activeId || !assistantHost || !assistantUsable || busy) return;
+    sendLive(activeId, "", null, undefined, undefined, kind);
+  };
+  const continueTurn = goOn("continue");
+  const resumeTurn = goOn("resume");
+
   const answerQuestions = (_msg, answers) => {
     if (!activeId || !assistantHost || !assistantUsable) return;
     sendLive(activeId, "", { role: "user", content: answersText(answers), ts: Date.now() }, answers);
@@ -2260,16 +2232,24 @@ function Chat({
   // The person's answer to an ask: the call goes on, or the model reads the rejection. The ask's own turn
   // is the one its event named, else the turn running on the conversation.
   const replyAsk = (msg, reply, message) => {
-    if (!assistantHost || !assistantUsable) return Promise.reject(new Error("The assistant is unavailable"));
+    const unsent = (why) => Promise.reject(Object.assign(new Error(why), { userMessage: why }));
+    if (!assistantHost || !assistantUsable) return unsent(sentence(titleOf(assistantHost)) + " isn\u2019t answering right now.");
     const running = openTurns.find(t => t.conversationId === activeId && t.state === "running");
     const turnId = msg.waitsIn
       || (liveTurnRef.current && liveTurnRef.current.conversationId === activeId ? liveTurnRef.current.turnId : null)
       || (running ? running.turnId : null)
       || ownTurnIdRef.current;
-    if (!turnId) return Promise.reject(new Error("The turn this ask waits in has ended"));
-    return clientFor(assistantHost.id).reply(turnId, msg.requestId, { reply, message: message || null }).then(() => {
-      setConvos(prev => prev.map(c => c.id !== activeId ? c : { ...c, messages: settleAsk(c.messages, msg.requestId, reply, message) }));
-    });
+    if (!turnId) return unsent("The turn this ask waited in has ended.");
+    const convId = activeId;
+    const settle = (as, said) => setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, messages: settleAsk(c.messages, msg.requestId, as, said) }));
+    return clientFor(assistantHost.id).reply(turnId, msg.requestId, { reply, message: message || null }).then(
+      () => settle(reply, message),
+      (e) => {
+        // The ask is no longer there to answer: it was answered on another surface, or its turn is gone. The card
+        // says so instead of offering buttons that cannot work.
+        if (e && (e.envCode === "permission-unknown" || e.envCode === "permission-replied")) { settle("elsewhere"); return; }
+        throw e;
+      });
   };
 
   // What a product's renderers may do to the conversation.
@@ -2521,12 +2501,14 @@ function Chat({
   const openTools = offers("tools") ? () => setPanel({ view: "tools" }) : null;
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
   const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
+  const openEvents = offersEventList ? () => setPanel({ view: "events" }) : null;
   const panelTitle = !panel ? null
     : panel.view === "about" ? "About you"
     : panel.view === "skills" ? "Skills"
     : panel.view === "tools" ? "Tools"
     : panel.view === "permissions" ? "Permissions"
     : panel.view === "schedules" ? "Schedules"
+    : panel.view === "events" ? "Events"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
       : !panel.editing ? "Memory"
         : panel.editing.memory === null ? "Write a memory" : "Edit memory";
@@ -2786,7 +2768,8 @@ function Chat({
           ) : (
             <span className="k-chat-head__title" title={conversationTitle(active)}>{conversationTitle(active)}</span>
           )}
-          {!panel && schedulesHere && <ChatSchedulesButton schedules={schedulesHere} onRemove={removeSchedule} />}
+          {!panel && schedulesHere && <ChatSchedulesButton schedules={schedulesHere} onRemove={removeSchedule} onSignIn={onSignIn} />}
+          {!panel && eventsHere && <ChatEventsButton subscriptions={eventsHere} onRemove={removeEventSubscription} onSignIn={onSignIn} />}
           {conn.tone !== "online" && (
             <span className={"k-chat-head__conn k-chat-head__conn--" + conn.tone} role="status">
               <span className="k-chat-head__dot" aria-hidden="true"></span>
@@ -2814,7 +2797,7 @@ function Chat({
             </div>}
             {!panel && (
               <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
-                onSchedules={openSchedules}
+                onSchedules={openSchedules} onEvents={openEvents}
                 onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
@@ -2849,10 +2832,15 @@ function Chat({
               <AssistantPermissions client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it may do can’t be read until it’s back.</Notice>} />
             ) : panel.view === "schedules" ? (
-              <AssistantSchedules client={panelClient} version={schedulesSeen} onRemove={removeSchedule}
+              <AssistantSchedules client={panelClient} version={schedulesSeen} onRemove={removeSchedule} onSignIn={onSignIn}
                 titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
                 onOpenConversation={openConversationFromInbox}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so your schedules can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "events" ? (
+              <AssistantEvents client={panelClient} version={eventsSeen} onRemove={removeEventSubscription} onSignIn={onSignIn}
+                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
+                onOpenConversation={openConversationFromInbox}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so the events you follow can’t be read until it’s back.</Notice>} />
             ) : panel.view === "notifications" ? (
               <AssistantInbox inbox={notificationsInbox} settings={!!panel.settings}
                 onSettings={() => setPanel({ view: "notifications", settings: true })}
@@ -2883,7 +2871,7 @@ function Chat({
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
-              onContinue={() => send("Continue")}
+              onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
               unattended={runUnattended} />
           )}

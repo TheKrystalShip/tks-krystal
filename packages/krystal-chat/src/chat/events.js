@@ -4,6 +4,8 @@
 // removes. A subscription names its event type by `eventTitle`, says what it follows in words (`filter`) and keeps its
 // latest runs. This module reads the wire shape and names the words the chat draws it in; it holds no state.
 
+import { momentWords } from "./schedules.js";
+
 /** The assistant's tools that make, list and remove a conversation's event subscriptions. */
 const EVENT_SUBSCRIBE = "event_subscribe";
 const EVENT_LIST = "event_list";
@@ -46,4 +48,23 @@ function eventLine(s) {
   return [s.title && s.title !== s.eventTitle ? s.title : "", s.filter, eventEnd(s)].filter(Boolean).join(" · ");
 }
 
-export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventEnd, eventLine };
+const RUN_WORDS = {
+  woke: "woke the conversation", opened: "opened a conversation", truncated: "skipped events", failed: "failed", suspended: "paused",
+};
+
+/**
+ * A subscription's last run in words ("woke the conversation, 20:00"), or null when none has come.
+ * @param {import("./types.js").EventSubscriptionInfo} s
+ * @param {number} [now]
+ * @returns {string | null}
+ */
+function eventLastRunWords(s, now = Date.now()) {
+  const last = s.runs && s.runs.length ? s.runs[s.runs.length - 1] : null;
+  if (!last) return null;
+  const at = last.at ? momentWords(last.at, undefined, now) : "";
+  return (RUN_WORDS[last.outcome] || last.outcome) + (last.detail && last.outcome !== "woke" ? ", " + last.detail : "") + (at ? " · " + at : "");
+}
+
+export {
+  EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventEnd, eventLine, eventLastRunWords,
+};

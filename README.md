@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot` and `askAssistant` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1088,15 +1088,23 @@ last run (`ChatSchedulesButton`); a wake opens with the schedule's message, "Sch
 of yours (`ChatWakeSource`), and its answer says it was started by a schedule; and what a schedule did without waking
 the model (a check that skipped, folded into one line however many times it did; an `until` that ended it; a missed
 time; a removal) is a quiet line among the turns by its time (`ChatScheduleNote`). The options menu's Schedules page
-(`AssistantSchedules`) lists every standing one across conversations, each opening its conversation. A client without
-the three calls draws none of it. A conversation's event
+(`AssistantSchedules`) lists every standing one across conversations, each opening its conversation. A schedule whose
+person's grant has ended is Paused (its latest run is `suspended`): its card, its row and its quiet line say so in place
+of a time it is next due. A client without the three calls draws none of it. A conversation's event
 subscriptions (`conversationEventSubscriptions`, `eventSubscriptions`, `removeEventSubscription`, followed on
 `events.updated`) are drawn the same way: the subscription an `event_subscribe` call made is a card under its answer
-(`ChatEventSubscriptionCard`: the event type's title, what it follows in words, Remove, or how it ended); an occurrence
+(`ChatEventSubscriptionCard`: the event type's title, what it follows in words, its last run, Remove, or how it ended; the
+header's tag counts the standing ones and opens them with their last run, `ChatEventsButton`; the options menu's Events
+page, `AssistantEvents`, lists every one the person holds, those made with `conversation: "new"` included, each with
+Remove); an occurrence
 that wakes the conversation opens with the event's message, "Event · {title}", its payload shown as quoted data
 (`ChatWakeSource`); and unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are
 no turn at all: consecutive ones are one quiet line that counts them (`ChatSilentNote`), and none marks the
-conversation unread. A client without the three event calls draws no subscription cards. Each
+conversation unread. A client without the event calls draws no subscription cards. The notification of an unattended run or
+an ask can be held for the person's quiet hours (`notifyAfter` on `turn.ended` and `permission.asked`); the answer or
+the ask says "Held until 08:00", in the person's zone. Where the assistant says the person's grant has ended (a refused
+send or answer, `grant-ended`, a paused schedule or event subscription), the chat offers *Sign in again* when `Chat` is
+given `onSignIn`, which takes the person through the site's own sign-in; without it those only say so. Each
 `todowrite` call is a single row in the Activity list with its outcome ("2 of 4 done"),
 opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
 answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button.
@@ -1143,7 +1151,7 @@ sheet. A person the product does not let draw sees no entry; a host with no daem
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
 
-**The client.** `createAssistantClient({ baseUrl, session })` is the one browser
+**The client.** `createAssistantClient({ baseUrl, session, agent })` is the one browser
 client of the wire contract, and is also a subpath for code that runs outside a browser
 (`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is the assistant's absolute origin, a
 string or a function asked on every call, so a site that resolves where each assistant is throws its own
@@ -1158,14 +1166,19 @@ confirmation, a command, a stop, an upload) is sent once with `fresh()`, valid w
 with no bearer is a 401 of the client's own, `Sign in to talk to the assistant.`. A session store that is
 not an auth-client session passes an object with the same `fresh`. A turn carries a message id and is
 picked up again from its last frame when the
-connection drops; the event stream reopens from its last position and opens with a `hello`; the lists
-the contract wraps come back as arrays; a refusal is an Error with `status`, `envCode` and
-`userMessage`. `request(method, path, body, opts)` reaches a route of the product's own beside the
-contract's with the same renewal. A site with several assistants makes one client per assistant and
+connection drops; the event stream reopens from its last position and the client reports each open as a
+`hello`, which is how a reconnecting surface knows to re-read; the lists the contract wraps come back as arrays; a
+refusal is an Error with `status`, `envCode` and `userMessage`, the sentence the refusal's body carries (empty when the
+response held none, as a gateway's error page, and the surface words the status itself). `agent` is the id of the
+agent the site's assistant is; `health()` then asks `GET /health?agent=<id>`, so the standing is that agent's alone.
+`request(method, path, body, opts)` reaches a route of the assistant's beside the typed calls (the notification routes
+are read through it) with the same renewal. A turn may carry `resume: true` (go on with the conversation's unfinished
+turn) or `continue: true` (a turn with no prompt that picks up one that was cut off); the chat sends them from the
+*Resume* and *Continue* buttons under such an answer. A site with several assistants makes one client per assistant and
 hands the same one to the chat on every render.
 
 **The standing.** `client.health()` asks the assistant's own open `GET /health` (`{ status, registered,
-profile }`). The chat watches it for the assistant it addresses (asked on mount, every 30 seconds and
+agents }`). The chat watches it for the assistant it addresses (asked on mount, every 30 seconds and
 when the tab returns) and the header badge and the gate on sending come from that measurement alone:
 connected when the answer is `ok` and `registered`, unavailable when it is anything else or none. A site
 words the badge with `connectionLabels={{ checking, unavailable, none }}` and cannot pass a standing.
@@ -1213,8 +1226,8 @@ took within `HANDOFF_MS` is dropped.
 
 A site's own client is the same shape, and the chat reads its members only where they are present:
 `declines: true` gives a proposal card a Decline button, `wakeSpeech()` is called when the microphone
-opens, `turns()` with `follow(turnId, { signal, onEvent })` reads the turns the person has open on any
-surface, and `attach` and `streamId` serve an assistant whose event stream names itself in a `hello`.
+opens, and `turns()` with `follow(turnId, { signal, onEvent })` reads the turns the person has open on any
+surface.
 A `question` frame is drawn as choices and a field for the person's own words, and the answers go out
 as the next turn's `answers`.
 

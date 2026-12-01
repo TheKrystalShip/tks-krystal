@@ -67,7 +67,7 @@ describe("what the harness tells about a turn's course", () => {
   it("closes an answer that stopped itself with a line that offers to carry on", () => {
     const onContinue = vi.fn();
     const msgs = run([{ type: "turn.final", text: "I stopped: the same call kept failing.", recordId: 3, outcome: "capHit" }]);
-    render(<ChatThread messages={ended(msgs)} onContinue={onContinue} />);
+    render(<ChatThread messages={ended(msgs)} onCarryOn={onContinue} />);
 
     const line = screen.getByText("Stopped itself").parentElement;
     fireEvent.click(within(line).getByRole("button", { name: "Continue" }));

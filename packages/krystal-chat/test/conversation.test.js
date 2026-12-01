@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   NEW_CHAT_TITLE, adoptServerConversation, answersText, conversationTitle, mergeServerConversations,
-  questionMessage, reduceTurnFrame, scaffoldConversation, scaffoldHistory, scaffoldLiveTurn, settleProposal,
+  questionMessage, reduceTurnFrame, scaffoldConversation, scaffoldHistory, settleProposal,
   toolLabel, waitingProposal,
 } from "../src/chat/conversation.js";
 
@@ -343,23 +343,6 @@ describe("scaffoldHistory and scaffoldConversation", () => {
     const profile = { adaptCard: (r) => ({ shown: r.tool }), proposalLabel: (v) => v, proposal: () => ({}), verdict: () => ({}) };
     const out = scaffoldHistory([entry({}, { tools: [{ tool: "t", card: { tool: "t" } }] })], profile);
     expect(out[1].cards).toEqual([{ shown: "t" }]);
-  });
-});
-
-describe("scaffoldLiveTurn", () => {
-  it("replaces the live turn with the snapshot and keeps what came before", () => {
-    const messages = [
-      { role: "user", content: "old" }, { role: "assistant", content: "older" },
-      { role: "user", content: "now", live: true }, { role: "assistant", content: "par", live: true, startedAt: 99 },
-    ];
-    const out = scaffoldLiveTurn(messages, {
-      state: "running", prompt: "now", text: "partial answer",
-      tools: [{ id: "1", name: "list_servers", state: "done", summary: "3" }, { id: "2", name: "get_status", state: "running" }],
-    });
-    expect(out).toHaveLength(4);
-    expect(out[3]).toMatchObject({ live: true, content: "partial answer", startedAt: 99 });
-    expect(out[3].tools.map((t) => t.state)).toEqual(["done", "pending"]);
-    expect(out.filter((m) => m.live)).toHaveLength(2);
   });
 });
 

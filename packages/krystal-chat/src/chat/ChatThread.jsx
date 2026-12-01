@@ -92,7 +92,10 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {number | null} [props.editingIndex] The place of the message being edited, outlined.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a branch marker names; without it the marker is only read.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
- * @param {() => void} [props.onContinue] Asks the assistant to carry on, offered under the last answer when it stopped itself.
+ * @param {() => void} [props.onContinue] Continues the last answer when it was cut off, as a turn with no prompt.
+ * @param {() => void} [props.onResume] Resumes the last answer when it stopped part-way, as the same turn.
+ * @param {() => void} [props.onCarryOn] Asks the assistant to carry on, offered under the last answer when it stopped itself.
+ * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered where an answer failed for want of it.
  * @param {import("./types.js").PendingInput[]} [props.waiting] What the conversation's inbox holds, drawn after the thread as the person's messages waiting.
  * @param {(inputId: string) => void} [props.onSendNow] Sends a waiting message into the running answer.
  * @param {(inputId: string) => void} [props.onWait] Has a message sent now wait for the answer instead.
@@ -105,7 +108,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
-  onContinue, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, notes,
+  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, notes,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -131,7 +134,7 @@ function ChatThread({
   const askEntry = (m, i) => {
     const v = (askView && askView(m)) || {};
     return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon}
-      onReply={onReply} open={!!onReply && m.state === "open"} />;
+      onReply={onReply} onSignIn={onSignIn} open={!!onReply && m.state === "open"} />;
   };
   const commandEntry = (m, i) => {
     if (!renderCommand) return null;
@@ -151,8 +154,11 @@ function ChatThread({
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
-        onRetry={onRetry && m.role === "assistant" && m.turnId != null && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined}
-        onContinue={onContinue && i === lastAnswer && i > lastUser && m.ended === "capHit" ? onContinue : undefined} />
+        onRetry={onRetry && m.role === "assistant" && m.turnId != null && !m.continues && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined}
+        onContinue={onContinue && i === lastAnswer && i > lastUser && m.ended === "cutoff" ? onContinue : undefined}
+        onResume={onResume && i === lastAnswer && i > lastUser && m.ended === "unfinished" ? onResume : undefined}
+        onCarryOn={onCarryOn && i === lastAnswer && i > lastUser && m.ended === "capHit" ? onCarryOn : undefined}
+        onSignIn={onSignIn} />
     );
   };
 

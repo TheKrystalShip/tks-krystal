@@ -1,5 +1,52 @@
 # Changelog
 
+## [23.0.0]
+
+### Added
+- **Events.** The options menu gains an Events page beside Schedules (`AssistantEvents`), over
+  `eventSubscriptions()`: every subscription the person holds, each with its last run and Remove, those made with
+  `conversation: "new"` (which belong to no conversation) included. The header counts a conversation's standing
+  subscriptions in a tag that opens them (`ChatEventsButton`), a card says its last run, and `events.updated`
+  without a `conversationId` reads the Events view again.
+- **Paused.** A schedule whose latest run is `suspended` (the person's grant ended) is Paused: its card, its row in
+  Schedules and a quiet line among the turns say so, and its past next time is not shown. An event subscription
+  that is suspended says the same, with its last run.
+- **Sign in again.** `Chat` takes an optional `onSignIn`, which takes the person through the site's own sign-in
+  (the client's `session` exposes only `fresh`). The chat offers it on a send or an answer to an ask refused
+  `grant-ended`, and on every paused schedule and event subscription; without it those only say so.
+- **Continue and Resume.** A cut-off answer's closing line offers Continue, which sends `continue: true`; an unfinished
+  turn (outcome `unfinished`) is drawn as stopped part-way and offers Resume, which sends `resume: true`. Neither
+  draws a message of the person's, and a continuation read from the history (`continues`, no prompt) draws none.
+  `TurnRequest` gains `resume` and `continue`. An answer that stopped itself keeps its Continue, which sends the word
+  as a message (`ChatThread` takes it as `onCarryOn`; `onContinue` is the cut-off one's).
+- **Quiet hours.** An unattended answer whose `turn.ended` carries `notifyAfter`, and an ask whose `permission.asked`
+  does, say "Held until 08:00" in the person's zone.
+- **A re-asked ask** says that what it will do changed since the person answered (`PermissionRequest.reasked`).
+- **Questions from any tool.** A history entry with `questions` is drawn as a question beside its tool's row, not
+  only an `ask_question` call.
+- **`createAssistantClient({ agent })`.** `health()` asks `GET /health?agent=<id>`.
+- Types: `PermissionRequest.notification` and `.reasked`, `StoredToolCall.questions`, `TurnRecord.continues`,
+  `notifyAfter` on `turn.ended` and `permission.asked`, the `suspended` run outcome of schedules and
+  subscriptions, `AssistantHealth.agents`.
+
+### Changed
+- **A failed send shows the assistant's own sentence.** The wording by HTTP status is the fallback for a response
+  that held none; `not-entitled` and `grant-ended` have words of their own then. `userMessage` of an Error is now
+  empty when the response held no sentence (a gateway's error page), where it used to be a generic one.
+- **A failed answer to an ask** says why on the card instead of failing silently; an ask the assistant no longer
+  holds (`permission-unknown`, `permission-replied`) settles as answered on another device.
+- **A change or a proposal decided elsewhere** (`confirmation-handled`, `confirmation-unknown`) reads the
+  conversation again, so its card is drawn as it was decided.
+- **`[SILENT]` is never drawn,** not even while a run's reply is being written and before `turn.ended` says it was
+  silent.
+- **About you** shows and writes no field marked `deviceOnly`.
+
+### Removed
+- **What the front never sends.** The `turn.attach` and `turn.queue` frames and their handling (including
+  `scaffoldLiveTurn`), the event stream's own `hello` naming (`attach`, `streamId` and the `X-Assistant-Origin`
+  stamp), `me()`, and the `conversation.feedback` event (`conversation.updated` re-reads the conversation).
+  `EventConversation.reason` is `change`.
+
 ## [22.1.0]
 
 ### Added

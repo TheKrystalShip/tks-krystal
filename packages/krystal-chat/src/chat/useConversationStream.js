@@ -4,8 +4,8 @@ import React from "react";
 // surfaces agrees with itself without either polling the other.
 //
 // `client` is the assistant's client (`createAssistantClient`, or a site's own with the same
-// methods): `events`, `attach` and `streamId` are what this reads. `clientKey` names which assistant
-// that is, and changing it re-opens the stream; a client object rebuilt on every render does not.
+// methods): `events` is what this reads. `clientKey` names which assistant that is, and changing it
+// re-opens the stream; a client object rebuilt on every render does not.
 //
 // Two things this owns that the client deliberately does not:
 //
@@ -16,51 +16,28 @@ import React from "react";
 //    knows nothing about what it missed. `onResync` fires on every reconnection — never on the first
 //    connection, where the caller has just read the list anyway — and re-reading the listing is what
 //    closes the gap. This is why the events themselves need no delivery guarantee.
-//
-// A surface skips its OWN echoes here rather than in the reducer: the assistant stamps each event with
-// the stream whose caller caused it, so an event carrying this stream's id is something this surface
-// has already applied, and applying it twice is at best a wasted render.
 
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30000;
 
 /**
- * Holds the assistant's event stream open, reconnecting with backoff, and re-points it at the open conversation.
+ * Holds the assistant's event stream open, reconnecting with backoff.
  * @param {object} options
- * @param {Pick<import("./types.js").AssistantClient, "events" | "streamId"> & Partial<Pick<import("./types.js").AssistantClient, "attach">> | null} options.client The assistant client whose `events` opens the stream; its `attach`, when it has one, points the stream at the open conversation.
+ * @param {Pick<import("./types.js").AssistantClient, "events"> | null} options.client The assistant client whose `events` opens the stream.
  * @param {string | null} options.clientKey names which assistant; changing it re-opens the stream
  * @param {boolean} options.enabled Whether the stream runs; false closes it.
- * @param {string | null} [options.conversationId] the conversation on screen
  * @param {(event: import("./types.js").EventFrame) => void} options.onEvent Called with every frame the stream delivers.
  * @param {() => void} [options.onResync] fires on every reconnection after the first connection
  */
-function useConversationStream({ client, clientKey, enabled, conversationId, onEvent, onResync }) {
+function useConversationStream({ client, clientKey, enabled, onEvent, onResync }) {
   // Held in refs so a changed callback never tears the stream down and reconnects: the identity of
   // `onEvent` changes on most renders, and a reconnect per render would be a reconnect storm.
   const eventRef = React.useRef(onEvent);
   const resyncRef = React.useRef(onResync);
-  const watchingRef = React.useRef(conversationId);
   const clientRef = React.useRef(client);
   eventRef.current = onEvent;
   resyncRef.current = onResync;
   clientRef.current = client;
-
-  // Re-point the open stream when the person opens a different conversation. Held in a ref as well so
-  // a stream that reconnects attaches to what is on screen NOW rather than to whatever was open when
-  // it was first established.
-  React.useEffect(() => {
-    watchingRef.current = conversationId;
-    if (!clientKey || !enabled || !clientRef.current) return;
-    // A stream that carries every conversation's changes needs no pointing; only an assistant whose
-    // stream sends one conversation's turn frames has an `attach`.
-    if (typeof clientRef.current.attach !== "function") return;
-    // Only an OPEN stream can be re-pointed: an attach names a stream, and this surface has no name
-    // until the assistant's `hello` frame has arrived. With no stream there is nothing to say — the
-    // open handler below attaches to whatever this ref holds, so a conversation selected before the
-    // stream is running, or during a reconnect gap, is picked up the moment one is.
-    if (!clientRef.current.streamId()) return;
-    clientRef.current.attach(conversationId).catch(() => {});
-  }, [clientKey, enabled, conversationId]);
 
   React.useEffect(() => {
     if (!clientKey || !enabled) return undefined;
@@ -84,15 +61,11 @@ function useConversationStream({ client, clientKey, enabled, conversationId, onE
               if (!opened) {
                 opened = true;
                 attempt = 0;                       // a stream that spoke is a stream that works
-                // A stream carries turn frames only for the conversation it is pointed at, so say
-                // which one before anything can be missed. The assistant answers on the stream itself.
-                if (typeof c.attach === "function") c.attach(watchingRef.current).catch(() => {});
                 if (connected && resyncRef.current) resyncRef.current();
                 connected = true;
               }
-              // The opening frame is plumbing; the client has already recorded the id from it.
+              // The opening frame is the client's own report that the stream opened; it says nothing of a conversation.
               if (evt.type === "hello") return;
-              if (evt.origin && typeof c.streamId === "function" && evt.origin === c.streamId()) return;
               if (eventRef.current) eventRef.current(evt);
             },
           });

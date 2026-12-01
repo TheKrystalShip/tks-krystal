@@ -14,7 +14,8 @@ import { TimeInput } from "@thekrystalship/krystal";
 // lists the fields the agent reads, each with a type, and the facts that hold something; `writeProfileField`
 // sets one field and `clearProfileField` clears one. The assistant decides which fields exist and what
 // each accepts, so this view draws a control per field type and shows the assistant's own sentence when
-// a value is refused. With no client there is nothing to read, and the view shows `unavailable`.
+// a value is refused. A field the assistant marks `deviceOnly` stays on the device that holds it, so this view neither
+// shows it nor writes it. With no client there is nothing to read, and the view shows `unavailable`.
 //
 // A field takes the control of its type: text and place a line, choice a Select over its options, date a
 // line in the date's form, time a TimeInput, hours a pair of them, and the lists (people, places, pets)
@@ -181,9 +182,10 @@ function AssistantProfile({ client, unavailable = null }) {
     client.profile().then(
       (read) => {
         if (!live) return;
+        const fields = ((read && read.fields) || []).filter((f) => !f.deviceOnly);
+        const shown = new Set(fields.map((f) => f.key));
         const byKey = {};
-        for (const f of (read && read.facts) || []) byKey[f.key] = f;
-        const fields = (read && read.fields) || [];
+        for (const f of (read && read.facts) || []) if (shown.has(f.key)) byKey[f.key] = f;
         setProfile({ fields });
         setFacts(byKey);
         setDrafts(Object.fromEntries(fields.map((f) => [f.key, draftOf(f, byKey[f.key])])));
