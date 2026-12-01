@@ -1,4 +1,5 @@
-import { ChatActivity, ChatTodos } from "@thekrystalship/krystal-chat";
+import React from "react";
+import { ChatActivity, ChatChangesDock, ChatThread } from "@thekrystalship/krystal-chat";
 import { Section, Sub } from "../kit.jsx";
 
 const A = "Investigate why romestead hit an unhandled exception at startup";
@@ -35,31 +36,52 @@ const TURN = {
   ],
 };
 
-/** The card where it stands, over a stand-in for the composer's box. */
-function Docked({ todos, open }) {
+const HELD = [
+  { inputId: "in1", delivery: "queue", text: "then check the backups of every server", messageId: "m2", attachments: 0, createdAt: "2026-12-01T10:00:00Z" },
+  { inputId: "in2", delivery: "steer", text: "skip valheim, nobody plays it", messageId: "m3", attachments: 0, createdAt: "2026-12-01T10:00:05Z" },
+  { inputId: "in3", delivery: "queue", text: "here are the crash logs", messageId: "m4", attachments: 2, createdAt: "2026-12-01T10:00:09Z" },
+];
+
+/** The drawer where it stands, on a stand-in for the composer's box, with the inbox's messages also under the thread. */
+function Drawer({ todos, inputs = [], open: startOpen, height = 360 }) {
+  const [held, setHeld] = React.useState(inputs);
+  const [open, setOpen] = React.useState(!!startOpen);
+  const change = (inputId, delivery) => setHeld((h) => h.map((i) => (i.inputId === inputId ? { ...i, delivery } : i)));
+  const handlers = {
+    inputs: held,
+    onSendNow: (id) => change(id, "steer"),
+    onWait: (id) => change(id, "queue"),
+    onCancel: (id) => setHeld((h) => h.filter((i) => i.inputId !== id)),
+  };
   return (
-    <div className="k-chat-composer" style={{ maxWidth: 760, padding: 12 }}>
-      <ChatTodos todos={todos} defaultOpen={open} />
-      <div className="k-chat-composer__box" style={{ padding: "12px 14px", color: "var(--fg-3)", fontSize: 14 }}>Message the assistant</div>
+    <div className="k-chat-main" style={{ height, maxWidth: 760 }}>
+      <div className="k-chat-scroll">
+        <ChatThread messages={[{ role: "user", content: "check my servers" }, { role: "assistant", content: "Checking them now.", live: true }]}
+          assistantName="KGSM" waiting={held} onSendNow={handlers.onSendNow} onWait={handlers.onWait} onCancelInput={handlers.onCancel} />
+      </div>
+      <div className="k-chat-composer">
+        <ChatChangesDock changes={[]} onKeep={() => {}} onUndo={() => {}} open={open} onOpenChange={setOpen}
+          todos={todos} held={handlers} />
+        <div className="k-chat-composer__box" style={{ padding: "12px 14px", color: "var(--fg-3)", fontSize: 14 }}>Message the assistant</div>
+      </div>
     </div>
   );
 }
 
 export default function ChatTodosSection() {
   return (
-    <Section id="chat-todos" title="Todo list">
-      <Sub title="ChatTodos, working: closed (press the head to open it)">
-        <Docked todos={WORKING} />
+    <Section id="chat-todos" title="The drawer: messages and the todo list">
+      <Sub title="One message waiting for the answer: drawn under the answer with Send now, and on the drawer's bar">
+        <Drawer inputs={HELD.slice(0, 1)} />
       </Sub>
-      <Sub title="ChatTodos, working, open: every item in its standing">
-        <Docked open todos={list("completed", "in_progress", "pending", "cancelled")} />
+      <Sub title="The todo list, working (press the bar to open it)">
+        <Drawer todos={WORKING} />
       </Sub>
-      <Sub title="ChatTodos, finished: closed, then open">
-        <Docked todos={FINISHED} />
-        <Docked open todos={FINISHED} />
+      <Sub title="Messages and the todo list together, open: a section for each">
+        <Drawer todos={list("completed", "in_progress", "pending", "cancelled")} inputs={HELD} open height={720} />
       </Sub>
-      <Sub title="At 390px, closed and open">
-        <div style={{ width: 390, maxWidth: "100%" }}><Docked todos={WORKING} /><Docked open todos={WORKING} /></div>
+      <Sub title="A finished list">
+        <Drawer todos={FINISHED} />
       </Sub>
       <Sub title="The calls in the answer's Activity list: one line each, a call's chevron opens that call's list (a turn of six updates)">
         <div style={{ maxWidth: 560 }}>

@@ -22,8 +22,11 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
 //   </AppShell>
 //
 // `renderChat` is given the frame props the surface decides (`docked`, `layout`, `framed`, `showPin`,
-// `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`, `handoff`, `onHandoff`) to spread onto the
-// `Chat`, and adds what is the site's own.
+// `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`, `handoff`, `onHandoff`, `focus`) to spread onto
+// the `Chat`, and adds what is the site's own.
+//
+// A page opened at an address naming a conversation (`?conversation=<id>`, where the assistant's notifications
+// send a tap) opens the assistant there and the chat opens that conversation; the name leaves the address once taken.
 
 /**
  * @typedef {object} AssistantSurfaceOptions
@@ -36,6 +39,9 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
  * @property {"always" | "phone"} [framePage] Whether the chat on the assistant's page is framed (fills the area edge to edge) on every width or on a phone only.
  * @property {number} [contentFloor] Pixels the page keeps for a pinned dock to push it.
  */
+
+/** The address parameter naming a conversation to open, as the assistant's notifications send a tap. */
+const CONVERSATION_PARAM = "conversation";
 
 /**
  * The frame props the surface decides for the `Chat` it draws.
@@ -51,6 +57,7 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
  * @property {{ prompt: string, nonce: number } | null} seed
  * @property {import("./assistantAsk.js").AssistantRequest | null} handoff
  * @property {(request: import("./assistantAsk.js").AssistantRequest) => void} onHandoff
+ * @property {{ conversationId: string, nonce: number } | null} focus a conversation to open, once per `nonce`
  */
 
 /**
@@ -85,6 +92,7 @@ function useAssistantSurface({
   const dock = useDock({ storageKey, ...(contentFloor != null ? { contentFloor } : {}) });
   const request = useAskRequest();
   const [seed, setSeed] = React.useState(/** @type {{ prompt: string, nonce: number } | null} */ (null));
+  const [focus, setFocus] = React.useState(/** @type {{ conversationId: string, nonce: number } | null} */ (null));
   const [dockSlot, setDockSlot] = React.useState(/** @type {HTMLElement | null} */ (null));
   const [pageSlot, setPageSlot] = React.useState(/** @type {HTMLElement | null} */ (null));
 
@@ -99,6 +107,23 @@ function useAssistantSurface({
     restored.current = true;
     if (!dock.desktop || dock.storedOpen === "0") return;
     setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the assistant first exists
+  }, [available]);
+
+  // An address that names a conversation opens the assistant at it, once there is an assistant; the name is taken out
+  // of the address so a reload or a shared link does not open it again.
+  React.useEffect(() => {
+    if (!available || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get(CONVERSATION_PARAM);
+    if (!id) return;
+    url.searchParams.delete(CONVERSATION_PARAM);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (!onPage) {
+      if (dock.desktop) setOpen(true);
+      else if (openPage) openPage();
+    }
+    setFocus({ conversationId: id, nonce: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the assistant first exists
   }, [available]);
 
@@ -152,6 +177,7 @@ function useAssistantSurface({
     seed,
     handoff: sending,
     onHandoff: settleAsk,
+    focus,
   };
 
   return {

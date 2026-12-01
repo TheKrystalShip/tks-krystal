@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
-import { ChatTodos } from "../src/chat/ChatTodos.jsx";
+import { ChatChangesDock } from "../src/chat/ChatChanges.jsx";
 import { reduceTurnFrame, scaffoldHistory, scaffoldLiveTurn } from "../src/chat/conversation.js";
 import { currentTodos, todoOutcome, todosOf } from "../src/chat/todos.js";
 
@@ -78,43 +78,38 @@ describe("the todo list, read from the wire", () => {
   });
 });
 
-describe("ChatTodos", () => {
+describe("the todo list in the drawer", () => {
+  const dock = (todos, props = {}) => render(
+    <ChatChangesDock changes={[]} onKeep={() => {}} onUndo={() => {}} open={false} onOpenChange={() => {}} todos={todos} {...props} />);
+
   it("closed, says how far the list has got and what is being done now", () => {
-    render(<ChatTodos todos={working} />);
-    const head = screen.getByRole("button", { expanded: false });
-    expect(head.textContent).toBe("1 of 4 done" + B);
-    expect(screen.queryByRole("list")).toBeNull();
-    const bar = screen.getByRole("progressbar", { hidden: true });
-    expect([...bar.children].map((s) => s.className.match(/--(\w+)$/)[1])).toEqual(["success", "accent", "empty", "neutral"]);
+    dock(working);
+    const bar = screen.getByRole("button", { expanded: false, name: /done/ });
+    expect(bar.textContent).toBe("1 of 4 done" + B);
   });
 
-  it("opens to every item, each with its standing in words", () => {
-    render(<ChatTodos todos={working} />);
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    const rows = within(screen.getByRole("list")).getAllByRole("listitem");
+  it("opens to a sheet of every item, each with its standing in words", () => {
+    dock(working, { open: true });
+    const sheet = screen.getByRole("dialog", { name: "To do" });
+    const rows = within(sheet).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Completed: " + A, "In progress: " + B, "Pending: " + C, "Cancelled: " + D,
     ]);
-    fireEvent.click(screen.getByRole("button", { expanded: true }));
-    expect(screen.queryByRole("list")).toBeNull();
   });
 
-  it("keeps the person's choice of open or closed through an update", () => {
-    const { rerender } = render(<ChatTodos todos={working} />);
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    rerender(<ChatTodos todos={settled} />);
-    expect(screen.getByRole("list")).toBeTruthy();
-  });
-
-  it("finished, says so and names what was cancelled instead of an item", () => {
-    const { container } = render(<ChatTodos todos={settled} />);
-    expect(screen.getByRole("button").textContent).toBe("3 of 4 done" + "Finished · 1 cancelled");
-    expect(container.firstChild.classList.contains("k-is-finished")).toBe(true);
+  it("finished, says so instead of naming an item", () => {
+    dock(settled);
+    expect(screen.getByRole("button", { expanded: false, name: /done/ }).textContent).toBe("3 of 4 done" + "Finished");
   });
 
   it("names the next pending item when none is in progress", () => {
-    render(<ChatTodos todos={list([A, "completed"], [B, "pending"])} />);
-    expect(screen.getByRole("button").textContent).toBe("1 of 2 done" + B);
+    dock(list([A, "completed"], [B, "pending"]));
+    expect(screen.getByRole("button", { expanded: false, name: /done/ }).textContent).toBe("1 of 2 done" + B);
+  });
+
+  it("is not drawn when there is no list", () => {
+    const { container } = dock(null);
+    expect(container.textContent).toBe("");
   });
 });
 

@@ -1,5 +1,37 @@
 # Changelog
 
+## [21.0.0]
+
+### Changed
+- **One drawer stands over the composer.** `ChatChangesDock` takes the conversation's held messages (`held`: the
+  inbox's rows with `onSendNow`, `onWait` and `onCancel`) and the assistant's todo list (`todos`) beside its changes and
+  pictures: the bar counts each kind ("2 waiting · 2 of 4 done · 1 change") and, holding one message alone, names it
+  with Send now; the sheet has a section for each, Messages, To do, Changes and Pictures, in that order. The rows above
+  the composer (`k-chat-queue`) are gone, and `ChatTodos` and its `k-chat-todos` classes are removed: the list is the
+  drawer's To do section.
+- **A message sent while the assistant works waits for the answer.** It is drawn below the running answer with an
+  outlined bubble and a line under it, "Waits for this answer", with Send now and Cancel (`ChatThread`'s `waiting`,
+  `onSendNow`, `onWait`, `onCancelInput`); one sent now says "Sending now, after its next step" and offers Wait for the
+  answer.
+- **A dropped connection is not an ending.** The turn runs on without the window, so the chat reads the conversation
+  again and follows the running turn, rather than marking the answer interrupted.
+
+### Added
+- **A steer taken while the reply was written stands in the reply** where it was taken (`SteerNote.replyAt`, live from
+  how much reply had arrived and from a stored turn's `steers`), the rest of the reply after it.
+- **How an answer ended, as one closing line**: "You stopped it", "Cut off" with the reason, and "Stopped itself"
+  (`turn.final`'s `outcome: "capHit"`) with Continue, which sends the conversation "Continue" (`ChatThread`'s
+  `onContinue`). `Message.ended` holds it.
+- **The Activity list shows the harness's own steps**: a stop gate sending the reply back over what was still open
+  (`turn.gated`, a stored turn's `gates`) and the turn picking up after a restart (`turn.resumed`, `resumes`), each after
+  the calls that had answered by then.
+- **Every conversation list says what each conversation is doing**: waiting on you (an ask open), working, messages
+  waiting, a new answer that finished while it was not open, or a last turn that failed or was cut off
+  (`ConversationStatus`, `ChatHistory`'s `statusOf`).
+- **An address naming a conversation opens it.** `useAssistantSurface` takes `?conversation=<id>` from the page's
+  address, opens the assistant and hands the chat `focus`, which opens that conversation; the assistant's notifications
+  link there.
+
 ## [20.1.1]
 
 ### Fixed

@@ -44,8 +44,8 @@ export {};
 /** @typedef {{ type: "image.kept" | "image.discarded", seq?: number, imageId: string, conversationId: string }} ImageDecidedFrame */
 /** @typedef {ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame} ImageCourseFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
-/** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled", message: string }} TurnErrorFrame */
-/** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number }} TurnFinalFrame */
+/** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled" | "interrupted", message: string }} TurnErrorFrame */
+/** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number, outcome?: "ok" | "capHit" | "empty" }} TurnFinalFrame `outcome` is `capHit` when the loop guard or the step limit ended the turn. */
 
 /**
  * A product's own proposal frame (a drafted blueprint, a file change), read beside the harness's
@@ -81,8 +81,13 @@ export {};
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string }} PendingInput A message a conversation's inbox holds, not yet delivered. */
+/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
-/** @typedef {{ text: string, messageId?: string, inputId?: string }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached. */
+/** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
+/** @typedef {{ type: "turn.gated", seq?: number, gate: "todo" | "verify", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
+/** @typedef {{ type: "turn.resumed", seq?: number, after: number }} TurnResumedFrame The turn picks up where a restart of the assistant left it. */
+/** @typedef {{ gate: "todo" | "verify", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
+/** @typedef {{ after: number }} ResumeNote The answer picking up after a restart of the assistant, after `after` of its calls. */
 
 /**
  * Every frame a turn stream delivers to `onEvent`.
@@ -91,7 +96,7 @@ export {};
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
  *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | TurnAttachFrame | TurnQueueFrame
- *   | InputHeldFrame | InputDeliveredFrame} Frame
+ *   | InputHeldFrame | InputDeliveredFrame | TurnGatedFrame | TurnResumedFrame} Frame
  */
 
 /**
@@ -131,7 +136,7 @@ export {};
 
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
 /** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null }} EventTurnStarted */
-/** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" }} EventTurnEnded */
+/** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted" }} EventTurnEnded */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "confirmation.pending", seq?: number, origin?: string, conversationId: string, confirmation: Confirmation }} EventConfirmationPending */
@@ -275,7 +280,9 @@ export {};
  * @property {StoredToolCall[]} [tools]
  * @property {Usage} [usage]
  * @property {"ok" | "error" | "capHit" | "cancelled" | "empty" | "interrupted" | "unfinished"} [outcome]
- * @property {{ text: string, messageId?: string, at?: string, after?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
+ * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
+ * @property {{ gate: "todo" | "verify", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
+ * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  */
 
 /**
@@ -671,6 +678,9 @@ export {};
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
+ * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
+ * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
+ * @property {"stopped" | "cutoff" | "capHit"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off, or it stopped itself
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
  * @property {MemoryNote[]} [memories] what the assistant wrote down or forgot about the person during the turn

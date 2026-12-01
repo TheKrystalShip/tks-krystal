@@ -479,9 +479,21 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // The turn waits behind another on its conversation, and begins when that one ends.
       if (ev.queuedBehind) msgs[lastIdx] = { ...bubble, waiting: ev.ahead || 1 };
       break;
-    case "input.delivered":
-      // A message the person sent while the turn ran reached it: drawn as theirs, within the answer it reached.
-      msgs[lastIdx] = { ...bubble, steers: (bubble.steers || []).concat({ text: ev.text || "", inputId: ev.inputId, messageId: ev.messageId }) };
+    case "input.delivered": {
+      // A message the person sent while the turn ran reached it: drawn as theirs, within the answer it reached, after the
+      // part of the reply already written when it did.
+      const written = (bubble.content || "").trimEnd().length;
+      const steer = { text: ev.text || "", inputId: ev.inputId, messageId: ev.messageId };
+      msgs[lastIdx] = { ...bubble, steers: (bubble.steers || []).concat(written > 0 ? { ...steer, replyAt: written } : steer) };
+      break;
+    }
+    case "turn.gated":
+      // A stop gate sent the reply back and the turn goes on: a step of the answer's work, after the calls so far.
+      msgs[lastIdx] = { ...bubble, gates: (bubble.gates || []).concat({ gate: ev.gate, open: ev.open || [], after: (bubble.tools || []).length }) };
+      break;
+    case "turn.resumed":
+      // The turn picks up where a restart of the assistant left it.
+      msgs[lastIdx] = { ...bubble, resumes: (bubble.resumes || []).concat({ after: (bubble.tools || []).length }) };
       break;
     case "context.compacting":
       // The context is being reduced to fit the window; `summarizing` is the stage that can take
@@ -568,10 +580,13 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       if (bubble.steps && bubble.steps.some(s => s.status === "active")) {
         base = { ...base, steps: bubble.steps.map(s => s.status === "active" ? { ...s, status: "done" } : s) };
       }
-      const errored = {
-        ...base, error: true, errorText: ev.message || "The assistant failed.", endedAt: Date.now(),
-      };
-      msgs[lastIdx] = promotePendingCards(errored);
+      // A stop is the person's act, not a failure; a turn cut off by a call nobody answered is said so beside its text.
+      const ended = ev.code === "cancelled"
+        ? { ...base, ended: "stopped", endedAt: Date.now() }
+        : ev.code === "interrupted"
+          ? { ...base, ended: "cutoff", errorText: ev.message || "", endedAt: Date.now() }
+          : { ...base, error: true, errorText: ev.message || "The assistant failed.", endedAt: Date.now() };
+      msgs[lastIdx] = promotePendingCards(ended);
       break;
     }
     case "command.proposed":
@@ -614,6 +629,8 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // rather than only after a reload. 0/absent means the turn was not persisted and is not
       // addressable.
       if (ev.recordId) done = { ...done, turnId: ev.recordId };
+      // The loop guard or the step limit ended it: the reply says why, and the answer closes on that.
+      if (ev.outcome === "capHit") done = { ...done, ended: "capHit" };
       done = { ...done, ts: Date.now() };
       // Streaming is over — reveal the cards below the finished answer.
       msgs[lastIdx] = promotePendingCards(done);
@@ -809,7 +826,16 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     if (t.thinking) bubble.thinking = t.thinking;
     if (t.usage) bubble.usage = t.usage;
-    if (Array.isArray(t.steers) && t.steers.length) bubble.steers = t.steers.map(s => ({ text: s.text || "", messageId: s.messageId }));
+    if (Array.isArray(t.steers) && t.steers.length) {
+      bubble.steers = t.steers.map(s => (typeof s.replyAt === "number"
+        ? { text: s.text || "", messageId: s.messageId, replyAt: s.replyAt }
+        : { text: s.text || "", messageId: s.messageId }));
+    }
+    if (Array.isArray(t.gates) && t.gates.length) bubble.gates = t.gates.map(g => ({ gate: g.gate, open: g.open || [], after: g.after || 0 }));
+    if (Array.isArray(t.resumes) && t.resumes.length) bubble.resumes = t.resumes.map(r => ({ after: r.after || 0 }));
+    if (t.outcome === "capHit") bubble.ended = "capHit";
+    else if (t.outcome === "cancelled") bubble.ended = "stopped";
+    else if (t.outcome === "interrupted") bubble.ended = "cutoff";
     // A question the assistant asked is drawn as a question, not as a tool it used; the call that
     // asked it is the turn's last word when nothing follows it.
     const calls = Array.isArray(t.tools) ? t.tools : [];
@@ -828,7 +854,9 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
-    if (!t.final && t.outcome && t.outcome !== "ok") { bubble.error = true; bubble.errorText = "This turn didn’t complete."; }
+    if (!t.final && t.outcome && !["ok", "cancelled", "interrupted", "capHit"].includes(t.outcome)) {
+      bubble.error = true; bubble.errorText = "This turn didn’t complete.";
+    }
     const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
     // An answerless turn that only asked has nothing of its own to draw.
     const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !bubble.error

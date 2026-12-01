@@ -143,142 +143,8 @@
   color: var(--warning-fg);
 }
 
-.k-chat-queue {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.k-chat-queue__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 3px 3px 10px;
-  border: var(--edge);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  font-size: 12.5px;
-  color: var(--fg-2);
-}
-
-.k-chat-queue__icon {
-  flex-shrink: 0;
-  color: var(--fg-3);
-}
-
-.k-chat-queue__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- the todo list: the assistant's working plan, a card above the box ---- */
-.k-chat-todos {
-  margin-bottom: 6px;
-  border: var(--edge);
-  border-radius: var(--r-sm);
-  background: var(--surface-1);
-  overflow: hidden;
-}
-
-/* A bare button re-sets its padding and gap while expanded; the attribute keeps the head's own. */
-.k-chat-todos .k-chat-todos__head[aria-expanded] {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 12px 8px;
-  text-align: left;
-  color: var(--fg-1);
-  background: none;
-}
-
-.k-chat-todos__tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r-sm);
-  background: var(--krystal-teal-dim);
-  color: var(--krystal-teal);
-}
-
-.k-chat-todos.k-is-finished .k-chat-todos__tile {
-  background: var(--success-bg);
-  color: var(--success-fg);
-}
-
-.k-chat-todos__words {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.k-chat-todos__title {
-  font-size: var(--text-sm);
-  font-weight: var(--w-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
-.k-chat-todos__sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--fg-3);
-}
-
-.k-chat-todos__sub--now {
-  color: var(--fg-2);
-}
-
-.k-chat-todos__sub--now .k-spinner {
-  color: var(--krystal-teal);
-}
-
-.k-chat-todos__now {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.k-chat-todos__chevron {
-  color: var(--fg-3);
-  transition: transform var(--d-fast) var(--ease-out);
-}
-
-.k-chat-todos.k-is-open .k-chat-todos__chevron {
-  transform: rotate(90deg);
-}
-
-/* The bar sits under the words, not under the mark. */
-.k-chat-todos__bar {
-  margin: 0 12px 10px 48px;
-}
-
-.k-chat-todos__list {
-  padding: 6px;
-  border-top: 1px solid var(--border-subtle);
-  max-height: 264px;
-  overflow-y: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .k-chat-todos__chevron {
-    transition: none;
-  }
-}
-
-/* ---- the changes dock: a drawer pulled out of the box's top while any change is undecided ---- */
+/* ---- the drawer: the one thing over the composer, pulled out of the box's top while it holds messages, the todo
+   list, or changes and pictures that wait on the person ---- */
 /* The row and its sheet stand on the box: the same width, no gap, one border between them. */
 .k-chat-changes {
   position: relative;
@@ -396,6 +262,31 @@
   font-weight: 400;
 }
 
+.k-chat-changes__lone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--fg-3);
+}
+.k-chat-changes__lone .k-spinner {
+  flex-shrink: 0;
+  color: var(--krystal-teal);
+}
+.k-chat-change__pen--done {
+  color: var(--success-fg);
+}
+.k-chat-changes__todos {
+  padding: 6px;
+}
+.k-chat-changes__input .k-chat-change__title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .k-chat-changes__actions {
   display: inline-flex;
   flex-shrink: 0;

@@ -21,7 +21,7 @@
 //
 // A call to the todo tool is a row like any other, compact: its title and what it left ("2 of 4 done"),
 // opening to that call's list. The calls are counted on the folded line as list updates, however many
-// the turn made, and the list itself stands above the composer (ChatTodos).
+// the turn made, and the list itself stands in the drawer over the composer (ChatChangesDock).
 //
 // The turn's duration is the answer's own `endedAt − startedAt`, taken where the turn was watched or
 // recorded; a turn with either stamp missing shows none rather than one measured from the wrong moment.
@@ -284,9 +284,44 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
   );
 }
 
+// A step the harness took in the turn that is no call: a stop gate that sent the reply back over what was still open,
+// or the turn picking up after a restart of the assistant. It stands after the calls that had answered by then.
+function MarkRow({ mark }) {
+  const gate = mark.kind === "gate";
+  const open = gate && mark.open && mark.open.length ? mark.open : null;
+  const label = !gate ? "Picked up where it left off after the assistant restarted"
+    : mark.gate === "verify" ? "Went on: its check found the work not done"
+    : open ? "Went on: " + plural(open.length, "item", "items") + " on its list " + (open.length === 1 ? "was" : "were") + " still open"
+    : "Went on: its list was not finished";
+  return (
+    <li className={"k-chat-activity__row k-chat-activity__row--mark k-is-done"}>
+      <span className="k-chat-activity__mark"><Icon name={gate ? "list-checks" : "rotate-ccw"} size={11} strokeWidth={2} /></span>
+      <div className="k-chat-activity__row-body">
+        <div className="k-chat-activity__line">
+          <span className="k-chat-activity__head">
+            <span className="k-chat-activity__label">{label}</span>
+            {open && <span className="k-chat-activity__detail"> · {open.join(", ")}</span>}
+          </span>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+// The gates and resumes of a turn, each with the number of calls that had answered before it.
+function marksOf(msg) {
+  return [
+    ...(msg.gates || []).map((g) => ({ ...g, kind: "gate" })),
+    ...(msg.resumes || []).map((r) => ({ ...r, kind: "resume" })),
+  ];
+}
+
 function ActivityList({ id, msg, now, changes, onOpenChange }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
+  const marks = marksOf(msg);
+  const marksAt = (i) => marks.filter((m) => (i < tools.length ? m.after === i : m.after >= i))
+    .map((m, n) => <MarkRow key={"mark:" + i + ":" + n} mark={m} />);
   return (
     <ol className="k-chat-activity__list" id={id}>
       {msg.thinking && (
@@ -298,8 +333,13 @@ function ActivityList({ id, msg, now, changes, onOpenChange }) {
           </div>
         </li>
       )}
-      {tools.map((t, i) => <ToolRowItem key={(t.id || "t") + ":" + i} row={t} now={now}
-        change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} />)}
+      {tools.map((t, i) => (
+        <React.Fragment key={(t.id || "t") + ":" + i}>
+          {marksAt(i)}
+          <ToolRowItem row={t} now={now} change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} />
+        </React.Fragment>
+      ))}
+      {marksAt(tools.length)}
       {steps.map((s, i) => {
         const active = s.status === "active";
         return (
@@ -330,7 +370,7 @@ function ChatActivity({ msg, changes, onOpenChange }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const thought = !!msg.thinking;
-  const hasList = thought || tools.length > 0 || steps.length > 0;
+  const hasList = thought || tools.length > 0 || steps.length > 0 || marksOf(msg).length > 0;
   const work = currentWork(msg);
   useTick(!!work && tools.some((t) => t.state === "pending"));
   const now = Date.now();

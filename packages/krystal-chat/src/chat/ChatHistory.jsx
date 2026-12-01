@@ -13,6 +13,34 @@ import { fmtRelative } from "@thekrystalship/krystal";
 import { branchIndent, conversationTitle, groupConversations } from "./conversation.js";
 
 /**
+ * What a conversation is doing, as its row in a list says it: working, waiting on the person, a new answer, messages
+ * waiting, or a turn that ended badly. `compact` draws its mark alone, the words read by a screen reader.
+ * @param {object} props
+ * @param {import("./types.js").ConversationStatus | null} props.status
+ * @param {boolean} [props.compact]
+ */
+function ConversationStatus({ status, compact = false }) {
+  if (!status) return null;
+  const mark = status.kind === "working" ? <Spinner size={10} />
+    : status.kind === "new" ? <span className="k-chat-status__dot" aria-hidden="true" />
+    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : "triangle-alert"} size={12} strokeWidth={2} />;
+  if (compact) {
+    return (
+      <span className={"k-chat-status k-chat-status--" + status.kind + " k-chat-status--compact"}
+        role="img" aria-label={status.words} title={status.words}>
+        {mark}
+      </span>
+    );
+  }
+  return (
+    <span className={"k-chat-status k-chat-status--" + status.kind}>
+      {mark}
+      <span className="k-chat-status__words">{status.words}</span>
+    </span>
+  );
+}
+
+/**
  * The conversations, newest first with each branch under the chat it came from, each opening on a press and deleted by its own button.
  * @param {object} props
  * @param {import("./types.js").Conversation[]} props.convos
@@ -22,8 +50,9 @@ import { branchIndent, conversationTitle, groupConversations } from "./conversat
  * @param {boolean} [props.loading]
  * @param {() => void} [props.close]
  * @param {string} [props.role]
+ * @param {(id: string) => import("./types.js").ConversationStatus | null} [props.statusOf] what each conversation is doing
  */
-function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role }) {
+function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role, statusOf }) {
   return (
     <>
       {convos.length === 0 && !loading && <div className="k-chat-hist__empty">No conversations yet</div>}
@@ -39,6 +68,7 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role 
               <Icon name={depth ? "corner-down-right" : "message-square"} size={14} className="k-chat-hist__icon" />
               <span className="k-chat-hist__title">{conversationTitle(c)}</span>
               {when > 0 && <span className="k-chat-hist__time">{fmtRelative(new Date(when))}</span>}
+              {statusOf && <ConversationStatus status={statusOf(c.id)} compact />}
             </button>
             <IconButton icon="trash-2" label={"Delete " + conversationTitle(c)} variant="ghost" size="xs"
               tone="danger" className="k-chat-hist__del" onClick={(e) => onDelete(c.id, e)} />
@@ -96,14 +126,15 @@ function HistorySheet({ close, head, ...rows }) {
  * @param {boolean} [props.loading]
  * @param {boolean} [props.sheet] a sheet instead of a popover
  * @param {import("react").ReactNode} [props.head] a site's block at the top of the list
+ * @param {(id: string) => import("./types.js").ConversationStatus | null} [props.statusOf] what each conversation is doing
  */
-function ChatHistory({ convos, activeId, onPick, onDelete, onOpen, loading, sheet = false, head = null }) {
+function ChatHistory({ convos, activeId, onPick, onDelete, onOpen, loading, sheet = false, head = null, statusOf }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
   const { pos, menuRef } = usePortalPopover(open && !sheet, setOpen, ref);
   const toggle = () => setOpen(o => { const next = !o; if (next && onOpen) onOpen(); return next; });
   const close = React.useCallback(() => setOpen(false), []);
-  const rows = { convos, activeId, onPick, onDelete, loading };
+  const rows = { convos, activeId, onPick, onDelete, loading, statusOf };
   if (sheet) {
     return (
       <div className="k-chat-hist">
@@ -132,4 +163,4 @@ function ChatHistory({ convos, activeId, onPick, onDelete, onOpen, loading, shee
   );
 }
 
-export { ChatHistory };
+export { ChatHistory, ConversationStatus };

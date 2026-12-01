@@ -13,6 +13,7 @@
 
 import React from "react";
 
+import { Button } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
@@ -79,9 +80,63 @@ function UserTurn({ msg, loadAttachment, pictures, onEdit, editing }) {
   );
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate, readOnlyFeedback, onRetry, changes, onOpenChange }) {
+// The person's message within the answer it reached.
+function SteerBubble({ steer }) {
+  return (
+    <div className="k-chat-turn k-chat-turn--user k-chat-turn--steer">
+      <div className="k-chat-turn__bubble"><div className="k-chat-turn__said">{renderMarkdown(steer.text)}</div></div>
+    </div>
+  );
+}
+
+// The answer's text with what the person sent while it was written standing where it reached it: a steer with
+// `replyAt` stands after that much of the reply, and the rest of the reply answers it.
+function AnswerWithSteers({ answer, steers }) {
+  const parts = [];
+  let from = 0;
+  const late = steers.filter((st) => typeof st.replyAt === "number" && st.replyAt > 0 && st.replyAt <= answer.length);
+  late.forEach((st, i) => {
+    const head = answer.slice(from, Math.max(from, st.replyAt)).trim();
+    if (head) parts.push(<div key={"a" + i} className="k-chat-turn__answer">{renderMarkdown(head)}</div>);
+    parts.push(<SteerBubble key={"s" + i} steer={st} />);
+    from = Math.max(from, st.replyAt);
+  });
+  const rest = answer.slice(from).trim();
+  if (rest) parts.push(<div key="rest" className="k-chat-turn__answer">{renderMarkdown(rest)}</div>);
+  return <>{parts}</>;
+}
+
+// How an answer that did not simply finish ended, as one closing line: the person stopped it, a call nobody answered
+// cut it off, or it stopped itself (the loop guard or its step limit), which offers to carry on.
+function TurnEnd({ msg, onContinue }) {
+  if (msg.ended === "stopped") {
+    return <div className="k-chat-turn__end"><Icon name="square" size={12} strokeWidth={2} /><span>You stopped it</span></div>;
+  }
+  if (msg.ended === "cutoff") {
+    return (
+      <div className="k-chat-turn__end k-chat-turn__end--warn">
+        <Icon name="unplug" size={12} strokeWidth={2} />
+        <span>{"Cut off" + (msg.errorText ? ": " + msg.errorText : "")}</span>
+      </div>
+    );
+  }
+  if (msg.ended === "capHit") {
+    return (
+      <div className="k-chat-turn__end k-chat-turn__end--warn">
+        <Icon name="octagon-alert" size={12} strokeWidth={2} />
+        <span>Stopped itself</span>
+        {onContinue && <Button variant="ghost" size="xs" onClick={onContinue}>Continue</Button>}
+      </div>
+    );
+  }
+  return null;
+}
+
+function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate, readOnlyFeedback, onRetry, onContinue, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
+  const steers = msg.steers || [];
+  const early = steers.filter((st) => !(typeof st.replyAt === "number" && st.replyAt > 0));
   const answer = errorOnly ? "" : msg.content;
   const errorText = msg.error ? (msg.errorText || msg.content || FAILED) : null;
   const finished = !msg.live && !!answer;
@@ -96,13 +151,12 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
       )}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
-      {msg.steers && msg.steers.map((steer, i) => (
-        <div key={(steer.inputId || steer.messageId || "s") + ":" + i} className="k-chat-turn k-chat-turn--user k-chat-turn--steer">
-          <div className="k-chat-turn__bubble"><div className="k-chat-turn__said">{renderMarkdown(steer.text)}</div></div>
-        </div>
-      ))}
-      {answer && <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>}
-      {errorText && (
+      {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
+      {answer && (early.length === steers.length
+        ? <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>
+        : <AnswerWithSteers answer={answer} steers={steers} />)}
+      {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} />}
+      {errorText && msg.ended !== "cutoff" && (
         <div className="k-chat-turn__warning" role="alert">
           <Icon name="alert-triangle" size={14} strokeWidth={2} />
           <span>{errorText}</span>
@@ -147,15 +201,16 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
+ * @param {() => void} [props.onContinue] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, onEdit, editing, onRetry, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, onEdit, editing, onRetry, onContinue, changes, onOpenChange }) {
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
       renderCards={renderCards} pictures={pictures} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
-      changes={changes} onOpenChange={onOpenChange} />
+      onContinue={onContinue} changes={changes} onOpenChange={onOpenChange} />
   );
 }
 

@@ -16,7 +16,9 @@
 // `title`, with `marks`, the argument values in it (the subject, the target) drawn in bold.
 
 import React from "react";
-import { DockHandle, Icon, IconButton, Spinner, useDockDrag } from "@thekrystalship/krystal";
+import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, useDockDrag } from "@thekrystalship/krystal";
+import { canSteer, heldWords } from "./ChatInbox.jsx";
+import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
 import { ChatDiff } from "./ChatDiff.jsx";
 import { PictureThumb } from "./ChatPictures.jsx";
 import { sizeWords } from "./pictures.js";
@@ -168,7 +170,19 @@ function ChatChange({ msg, title, marks, onOpen }) {
  */
 
 /**
- * The changes dock joined to the top of the composer's box: drawn while any change is undecided, gone once all are decided. It renders the scrim and then the dock, and stands directly above the box, in a positioned composer inside a positioned frame.
+ * What the drawer holds besides changes and pictures: the conversation's inbox and the assistant's todo list.
+ * @typedef {object} DockHeld
+ * @property {import("./types.js").PendingInput[]} inputs What the conversation's inbox holds, oldest first.
+ * @property {(inputId: string) => void} onSendNow Sends a waiting message into the running answer.
+ * @property {(inputId: string) => void} onWait Has a message sent now wait for the answer instead.
+ * @property {(inputId: string) => void} onCancel Cancels a held message.
+ */
+
+/**
+ * The drawer joined to the top of the composer's box, the one thing that stands over the composer: the conversation's
+ * held messages, the assistant's todo list, and the changes and pictures that wait on the person, each a section of its
+ * sheet in that order. Drawn while any of them has something, gone once none has. It renders the scrim and then the
+ * dock, and stands directly above the box, in a positioned composer inside a positioned frame.
  * @param {object} props
  * @param {ChangesDockItem[]} props.changes Every change and edit in the conversation, oldest first.
  * @param {(msg: import("./types.js").Message) => unknown} props.onKeep Keeps one change; Keep all waits on what it returns before the next, oldest first, and stops at the first that resolves to `failed` or rejects.
@@ -177,18 +191,23 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * @param {(open: boolean) => void} props.onOpenChange Called with `true` when the sheet opens and `false` when it closes.
  * @param {string | null} [props.at] The `cmdId` of the change the sheet opens at.
  * @param {DockPictures} [props.pictures] The pictures the assistant drew that wait on the person.
+ * @param {DockHeld} [props.held] The conversation's held messages and what may be done with them.
+ * @param {import("./types.js").TodoItem[] | null} [props.todos] The assistant's todo list, its newest `todowrite`; null or absent when it has none.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
   const undecided = items.filter((c) => c.standing === "undecided");
   const drawn = pictures ? pictures.undecided : [];
-  const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0;
+  const inputs = held ? held.inputs : [];
+  const list = todos && todos.length ? todos : null;
+  const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0
+    || inputs.length > 0 || !!list;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
-    open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} />;
+    open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list} />;
 }
 
 /**
@@ -263,8 +282,10 @@ function PictureRow({ image, pictures, decided }) {
  * @param {(open: boolean) => void} props.onOpenChange
  * @param {string | null} [props.at]
  * @param {DockPictures} [props.pictures]
+ * @param {DockHeld} [props.held]
+ * @param {import("./types.js").TodoItem[] | null} [props.todos]
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -337,7 +358,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     const sheet = drag.panel.current;
     if (!shown || !sheet) return;
     const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
-      || sheet.querySelector("[data-change]") || sheet.querySelector("[data-picture]");
+      || sheet.querySelector("[data-input]") || sheet.querySelector("[data-change]") || sheet.querySelector("[data-picture]");
     if (!item) return;
     // Only the sheet's body scrolls to it; the page stays where it is.
     const body = drag.body.current;
@@ -389,8 +410,24 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     </>
   );
   const kept = retention(drawn);
-  const heading = count > 0 && pictureCount > 0 ? "Changes and pictures" : pictureCount > 0 ? "Pictures" : "Changes";
-  const sections = (count > 0 || items.length > 0) && (pictureCount > 0 || keptPictures.length > 0);
+  const inputs = held ? held.inputs : [];
+  const finished = todos ? todosFinished(todos) : false;
+  const hasChanges = count > 0 || items.some((c) => c.standing === "deciding");
+  const hasPictures = pictureCount > 0;
+  // The kinds the drawer holds now, in the sheet's order.
+  const kinds = [inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes", hasPictures && "Pictures"].filter(Boolean);
+  const heading = kinds.length === 0 ? "Changes" : kinds.length === 1 ? kinds[0]
+    : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1].toLowerCase();
+  // Labels over the sections once the sheet holds more than one kind.
+  const sections = kinds.length > 1 || ((count > 0 || items.length > 0) && (pictureCount > 0 || keptPictures.length > 0));
+  // With one message alone in the drawer, the bar names it and sends it now.
+  const lone = inputs.length === 1 && kinds.length === 1 ? inputs[0] : null;
+  const current = todos ? todos.find((t) => t.status === "in_progress") || todos.find((t) => t.status === "pending") : null;
+  const tallies = [
+    inputs.length > 0 && inputs.length + " waiting",
+    todos && todoOutcome(todos),
+    waits > 0 && waits + " undecided",
+  ].filter(Boolean);
   const decided = items.filter((c) => c.standing !== "undecided" && c.standing !== "deciding");
   const waiting = items.filter((c) => c.standing === "undecided" || c.standing === "deciding");
 
@@ -401,8 +438,33 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     <div ref={drag.scrim} className={"k-chat-changes__scrim" + (open ? " k-is-open" : "")} aria-hidden="true" onClick={() => onOpenChange(false)} />
     <div className="k-chat-changes">
       <div ref={bar} className="k-chat-changes__bar" {...drag.grip}>
-        <DockHandle className="k-chat-changes__handle" label="Open changes" tabIndex={-1} aria-hidden="true" onClick={toggle} />
+        <DockHandle className="k-chat-changes__handle" label={"Open " + heading.toLowerCase()} tabIndex={-1} aria-hidden="true" onClick={toggle} />
         <button ref={summary} type="button" className="k-chat-changes__summary" aria-expanded={open} aria-controls={sheetId} onClick={toggle}>
+          {inputs.length > 0 && (
+            <>
+              <span className="k-chat-change__pen"><Icon name="clock" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{inputs.length + " waiting"}</span>
+              {lone && <span className="k-chat-changes__lone">{lone.text}</span>}
+            </>
+          )}
+          {inputs.length > 0 && (todos || count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {todos && (
+            <>
+              <span className={"k-chat-change__pen" + (finished ? " k-chat-change__pen--done" : "")}>
+                <Icon name={finished ? "check" : "list-checks"} size={14} strokeWidth={2} />
+              </span>
+              <span className="k-chat-changes__count">{todoOutcome(todos)}</span>
+              {kinds.length === 1 && (finished
+                ? <span className="k-chat-changes__lone">Finished</span>
+                : current && (
+                  <span className="k-chat-changes__lone">
+                    {current.status === "in_progress" && <Spinner size={10} />}
+                    {current.content}
+                  </span>
+                ))}
+            </>
+          )}
+          {todos && (count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
           {count > 0 && (
             <>
               <span className="k-chat-change__pen"><Icon name="pen-line" size={14} strokeWidth={2} /></span>
@@ -419,24 +481,71 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             </>
           )}
         </button>
-        <span className="k-chat-changes__actions">{both}</span>
+        <span className="k-chat-changes__actions">
+          {waits > 0 ? both : lone && lone.delivery !== "steer" && canSteer(lone) && held
+            ? <Button variant="ghost" size="xs" onClick={() => held.onSendNow(lone.inputId)}>Send now</Button>
+            : null}
+        </span>
       </div>
       <div ref={drag.panel} id={sheetId} role={drag.live ? "dialog" : undefined} aria-labelledby={drag.live ? titleId : undefined}
         className={"k-chat-changes__sheet" + (drag.live ? "" : " k-is-idle")}>
         {drag.live && (
           <div className="k-chat-changes__pane">
             <div ref={drag.head} className="k-chat-changes__head" {...drag.grip}>
-              <DockHandle className="k-chat-changes__handle" label="Close changes" onClick={toggle} />
+              <DockHandle className="k-chat-changes__handle" label={"Close " + heading.toLowerCase()} onClick={toggle} />
               <span id={titleId} className="k-chat-changes__title">{heading}</span>
               <span className="k-chat-changes__tally">
-                {waits + " undecided"}
+                {tallies.join(" · ")}
                 {count > 0 && pictureCount === 0 && <>{" · "}<ChangeCount totals={totals} /></>}
                 {pictureCount > 0 && kept && " · " + kept}
               </span>
-              <span className="k-chat-changes__actions">{both}</span>
+              {waits > 0 && <span className="k-chat-changes__actions">{both}</span>}
             </div>
             <div ref={drag.body} className="k-chat-changes__body">
               <div ref={content} className="k-chat-changes__content">
+              {inputs.length > 0 && (
+                <>
+                  {sections && <p className="k-chat-changes__section">Messages</p>}
+                  {inputs.map((input) => {
+                    const steering = input.delivery === "steer";
+                    return (
+                      <div key={input.inputId} className="k-chat-changes__item k-chat-changes__input" data-input={input.inputId}
+                        tabIndex={-1} role="group" aria-label={input.text}>
+                        <div className="k-chat-changes__row">
+                          <span className={"k-chat-change__pen" + (steering ? "" : " k-chat-change__pen--muted")}>
+                            <Icon name={steering ? "corner-down-right" : "clock"} size={14} strokeWidth={2} />
+                          </span>
+                          <span className="k-chat-changes__titles">
+                            <span className="k-chat-change__path">
+                              {"Yours · " + heldWords(input).toLowerCase()
+                                + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}
+                            </span>
+                            <span className="k-chat-change__title">{input.text}</span>
+                          </span>
+                        </div>
+                        {held && (
+                          <div className="k-chat-changes__foot">
+                            {!canSteer(input) && <span className="k-chat-changes__note">A message with files waits for the answer</span>}
+                            <span className="k-chat-changes__actions">
+                              {!steering && canSteer(input) && <Button variant="ghost" size="xs" onClick={() => held.onSendNow(input.inputId)}>Send now</Button>}
+                              {steering && <Button variant="ghost" size="xs" onClick={() => held.onWait(input.inputId)}>Wait for the answer</Button>}
+                              <IconButton icon="x" label="Cancel this message" variant="ghost" size="lg" onClick={() => held.onCancel(input.inputId)} />
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+              {todos && (
+                <>
+                  {sections && <p className="k-chat-changes__section">To do</p>}
+                  <div className="k-chat-changes__item k-chat-changes__todos">
+                    <TaskList items={todoItems(todos)} labels={TODO_LABELS} aria-label="The assistant's todo list" />
+                  </div>
+                </>
+              )}
               {sections && waiting.length > 0 && <p className="k-chat-changes__section">Changes</p>}
               {waiting.map((c) => (
                 <div key={c.msg.cmdId} className="k-chat-changes__item" data-change={c.msg.cmdId} tabIndex={-1}

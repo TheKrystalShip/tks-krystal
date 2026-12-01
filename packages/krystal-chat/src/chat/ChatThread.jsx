@@ -24,6 +24,7 @@
 // A change with no such row is drawn by `renderCommand` where it stands.
 
 import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
+import { ChatWaiting } from "./ChatInbox.jsx";
 import { ChatMessage } from "./ChatMessage.jsx";
 import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
@@ -83,16 +84,23 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {number | null} [props.editingIndex] The place of the message being edited, outlined.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a branch marker names; without it the marker is only read.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
+ * @param {() => void} [props.onContinue] Asks the assistant to carry on, offered under the last answer when it stopped itself.
+ * @param {import("./types.js").PendingInput[]} [props.waiting] What the conversation's inbox holds, drawn after the thread as the person's messages waiting.
+ * @param {(inputId: string) => void} [props.onSendNow] Sends a waiting message into the running answer.
+ * @param {(inputId: string) => void} [props.onWait] Has a message sent now wait for the answer instead.
+ * @param {(inputId: string) => void} [props.onCancelInput] Cancels a waiting message.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
+  onContinue, waiting, onSendNow, onWait, onCancelInput,
 }) {
   const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
   // something else beneath them, they stay on the page as plain text.
   let lastUser = -1;
-  messages.forEach((m, i) => { if (m.role === "user") lastUser = i; });
+  let lastAnswer = -1;
+  messages.forEach((m, i) => { if (m.role === "user") lastUser = i; if (m.role === "assistant") lastAnswer = i; });
   const outcomes = new Map();
   for (const m of messages) {
     if (m.role === "verify" && m.cmdId != null) outcomes.set(m.cmdId, m);
@@ -126,7 +134,8 @@ function ChatThread({
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
-        onRetry={onRetry && m.role === "assistant" && m.turnId != null && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined} />
+        onRetry={onRetry && m.role === "assistant" && m.turnId != null && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined}
+        onContinue={onContinue && i === lastAnswer && i > lastUser && m.ended === "capHit" ? onContinue : undefined} />
     );
   };
 
@@ -174,7 +183,14 @@ function ChatThread({
     }
   });
 
-  return <div className="k-chat-thread">{out}</div>;
+  return (
+    <div className="k-chat-thread">
+      {out}
+      {waiting && waiting.length > 0 && (
+        <ChatWaiting inputs={waiting} onSendNow={onSendNow} onWait={onWait} onCancel={onCancelInput} />
+      )}
+    </div>
+  );
 }
 
 export { ChatThread };

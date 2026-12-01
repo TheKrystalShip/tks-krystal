@@ -167,6 +167,51 @@
   box-shadow: inset var(--ring-focus);
 }
 
+/* The title with what the conversation is doing under it. */
+.k-chat-list__words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* ---- what a conversation is doing, in a list of them ---- */
+.k-chat-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.k-chat-status--compact {
+  flex-shrink: 0;
+}
+.k-chat-status__words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-chat-status--working .k-spinner {
+  color: var(--krystal-teal);
+}
+.k-chat-status--asks {
+  color: var(--warning-fg);
+}
+.k-chat-status--new {
+  color: var(--fg-2);
+}
+.k-chat-status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: var(--krystal-teal);
+  flex-shrink: 0;
+}
+.k-chat-status--bad {
+  color: var(--warning-fg);
+}
+
 .k-chat-list__title {
   min-width: 0;
   overflow: hidden;

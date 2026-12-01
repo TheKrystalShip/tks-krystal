@@ -8,7 +8,6 @@ export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
 export { ChatActivity } from "./chat/ChatActivity.jsx";
-export { ChatTodos } from "./chat/ChatTodos.jsx";
 export {
   ChatBlock, ChatGreeting, ChatSuggestionChips, useChat,
 } from "./chat/slots.jsx";

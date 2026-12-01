@@ -130,6 +130,36 @@
   color: var(--warning-fg);
 }
 
+/* ---- a message the conversation's inbox holds, waiting below the answer it was sent during ---- */
+/* Not yet sent to the assistant: an outline where a sent message is filled, its words at full strength. */
+.k-chat-turn--held .k-chat-turn__bubble {
+  background: transparent;
+  border: var(--edge-strong);
+  border-style: dashed;
+}
+
+.k-chat-turn__held {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* ---- how an answer that did not simply finish ended: one closing line ---- */
+.k-chat-turn__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+
+.k-chat-turn__end--warn {
+  color: var(--warning-fg);
+}
+
 /* ---- the meta row under a finished answer ---- */
 .k-chat-turn__meta {
   display: flex;

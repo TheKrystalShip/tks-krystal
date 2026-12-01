@@ -22,14 +22,13 @@ import {
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
-import { ChatTodos } from "./ChatTodos.jsx";
 import { currentTodos } from "./todos.js";
 import { holdsAfter, isChange } from "./changes.js";
 import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
 import { resolveCommand, suggestFor } from "./chatCommands.js";
 import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
-import { ChatHistory } from "./ChatHistory.jsx";
+import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
@@ -81,6 +80,8 @@ const HISTORY_REFETCH_DEBOUNCE_MS = 500;
 const TURN_FRAMES = new Set([
   "text.delta", "text.reset", "thinking.delta", "tool.started", "tool.success", "tool.failed", "tool.progress",
   "command.proposed", "tool.confirmation", "question", "permission.asked", "permission.replied", "context.compacting", "turn.final", "turn.error",
+  // What reached the turn while it ran, a stop gate that sent its reply back, and its picking up after a restart.
+  "input.delivered", "turn.gated", "turn.resumed",
   // The course of a picture the turn's call is drawing.
   "image.queued", "image.progress", "image.ready", "image.failed",
   // One sentence of the reply, spoken. Handled as a side effect rather than through the message
@@ -284,6 +285,7 @@ function connectionOf(standing, labels) {
  * @param {{ text: string }} [props.handoff] words to send at once as the first message of a new conversation, once the assistant answers (`AssistantSurface` hands one over from `askAssistant`); the open conversation is set aside for a new one when it has anything in it
  * @param {(handoff: any) => void} [props.onHandoff] Called with the `handoff` when the chat takes it, so nothing sends it twice.
  * @param {{ prompt?: string, nonce?: number | string }} [props.seed] words put in the composer once per `nonce`
+ * @param {{ conversationId: string, nonce: number | string } | null} [props.focus] a conversation to open once per `nonce` (`AssistantSurface` hands one over from an address naming it)
  * @param {() => void} [props.onClose] Called by a docked chat's hide button; absent, a docked chat has none.
  * @param {import("./types.js").AssistantHost} [props.assistantHost] the assistant addressed
  * @param {import("./types.js").AssistantHost[]} [props.assistantHosts] every assistant a picker offers
@@ -324,7 +326,7 @@ function connectionOf(standing, labels) {
  * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether Edit and Retry are offered in a conversation; they are offered in every conversation of an assistant whose client can branch (`branchConversation`), and a site excludes the ones keyed to a room.
  */
 function Chat({
-  user, docked, seed, handoff, onHandoff, onClose,
+  user, docked, seed, handoff, onHandoff, onClose, focus = null,
   assistantHost, assistantHosts = [], onSelectAssistantHost,
   showPin, pinned, pinDisabled, onTogglePin, review, onExitReview,
   // ---- the assistant ----
@@ -805,6 +807,14 @@ function Chat({
   // it or queued for a turn of their own (`PendingInput[]`, oldest first). The inbox is the conversation's, so every
   // surface shows the same rows, and each changes them by asking the assistant.
   const [inboxes, setInboxes] = React.useState({});
+  // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
+  // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
+  // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
+  const [asking, setAsking] = React.useState(/** @type {Record<string, string[]>} */ ({}));
+  const [unread, setUnread] = React.useState(/** @type {Record<string, boolean>} */ ({}));
+  const [endedBadly, setEndedBadly] = React.useState(/** @type {Record<string, string>} */ ({}));
+  const activeIdRef = React.useRef(activeId);
+  activeIdRef.current = activeId;
   const noteTurnStarted = React.useCallback((evt) => {
     setOpenTurns(prev => (prev.some(t => t.turnId === evt.turnId) ? prev : [...prev, {
       turnId: evt.turnId, conversationId: evt.conversationId, prompt: evt.prompt || "",
@@ -831,8 +841,31 @@ function Chat({
     const id = evt.conversationId;
 
     // ---- a turn opened, or ended, on any surface of the person's ----
-    if (evt.type === "turn.started" && evt.turnId) { noteTurnStarted(evt); return; }
-    if (evt.type === "turn.ended" && evt.turnId) { noteTurnEnded(evt.turnId); return; }
+    if (evt.type === "turn.started" && evt.turnId) {
+      noteTurnStarted(evt);
+      if (typeof id === "string") setEndedBadly(prev => { const { [id]: _, ...rest } = prev; return rest; });
+      return;
+    }
+    if (evt.type === "turn.ended" && evt.turnId) {
+      noteTurnEnded(evt.turnId);
+      if (typeof id === "string") {
+        setAsking(prev => { const { [id]: _, ...rest } = prev; return rest; });
+        if (evt.outcome === "error" || evt.outcome === "interrupted") setEndedBadly(prev => ({ ...prev, [id]: evt.outcome }));
+        else if (evt.outcome === "ok" && id !== activeIdRef.current) setUnread(prev => ({ ...prev, [id]: true }));
+      }
+      return;
+    }
+    if (evt.type === "permission.asked" && typeof id === "string" && evt.request) {
+      const rid = evt.request.requestId;
+      setAsking(prev => ({ ...prev, [id]: [...(prev[id] || []).filter(r => r !== rid), rid] }));
+    }
+    if (evt.type === "permission.replied" && typeof id === "string") {
+      setAsking(prev => {
+        const left = (prev[id] || []).filter(r => r !== evt.requestId);
+        const { [id]: _, ...rest } = prev;
+        return left.length ? { ...rest, [id]: left } : rest;
+      });
+    }
     if (evt.type === "inbox.updated" && typeof id === "string") {
       setInboxes(prev => ({ ...prev, [id]: Array.isArray(evt.inputs) ? evt.inputs : [] }));
       return;
@@ -1223,6 +1256,7 @@ function Chat({
       onSelectAssistantHost(want);
     }
     setActiveId(id);
+    setUnread(prev => { const { [id]: _, ...rest } = prev; return rest; });
   };
 
   // `quiet` opens it without taking the keyboard: a page going back to its empty conversation is
@@ -1312,6 +1346,8 @@ function Chat({
     setBusy(true);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // Whether the assistant took the turn: from then on it runs whether or not this window follows it.
+    let turnBegan = false;
 
     // One answer is read aloud at a time: a new turn silences the last one rather than talking over
     // it. The player is opened before the request so the first frame has somewhere to land.
@@ -1331,6 +1367,7 @@ function Chat({
       }
       // The turn is addressed from here on: Stop reaches it by this id.
       if (ev.type === "turn.admitted") {
+        turnBegan = true;
         ownTurnRef.current = ev.turnId;
         ownTurnIdRef.current = ev.turnId;
         setLiveTurn({ conversationId: convId, turnId: ev.turnId, state: "running", queued: [] });
@@ -1399,6 +1436,13 @@ function Chat({
       // own record is about to say. Marking it stale is what asks for that re-read.
       if (aborted && resumedRef.current) {
         resumedRef.current = false;
+        setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, stale: true }));
+        return;
+      }
+      // The connection dropped after the turn began: the turn is the conversation's and runs on without this
+      // window, so the conversation is read again and the running turn followed from the event stream, as when the
+      // window comes back to it.
+      if (!aborted && !(e && e.code) && turnBegan) {
         setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, stale: true }));
         return;
       }
@@ -1641,6 +1685,28 @@ function Chat({
   const todoList = React.useMemo(() => (active ? currentTodos(active.messages) : null), [active && active.messages]);
   // What the open conversation's inbox holds: messages for the running turn, or for turns of their own after it.
   const inboxHere = (activeId && inboxes[activeId]) || [];
+
+  // What a conversation is doing, as the lists say it: an ask waiting on the person first, since it is the one thing
+  // that needs them; then a turn running there; messages its inbox holds; an answer that finished unseen; a last turn
+  // that ended badly.
+  /** @param {string} id @returns {import("./types.js").ConversationStatus | null} */
+  const statusOf = (id) => {
+    const held = (inboxes[id] || []).length;
+    if (asking[id] && asking[id].length) return { kind: "asks", words: "Waiting on you" };
+    if (turnRunningOn(id)) return { kind: "working", words: "Working" + (held ? " \u00b7 " + held + " waiting" : "") };
+    if (held) return { kind: "waiting", words: held + " waiting" };
+    if (unread[id]) return { kind: "new", words: "New answer" };
+    if (endedBadly[id]) return { kind: "bad", words: endedBadly[id] === "interrupted" ? "Cut off" : "Failed" };
+    return null;
+  };
+
+  // What may be done with a message the inbox holds, from the drawer and from under its bubble.
+  const heldInbox = {
+    inputs: inboxHere,
+    onSendNow: (inputId) => changeInput(inputId, "steer"),
+    onWait: (inputId) => changeInput(inputId, "queue"),
+    onCancel: cancelInput,
+  };
 
   // ===== Branching: Edit and Retry =====
   // Sending an edited message, or a message again, starts a new conversation that holds everything
@@ -2257,6 +2323,14 @@ function Chat({
     if (!convos.some(c => c.id === id)) loadServerHistory();
     pickChat(id);
   };
+  // A conversation the site asks to open, from an address a notification sent the person to.
+  const focusOnce = React.useRef(null);
+  React.useEffect(() => {
+    if (!focus || focusOnce.current === focus.nonce) return;
+    focusOnce.current = focus.nonce;
+    openConversationFromInbox(focus.conversationId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
+  }, [focus && focus.nonce]);
   const openMemory = assistantAuthed ? () => setPanel({ view: "memory", editing: null }) : null;
   const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
   const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
@@ -2439,6 +2513,7 @@ function Chat({
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); shown(() => pickChat(c.id))(); } }}>
                   {depth > 0 && <Icon name="corner-down-right" size={13} className="k-chat-convos__branch" />}
                   <span className="k-nav-item__label">{conversationTitle(c)}</span>
+                  <ConversationStatus status={statusOf(c.id)} compact />
                   <button type="button" className="k-chat-convos__del" onClick={(e) => deleteChat(c.id, e)}
                     title="Delete" aria-label={"Delete " + conversationTitle(c)}>
                     <Icon name="trash-2" size={13} />
@@ -2465,7 +2540,10 @@ function Chat({
                       <button type="button" className="k-chat-list__open" aria-current={lit ? "page" : undefined}
                         onClick={shown(() => pickChat(c.id))}>
                         <Icon name={depth ? "corner-down-right" : "message-square"} size={16} />
-                        <span className="k-chat-list__title">{conversationTitle(c)}</span>
+                        <span className="k-chat-list__words">
+                          <span className="k-chat-list__title">{conversationTitle(c)}</span>
+                          <ConversationStatus status={statusOf(c.id)} />
+                        </span>
                       </button>
                       <IconButton icon="trash-2" label={"Delete " + conversationTitle(c)} variant="ghost"
                         tone="danger" onClick={(e) => deleteChat(c.id, e)} />
@@ -2486,6 +2564,7 @@ function Chat({
               onClick={() => pickChat(c.id)}>
               <Icon name={depth ? "corner-down-right" : "message-square"} size={14} />
               <span className="k-chat-rail__title">{conversationTitle(c)}</span>
+              <ConversationStatus status={statusOf(c.id)} compact />
               <button className="k-chat-rail__del" onClick={(e) => deleteChat(c.id, e)} title="Delete">
                 <Icon name="trash-2" size={13} />
               </button>
@@ -2541,6 +2620,7 @@ function Chat({
             {!panel && <div className="k-chat-head__nav">
               {!railTarget && !listTarget && (
                 <ChatHistory convos={convos} activeId={activeId} onPick={pickChat} onDelete={deleteChat} onOpen={loadServerHistory} loading={histLoading}
+                  statusOf={statusOf}
                   sheet={asPage} head={renderSlot(slots.history, chat)} />
               )}
               {onOpenSettings && (
@@ -2607,7 +2687,9 @@ function Chat({
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
-              onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt} />
+              onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
+              onContinue={() => send("Continue")}
+              waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel} />
           )}
         </div>
 
@@ -2624,38 +2706,13 @@ function Chat({
               </span>
             </div>
           )}
-          {/* The conversation's inbox: a steer reaches the running answer before its next step, a queued message waits
-              for a turn of its own. Each can be switched until it is delivered, and stopping the answer leaves them
-              standing, so throwing one away is its own act. A message with files waits for a turn of its own. */}
-          {inboxHere.length > 0 && (
-            <div className="k-chat-queue">
-              {inboxHere.map(input => {
-                const steering = input.delivery === "steer";
-                return (
-                  <div key={input.inputId} className="k-chat-queue__row">
-                    <Icon name={steering ? "corner-down-right" : "clock"} size={14} className="k-chat-queue__icon" />
-                    <span className="k-chat-queue__text" title={input.text}>
-                      {(steering ? "Sending now" : "Sending after this answer") + ": " + input.text}
-                    </span>
-                    {(steering || !input.attachments) && (
-                      <Button variant="ghost" size="xs" onClick={() => changeInput(input.inputId, steering ? "queue" : "steer")}>
-                        {steering ? "Send after" : "Send now"}
-                      </Button>
-                    )}
-                    <IconButton icon="x" label="Cancel this message" variant="ghost" size="xs"
-                      onClick={() => cancelInput(input.inputId)} />
-                  </div>
-                );
-              })}
-            </div>
-          )}
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
-          {todoList && <ChatTodos key={active.id} todos={todoList} />}
-          {/* The changes dock is joined to the box's top edge, so nothing stands between them. */}
+          {/* The drawer is the one thing over the composer, joined to the box's top edge: the conversation's held messages,
+              the todo list, and the changes and pictures that wait on the person. */}
           {active && (
             <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
               onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt}
-              pictures={dockPictures} />
+              pictures={dockPictures} todos={todoList} held={heldInbox} />
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">
