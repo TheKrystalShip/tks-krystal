@@ -1139,14 +1139,20 @@ whether this surface can redeem it — with an optional `title` where its button
 ahead of the target — and `verdict(msg, name, response)` words its outcome; a verdict's `tone`
 (`"warn"` ran but its end state was not seen, `"danger"` failed) picks how a card that did not
 succeed reads.
-Branching: under your message, Edit puts it in the composer (its attachments with it, the draft that
-was there set aside) and Send raises one warning, "Send in a new chat?", listing what the original did
-after the message that still holds; under an answer, Retry raises the same warning. Confirming creates
-a branch (`POST /conversations/{id}/branches`), switches to it and sends the turn there; the original
-is untouched, and a marker at the point where the two part links one to the other. The chat offers Edit
-and Retry when the client has `branchConversation` (`createAssistantClient` does), and `branchable(conversation)`
-narrows them to the conversations a message may be edited in. The conversation list indents a branch
-under its original.
+Fork, edit and retry: under your message sit its time, Fork, Edit and Copy; under a finished answer Fork, Retry and
+Copy, then its rating and time (a mouse finds them by hover and focus, a touch screen by a tap). Edit puts the message
+in the composer (its attachments with it, the draft that was there set aside), outlines its bubble, fades what follows
+and says on the composer's strip that sending rewinds it; Retry sends the answer's message again with no composer. Both
+send the one turn request with `rewindThrough`, the record id of the last turn the conversation keeps (`0` for none),
+hide the rewound turns until the assistant answers, and draw the sent message as Edited. A warning, "Rewind and send?"
+("Retry this answer?"), lists what after the message still holds (changes, confirmed proposals, standing schedules and
+subscriptions, sub-agents) and the answer being written, and appears only when there is something to list. Fork
+creates a new conversation through `branchConversation` (`POST /conversations/{id}/branches`) and sends nothing: from
+a message it holds what came before it and puts the message in the fork's composer, from an answer it holds everything
+through it. A marker where the two part links one to the other ("Forked from", "Forked to", "N forks"), and the
+conversation list indents a fork under its original. Fork needs a client with `branchConversation`
+(`createAssistantClient` has it) and is absent in a sub-agent's conversation; `branchable(conversation)` narrows the row
+to the conversations a message belongs in, and a conversation it excludes (a room's) has no row at all.
 
 Pictures: where the client has the picture calls (`createAssistantClient` does) and the product lets the person
 draw, the `+` menu of the composer holds Attach file and Generate image, and Generate image opens a form

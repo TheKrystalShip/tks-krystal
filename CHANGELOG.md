@@ -1,5 +1,22 @@
 # Changelog
 
+## [24.0.0]
+
+### Changed
+- **Fork, Edit and Retry** (decision 0147). A person's message carries time, Fork, Edit and Copy; an answer Fork, Retry
+  and Copy beside its rating. Edit and Retry take the conversation back in place: Edit outlines the message, fades what
+  follows and puts it in the composer under "Editing a message"; Send, or Retry with the message unchanged, posts the
+  turn with `rewindThrough`, and the edited message reads "Edited". "Rewind and send?" or "Retry this answer?" warns
+  only when something after the message still holds or an answer runs. Fork opens a new conversation from the message,
+  sending nothing: a person's message waits in its composer, an answer ends it. The markers read "Forked from",
+  "Forked to" and "N forks". A sub-agent's conversation has no Fork; a room, the review transcript and a command's
+  reply have no row.
+- **Breaking:** the branch-on-Edit and branch-on-Retry paths and their "Send in a new chat?" dialog are removed;
+  `holdsAfter` returns `{ kind, msg?, item?, outcome }`.
+
+### Added
+- `rewindCut`, `rows` and `onFork` on `ChatThread` and `ChatMessage`, `Message.edited` and `Message.commandReply`.
+
 ## [23.1.1]
 
 ### Fixed

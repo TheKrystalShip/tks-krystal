@@ -64,7 +64,7 @@
   white-space: nowrap;
 }
 
-/* Under your message: its time, Copy and Edit, on the right and there when you look for them. */
+/* Under your message: its time, Fork, Edit and Copy, on the right and there when you look for them. */
 .k-chat-turn--user .k-chat-turn__meta {
   justify-content: flex-end;
   margin-top: 0;
@@ -74,9 +74,22 @@
   margin: 0 6px 0 0;
 }
 
-/* The message being edited is outlined until the edit stops. */
+/* A message the conversation was rewound to says so beside its time, and keeps saying it. */
+.k-chat-turn__meta > .k-chat-turn__time.k-chat-turn__time--edited {
+  opacity: 1;
+}
+
+/* The message being edited is outlined, and what follows it is faded, until the edit stops. */
 .k-chat-turn--user.k-is-editing .k-chat-turn__bubble {
   outline: var(--edge-accent);
+}
+
+.k-chat-thread__rewound {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 /* ---- the assistant's answer ---- */
@@ -723,8 +736,10 @@ button.k-chat-activity__count:focus-visible {
     height: 30px;
   }
 
-  /* A touch screen has no pointing: the row under your message opens on a tap of the bubble. */
-  .k-chat-turn--user:not(.k-is-tapped):not(.k-is-editing) .k-chat-turn__meta {
+  /* A touch screen has no pointing: the row under your message opens on a tap of the bubble, and the row under an
+     answer on a tap of the answer. */
+  .k-chat-turn--user:not(.k-is-tapped):not(.k-is-editing) .k-chat-turn__meta,
+  .k-chat-turn--assistant:not(.k-is-tapped) .k-chat-turn__meta {
     display: none;
   }
 }

@@ -15,6 +15,11 @@ const ALLOWED = [
     reason: "WCAG 1.4.3 exempts text that is part of an inactive component.",
   },
   {
+    rule: "color-contrast",
+    within: ".k-chat-thread__rewound",
+    reason: "What follows a message being edited is faded and takes no input until the send rewinds it: inactive content, exempt under WCAG 1.4.3.",
+  },
+  {
     rule: "nested-interactive",
     element: ".k-showcase-card",
     reason: "A catalogue card is one control that holds its own buttons, which is what a television page's spatial focus enters and leaves (lib/spatialFocus.js, enterCard).",

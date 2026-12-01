@@ -18,7 +18,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
+  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -354,7 +354,7 @@ function connectionOf(standing, labels) {
  * @param {string | string[]} [props.triggers] what a person says to address the assistant hands-free; several, comma-separated or a list, all equal
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
  * @param {string} [props.memoryKeyPlaceholder] The placeholder in the name field of a memory being written.
- * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether Edit and Retry are offered in a conversation; they are offered in every conversation of an assistant whose client can branch (`branchConversation`), and a site excludes the ones keyed to a room.
+ * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether a conversation's messages have their row of actions (Fork, Edit, Retry, Copy); every conversation has them, and a site excludes the ones keyed to a room. Fork also needs a client that can fork (`branchConversation`).
  */
 function Chat({
   user, docked, seed, handoff, onHandoff, onClose, focus = null,
@@ -414,8 +414,7 @@ function Chat({
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
   MemoryBodyEditor, memoryKeyPlaceholder,
-  // Edit and Retry start a branch, which an assistant whose client has `branchConversation` can do;
-  // `branchable` narrows that to the conversations a message may be edited in.
+  // `branchable` narrows the row of actions under the messages to the conversations they belong in.
   branchable,
 }) {
   const asPage = layout === "page";
@@ -1477,7 +1476,10 @@ function Chat({
   // Sends a turn. `continuation` is `continue` (the last answer was cut off and goes on as a turn with no prompt of the
   // person's) or `resume` (an answer that stopped part-way goes on as the same turn); neither carries a message, so
   // none is drawn for the person.
-  const sendLive = async (convId, text, userMsg, answers, attachmentIds, continuation) => {
+  // `rewind` takes the conversation back first, in the same request: `through` is the last turn it keeps (`0` for none)
+  // and `keep` the transcript up to the message sent again, which is all the chat shows until the answer comes. A
+  // request the assistant refuses puts the transcript back as it stood.
+  const sendLive = async (convId, text, userMsg, answers, attachmentIds, continuation, rewind) => {
     ownActivityRef.current = { convId, endedAt: null };
     ownTurnIdRef.current = null;
     // Deliberately does NOT name the conversation from the prompt. The assistant names it — first prompt,
@@ -1486,9 +1488,10 @@ function Chat({
     // the browser that typed it and another way everywhere else, permanently: the merge only ever
     // filled an empty title, so the assistant's real name never replaced it. The name arrives with the next
     // listing read, which the turn's own completion triggers.
+    let before = null;
     setConvos(prev => prev.map(c => (c.id !== convId ? c : {
       ...c, lastActivity: Date.now(),
-      messages: [...c.messages, ...(continuation ? [] : [{ ...userMsg, live: true }]),
+      messages: [...(rewind ? ((before = c.messages), rewind.keep) : c.messages), ...(continuation ? [] : [{ ...userMsg, live: true }]),
         { role: "assistant", content: "", live: true, startedAt: Date.now(), ...(continuation === "continue" ? { continues: true } : {}) }],
     })));
 
@@ -1556,7 +1559,8 @@ function Chat({
       const request = continuation
         ? { conversationId: convId, ...(continuation === "resume" ? { resume: true } : { continue: true }), speak: speakRef.current || undefined }
         : { prompt, answers, conversationId: convId, ...extras, speak: speakRef.current || undefined,
-          attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined };
+          attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined,
+          rewindThrough: rewind ? rewind.through : undefined };
       await clientFor(assistantHost.id).turn(request, { onEvent: applyFrame, signal: ctrl.signal });
     } catch (e) {
       const aborted = e && e.name === "AbortError";
@@ -1573,6 +1577,17 @@ function Chat({
       // window comes back to it.
       if (!aborted && !(e && e.code) && turnBegan) {
         setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, stale: true }));
+        return;
+      }
+      // The assistant refused to take the conversation back: the transcript stands as it did, and says why.
+      if (rewind && before && !aborted && !turnBegan) {
+        const gone = !!(e && e.code === 400 && e.envCode === "rewind-unknown");
+        const why = gone
+          ? "The message it was taken back from is no longer in the conversation, so it can\u2019t be sent again. The history is read again."
+          : refusalWords(e, assistantHost);
+        setConvos(prev => prev.map(c => (c.id !== convId ? c : {
+          ...(gone ? { ...c, stale: true } : c), messages: [...before.map(m => (m.live ? { ...m, live: false } : m)), { role: "notice", label: why, at: Date.now() }],
+        })));
         return;
       }
       const reason = refusalWords(e, assistantHost);
@@ -1849,22 +1864,25 @@ function Chat({
     onCancel: cancelInput,
   };
 
-  // ===== Branching: Edit and Retry =====
-  // Sending an edited message, or a message again, starts a new conversation that holds everything
-  // before it (`POST /conversations/{id}/branches`) and posts the turn there as any turn is posted. The
-  // original stays as it was. Offered where the assistant's client can branch and the conversation may
-  // be (`branchable`); a transcript under review never gets here.
-  const branchClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
-  const canBranch = !!(branchClient && typeof branchClient.branchConversation === "function" && active
-    && (!branchable || branchable(active)));
+  // ===== Fork, Edit and Retry =====
+  // Edit and Retry take this conversation back to a message and send it again: the rewind and the turn are one
+  // request (`rewindThrough`), and what came after the message is hidden at once and kept by the assistant. Fork starts
+  // a new conversation that holds what came before the message, or through an answer, and sends nothing
+  // (`POST /conversations/{id}/branches`). Offered where the conversation may have them (`branchable`); a transcript
+  // under review never gets here.
+  const actionClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
+  const canRewind = !!(actionClient && active && (!branchable || branchable(active)));
+  // A sub-agent's conversation has no Fork: a fork of it would have no parent to report to.
+  const canFork = canRewind && typeof actionClient.branchConversation === "function" && !active.subagent;
+  const rowsShown = !(active && branchable && !branchable(active));
   // The message being edited, by its place among the person's messages: the transcript is rebuilt from
   // the assistant's record on a re-read, which moves entries between messages and leaves their order.
   // `{ convId, ordinal }`, or null.
   const [editing, setEditing] = React.useState(null);
   // The composer's text and files as they stood when editing began, put back when it stops.
   const draftAside = React.useRef(null);
-  // The send waiting on the warning: `{ convId, ordinal, text, attachments }`, or null.
-  const [branchAsk, setBranchAsk] = React.useState(null);
+  // The send waiting on the warning: `{ convId, ordinal, text, attachments, retry }`, or null.
+  const [rewindAsk, setRewindAsk] = React.useState(null);
   const userAt = (messages, ordinal) => {
     let n = -1;
     for (let i = 0; i < messages.length; i++) if (messages[i].role === "user" && ++n === ordinal) return i;
@@ -1874,7 +1892,7 @@ function Chat({
   const editingIndex = editing && active && active.id === editing.convId ? userAt(active.messages, editing.ordinal) : -1;
 
   // Files added to the composer while editing are the edit's own: stopping drops them, and sending
-  // keeps them (`sent`), since the message in the new chat shows their previews.
+  // keeps them (`sent`), since the message in the transcript shows their previews.
   const dropAdded = () => attachedRef.current.forEach(a => {
     if (a.edited) return;
     a.ctrl.abort();
@@ -1894,13 +1912,8 @@ function Chat({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the switch only; stopEditing reads the edit it is called with
   React.useEffect(() => { if (editing && editing.convId !== activeId) stopEditing(); }, [activeId]);
 
-  const startEdit = (index) => {
-    const msg = active && active.messages[index];
-    if (!canBranch || !msg || msg.role !== "user") return;
-    // A draft is set aside once: editing another message replaces the edit, not the draft.
-    if (!editing) draftAside.current = { input, attached: attachedRef.current };
-    else dropAdded();
-    setEditing({ convId: active.id, ordinal: ordinalOf(active.messages, index) });
+  // A message's words and files put in the composer: its transcript when it was spoken.
+  const putInComposer = (msg) => {
     setAttached((msg.attachments || []).filter(a => a.id).map(a => ({
       key: uid(), name: a.name, kind: a.kind, previewUrl: null, status: "ready", progress: 1, info: a,
       ctrl: new AbortController(), edited: true,
@@ -1908,67 +1921,95 @@ function Chat({
     draft(msg.content || "");
   };
 
-  // The warning is raised for the message at `ordinal` with the words and files it is to be sent with.
-  const askBranch = (ordinal, text, attachments) => {
-    if (!canBranch) return;
-    setBranchAsk({ convId: activeId, ordinal, text, attachments });
+  const startEdit = (index) => {
+    const msg = active && active.messages[index];
+    if (!canRewind || !msg || msg.role !== "user") return;
+    // A draft is set aside once: editing another message replaces the edit, not the draft.
+    if (!editing) draftAside.current = { input, attached: attachedRef.current };
+    else dropAdded();
+    setEditing({ convId: active.id, ordinal: ordinalOf(active.messages, index) });
+    putInComposer(msg);
+  };
+
+  // What still holds after the message at `at`, as the conversation's lists stand now.
+  const holdsFor = (convo, at) => holdsAfter(convo.messages, at, { schedules: scheduleHandle, events: eventHandle, subagents: subagentHandle });
+
+  // Sends the message at `ordinal` again with the words and files given, the conversation taken back to it. The
+  // warning stands in the way only when something after the message still holds or an answer is running.
+  const askRewind = (ordinal, text, attachments, retry) => {
+    if (!canRewind) return;
+    const ask = { convId: activeId, ordinal, text, attachments, retry };
+    const at = userAt(active.messages, ordinal);
+    if (at >= 0 && holdsFor(active, at).length === 0 && !turnRunning) { confirmRewind(ask); return; }
+    setRewindAsk(ask);
   };
   const sendEdited = () => {
     if (!editing || !canSend) return;
-    askBranch(editing.ordinal, input.trim(), readyAttached.map(a => ({ ...a.info, localUrl: a.previewUrl || undefined })));
+    askRewind(editing.ordinal, input.trim(), readyAttached.map(a => ({ ...a.info, localUrl: a.previewUrl || undefined })), false);
   };
   const retry = (answerIndex) => {
     const at = askedBy(active.messages, answerIndex);
     const asked = at >= 0 ? active.messages[at] : null;
     if (!asked) return;
-    askBranch(ordinalOf(active.messages, at), asked.content || "", (asked.attachments || []).filter(a => a.id));
+    askRewind(ordinalOf(active.messages, at), asked.content || "", (asked.attachments || []).filter(a => a.id), true);
   };
-
-  // What the warning says: where the new chat starts, what still holds from after it, and whether a
-  // turn is stopped first.
-  const askedAt = branchAsk && active && active.id === branchAsk.convId ? userAt(active.messages, branchAsk.ordinal) : -1;
-  const holds = askedAt >= 0 ? holdsAfter(active.messages, askedAt) : [];
 
   // Stops the turn running on the open conversation the way the composer's Stop does, and waits for
   // this surface's own request for it to end, so the new turn does not share its bookkeeping.
-  const stopForBranch = async () => {
+  const stopForRewind = async () => {
     const own = abortRef.current;
     const ended = own ? new Promise((resolve) => { turnSettledRef.current.push(() => resolve(undefined)); }) : null;
     stop();
     if (own) { own.abort(); await ended; }
   };
 
-  const confirmBranch = async () => {
-    const hostId = assistantHost && assistantHost.id;
-    const ask = branchAsk;
+  const confirmRewind = async (ask) => {
+    const from = convosRef.current.find(c => c.id === ask.convId);
+    const at = from ? userAt(from.messages, ask.ordinal) : -1;
+    if (!assistantHost || at < 0) return { refusal: "That message is no longer in this chat." };
+    // Where the conversation is taken back to is decided before anything stops: the last recorded turn before the message.
+    const through = rewindCut(from.messages, at);
+    const keep = from.messages.slice(0, at);
+    if (turnRunningOn(from.id)) await stopForRewind();
+    stopEditing(true);
+    // Only a message that differs from the one it replaces is marked Edited, as the assistant marks it.
+    const was = from.messages[at];
+    const ids = (list) => (list || []).map(a => a.id).join(",");
+    const changed = ask.text !== (was.content || "") || ids(ask.attachments) !== ids((was.attachments || []).filter(a => a.id));
+    sendLive(from.id, ask.text, { role: "user", content: ask.text, ts: Date.now(), ...(changed ? { edited: true } : {}),
+      ...(ask.attachments.length ? { attachments: ask.attachments } : {}) },
+      undefined, ask.attachments.map(a => a.id), undefined, { through, keep });
+    return undefined;
+  };
+
+  // A new conversation from the message at `index`, holding what came before it and the message in its composer,
+  // or from the answer there, holding everything through it with the composer left as it was. Nothing is sent.
+  const fork = async (index) => {
     const from = active;
-    const at = ask && from && from.id === ask.convId ? userAt(from.messages, ask.ordinal) : -1;
-    if (!hostId || at < 0) return { refusal: "That message is no longer in this chat." };
-    const client = clientFor(hostId);
-    // Where the new chat parts is decided before anything stops: the last recorded turn before the message.
-    const through = branchCut(from.messages, at);
-    if (turnRunning) await stopForBranch();
-    let branch;
+    const msg = from && from.messages[index];
+    if (!canFork || !msg) return;
+    const hostId = assistantHost.id;
+    const through = msg.role === "user" ? branchCut(from.messages, index) : msg.turnId;
+    let made;
     try {
-      const info = await client.branchConversation(from.id, through === undefined ? {} : { throughRecordId: through });
+      const info = await actionClient.branchConversation(from.id, through === undefined ? {} : { throughRecordId: through });
       const adopted = adoptServerConversation(info, hostId);
-      const data = await client.conversation(adopted.id);
-      branch = {
+      const data = await actionClient.conversation(adopted.id);
+      made = {
         ...adopted, loaded: true, stale: false,
         think: !!(data && data.think),
         branchedFrom: (data && data.branchedFrom) || adopted.branchedFrom,
         messages: scaffoldConversation(data, profile),
       };
     } catch (e) {
-      return { refusal: (e && e.userMessage) || "The new chat couldn\u2019t be started." };
+      const why = (e && e.userMessage) || "The new chat couldn\u2019t be started.";
+      setConvos(prev => prev.map(c => (c.id !== from.id ? c : { ...c, messages: [...c.messages, { role: "notice", label: why, at: Date.now() }] })));
+      return;
     }
-    setConvos(prev => [branch, ...prev.filter(c => c.id !== branch.id)]);
-    setActiveId(branch.id);
-    stopEditing(true);
-    sendLive(branch.id, ask.text, { role: "user", content: ask.text, ts: Date.now(),
-      ...(ask.attachments.length ? { attachments: ask.attachments } : {}) },
-      undefined, ask.attachments.map(a => a.id));
-    return undefined;
+    stopEditing();
+    setConvos(prev => [made, ...prev.filter(c => c.id !== made.id)]);
+    setActiveId(made.id);
+    if (msg.role === "user") putInComposer(msg);
   };
 
   // Run one command at the assistant and render what it answered. The assistant performs every command it
@@ -2024,7 +2065,7 @@ function Chat({
     // is the one that reads as that event; the rest are the command's own words.
     say(name === "compact"
       ? { role: "checkpoint", label: result.message, at: Date.now() }
-      : { role: "assistant", content: result.message || "", ts: Date.now() });
+      : { role: "assistant", content: result.message || "", ts: Date.now(), commandReply: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, applySwitch]);
 
@@ -2222,6 +2263,11 @@ function Chat({
     const named = p.title || m.summary || ((p.meta && p.meta.label ? p.meta.label + " " : "") + (p.target || "")).trim();
     return { msg: m, title: asTitle(named), marks: [m.subject, m.target, p.targetName].filter(Boolean) };
   };
+  // What the warning names for something that still holds.
+  const holdTitle = (h) => (h.kind === "schedule" ? "Schedule \u201c" + h.item.title + "\u201d"
+    : h.kind === "subscription" ? "Event \u201c" + h.item.title + "\u201d"
+    : h.kind === "subagent" ? "Sub-agent " + h.item.description
+      : changeView(h.msg).title);
   const [changesOpen, setChangesOpen] = React.useState(false);
   const [changesAt, setChangesAt] = React.useState(null);
   // The composer's Rules here button opened the drawer at the rules, which stand there until it closes.
@@ -2955,7 +3001,8 @@ function Chat({
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               schedules={scheduleHandle} events={eventHandle} notes={notesWithSubagent}
               subagents={subagentHandle} review={memoryReview}
-              onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
+              rows={rowsShown}
+              onFork={canFork ? fork : undefined} onEdit={canRewind ? startEdit : undefined} onRetry={canRewind ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} onSignIn={onSignIn}
@@ -2987,7 +3034,7 @@ function Chat({
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">
-              <span className="k-chat-composer__edit-text">Editing a message</span>
+              <span className="k-chat-composer__edit-text">Editing a message · what follows it is rewound when you send</span>
               <IconButton icon="x" label="Stop editing" variant="ghost" size="xs" onClick={() => stopEditing()} />
             </div>
           )}
@@ -3074,26 +3121,37 @@ function Chat({
           )}
           {empty && assistantHost && <p className="k-chat-composer__note">{CHAT_PRIVACY_NOTICE}</p>}
           {childOf && parentTitle && <p className="k-chat-composer__note">{parentTitle + " hears what you said in its next report"}</p>}
-          {branchAsk && (
-            <ConfirmDialog title="Send in a new chat?" confirm="Send in a new chat" busyLabel="Starting"
-              onConfirm={confirmBranch} onClose={() => setBranchAsk(null)}>
-              <p>The new chat starts from this message. This one stays as it is.</p>
-              {holds.length > 0 && (
-                <>
-                  <p>These happened after this message and still hold:</p>
-                  <ul className="k-chat-holds">
-                    {holds.map(({ msg, outcome }) => (
-                      <li key={msg.cmdId} className="k-chat-holds__item">
-                        <span className="k-chat-holds__title">{changeView(msg).title}</span>
-                        <span className="k-chat-holds__outcome">{outcome}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {turnRunning && <p>The answer in progress stops first.</p>}
-            </ConfirmDialog>
-          )}
+          {rewindAsk && (() => {
+            const convo = convos.find(c => c.id === rewindAsk.convId);
+            const at = convo ? userAt(convo.messages, rewindAsk.ordinal) : -1;
+            const holds = at >= 0 ? holdsFor(convo, at) : [];
+            return (
+              <ConfirmDialog title={rewindAsk.retry ? "Retry this answer?" : "Rewind and send?"}
+                confirm={rewindAsk.retry ? "Retry" : "Rewind and send"} busyLabel="Sending"
+                onConfirm={() => confirmRewind(rewindAsk)} onClose={() => setRewindAsk(null)}>
+                <p>Everything after this message leaves the conversation.</p>
+                {(holds.length > 0 || turnRunning) && (
+                  <>
+                    {holds.length > 0 && <p>These happened after it and still hold; the assistant is told about them.</p>}
+                    <ul className="k-chat-holds">
+                      {holds.map((h) => (
+                        <li key={h.kind + ":" + (h.msg ? h.msg.cmdId : h.item.id)} className="k-chat-holds__item">
+                          <span className="k-chat-holds__title">{holdTitle(h)}</span>
+                          <span className="k-chat-holds__outcome">{h.outcome}</span>
+                        </li>
+                      ))}
+                      {turnRunning && (
+                        <li className="k-chat-holds__item">
+                          <span className="k-chat-holds__title">The answer being written</span>
+                          <span className="k-chat-holds__outcome">stops first</span>
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                )}
+              </ConfirmDialog>
+            );
+          })()}
           <ChatMenu open={attachOpen} setOpen={setAttachOpen} anchorRef={attachRef} label="Attach"
             align={asPage ? undefined : "start"} className="k-chat-menu--attach">
             {attachLimits && (

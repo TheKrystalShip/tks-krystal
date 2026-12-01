@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
-  Chat, ChatBranchMarker, ChatMessage, branchCut, groupConversations, holdsAfter, scaffoldHistory,
+  Chat, ChatBranchMarker, ChatMessage, ChatThread, branchCut, groupConversations, holdsAfter, rewindCut, scaffoldHistory,
 } from "@thekrystalship/krystal-chat";
 import { ChatHistory } from "../src/chat/ChatHistory.jsx";
 import { conversationsKey } from "../src/chat/conversation.js";
@@ -56,6 +57,64 @@ describe("holdsAfter", () => {
   });
 });
 
+describe("holdsAfter, what the world keeps", () => {
+  const user = { role: "user", content: "hello" };
+  const schedule = (id, extra = {}) => ({ id, conversationId: "c", title: "Saturday restart", prompt: "restart", when: "Saturday", kind: "every", zone: "UTC", nextAt: "2026-11-07T08:00:00Z", createdAt: "2026-11-01T08:00:00Z", runs: [], ...extra });
+  const subscription = (id, extra = {}) => ({ id, conversationId: "c", event: "player.joined", eventTitle: "Player joined", title: "Players joining", filter: "", arguments: {}, delivery: "push", createdAt: "2026-11-01T08:00:00Z", runs: [], ...extra });
+  const sub = (id, state) => ({ id, parentId: "c", description: "Backups", state, createdAt: "2026-11-01T08:00:00Z" });
+  const answer = (extra) => ({ role: "assistant", content: "done", turnId: 5, ...extra });
+
+  it("lists a standing schedule and subscription and a working, waiting or reported sub-agent, each once", () => {
+    const messages = [
+      user,
+      answer({ schedules: [schedule("s1")], subscriptions: [subscription("e1")], subagents: [sub("a1", "reported"), sub("a2", "working"), sub("a3", "waiting")] }),
+      answer({ turnId: 6, schedules: [schedule("s1")] }),
+    ];
+    expect(holdsAfter(messages, 0).map((h) => [h.kind, h.item.id, h.outcome])).toEqual([
+      ["schedule", "s1", "stands"], ["subscription", "e1", "stands"],
+      ["subagent", "a1", "reported"], ["subagent", "a2", "working"], ["subagent", "a3", "waiting"],
+    ]);
+  });
+
+  it("leaves out a schedule that is removed or over, a subscription removed, and a sub-agent that failed or was stopped", () => {
+    const messages = [
+      user,
+      answer({
+        schedules: [schedule("s1", { removedAt: "2026-11-02T08:00:00Z" }), schedule("s2", { nextAt: undefined })],
+        subscriptions: [subscription("e1", { removedAt: "2026-11-02T08:00:00Z" })],
+        subagents: [sub("a1", "failed"), sub("a2", "stopped")],
+      }),
+    ];
+    expect(holdsAfter(messages, 0)).toEqual([]);
+  });
+
+  it("reads how each stands now from the conversation's lists, not from the card the answer drew", () => {
+    const messages = [user, answer({ schedules: [schedule("s1")], subagents: [sub("a1", "working")] })];
+    const standing = {
+      schedules: { current: (s) => ({ ...s, removedAt: "2026-11-02T08:00:00Z" }) },
+      subagents: { current: (s) => ({ ...s, state: "stopped" }) },
+    };
+    expect(holdsAfter(messages, 0, standing)).toEqual([]);
+    expect(holdsAfter(messages, 0)).toHaveLength(2);
+  });
+
+  it("looks only after the message", () => {
+    const messages = [user, answer({ schedules: [schedule("s1")] }), { role: "user", content: "again" }, answer({ turnId: 6 })];
+    expect(holdsAfter(messages, 2)).toEqual([]);
+  });
+});
+
+describe("rewindCut", () => {
+  it("is the nearest recorded answer before the message, and 0 when nothing recorded comes first", () => {
+    const messages = [
+      { role: "user", content: "1" }, { role: "assistant", content: "a", turnId: 11 },
+      { role: "user", content: "2" },
+    ];
+    expect(rewindCut(messages, 0)).toBe(0);
+    expect(rewindCut(messages, 2)).toBe(11);
+  });
+});
+
 describe("branchCut", () => {
   it("is the nearest recorded answer before the message, and nothing for the first message", () => {
     const messages = [
@@ -77,7 +136,7 @@ const turn = (recordId, prompt, final, extra = {}) => ({
 describe("the markers in a history", () => {
   const entries = [turn(11, "first", "one"), turn(12, "second", "two"), turn(13, "third", "three")];
 
-  it("puts the branch's marker where it parts, before the first message of its own", () => {
+  it("puts the fork's marker where it parts, before the first message of its own", () => {
     const inherited = entries.slice(0, 2).map((e) => ({ ...e, conversationId: "orig" }));
     const own = [turn(21, "edited", "reply")];
     const out = scaffoldHistory([...inherited, ...own], undefined, {
@@ -87,14 +146,14 @@ describe("the markers in a history", () => {
     expect(out[4].from.conversationId).toBe("orig");
   });
 
-  it("makes it the first thing in a branch of the first message", () => {
+  it("makes it the first thing in a fork of the first message", () => {
     const out = scaffoldHistory([turn(21, "edited", "reply")], undefined, {
       branchedFrom: { conversationId: "orig", title: "first" },
     });
     expect(out.map((m) => m.role)).toEqual(["branchFrom", "user", "assistant"]);
   });
 
-  it("stands at the end of a branch that has written nothing yet", () => {
+  it("stands at the end of a fork that has written nothing yet", () => {
     const inherited = entries.slice(0, 1).map((e) => ({ ...e, conversationId: "orig" }));
     const out = scaffoldHistory(inherited, undefined, { branchedFrom: { conversationId: "orig", title: "first", throughRecordId: 11 } });
     expect(out.map((m) => m.role)).toEqual(["user", "assistant", "branchFrom"]);
@@ -123,6 +182,11 @@ describe("the markers in a history", () => {
     expect(markers[0].branches).toHaveLength(2);
   });
 
+  it("marks the message of an entry the conversation was rewound to as edited", () => {
+    const out = scaffoldHistory([turn(11, "first", "one"), { ...turn(21, "second, again", "two"), edited: true }]);
+    expect(out.filter((m) => m.role === "user").map((m) => !!m.edited)).toEqual([false, true]);
+  });
+
   it("keeps the home of a decision on an inherited change", () => {
     const withEdit = { ...turn(11, "first", "one", { tools: [{ tool: "edit", confirmation: { handle: "h1", verb: "edit", kind: "edit", edits: [EDIT], summary: "Edit it" } }] }), conversationId: "orig" };
     const out = scaffoldHistory([withEdit, turn(21, "mine", "ok", { tools: [{ tool: "edit", confirmation: { handle: "h2", verb: "edit", kind: "edit", edits: [EDIT] } }] })]);
@@ -133,62 +197,217 @@ describe("the markers in a history", () => {
 });
 
 describe("ChatBranchMarker", () => {
-  it("names the original in the branch and opens it", () => {
+  it("names the original in the fork and opens it", () => {
     const onOpen = vi.fn();
     render(<ChatBranchMarker from={{ conversationId: "orig", title: "why is factorio lagging" }} onOpen={onOpen} />);
-    expect(document.querySelector(".k-chat-branch").textContent).toBe("Branched from why is factorio lagging");
+    expect(document.querySelector(".k-chat-branch").textContent).toBe("Forked from why is factorio lagging");
     fireEvent.click(screen.getByRole("button", { name: "why is factorio lagging" }));
     expect(onOpen).toHaveBeenCalledWith("orig");
   });
 
   it("says where a deleted original was, with nothing to open", () => {
     render(<ChatBranchMarker from={{ conversationId: "", title: "", deleted: true }} onOpen={() => {}} />);
-    expect(screen.getByText("Branched from a deleted chat")).toBeTruthy();
+    expect(screen.getByText("Forked from a deleted chat")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("names the one branch from the original, and counts several and opens to them", () => {
+  it("names the one fork from the original, and counts several and opens to them", () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChatBranchMarker branches={[{ conversationId: "b1", title: "edited once" }]} onOpen={onOpen} />);
-    expect(document.querySelector(".k-chat-branch").textContent).toBe("Branched to edited once");
+    expect(document.querySelector(".k-chat-branch").textContent).toBe("Forked to edited once");
     rerender(<ChatBranchMarker branches={[{ conversationId: "b1", title: "edited once" }, { conversationId: "b2", title: "edited twice" }]} onOpen={onOpen} />);
     expect(screen.queryByRole("button", { name: "edited once" })).toBeNull();
-    const count = screen.getByRole("button", { name: "2 branches" });
+    const count = screen.getByRole("button", { name: "2 forks" });
     expect(count.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(count);
     expect(count.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(within(screen.getByRole("list", { name: "Branches" })).getByRole("button", { name: "edited twice" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Forks" })).getByRole("button", { name: "edited twice" }));
     expect(onOpen).toHaveBeenCalledWith("b2");
   });
 });
 
-describe("the meta rows", () => {
-  it("gives a person's message its time, Copy and Edit, and an answer Retry beside Copy", () => {
-    const onEdit = vi.fn();
-    const onRetry = vi.fn();
-    const { rerender } = render(<ChatMessage msg={{ role: "user", content: "hello", ts: Date.UTC(2026, 9, 30, 14, 2) }} onEdit={onEdit} />);
-    expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
-    expect(document.querySelector(".k-chat-turn--user time")).toBeTruthy();
+const NOON = Date.UTC(2026, 9, 30, 14, 2);
+const labels = (el) => within(el).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+
+describe("the row under a person's message", () => {
+  it("holds its time, then Fork, Edit and Copy, each as far as the chat offers it", () => {
+    const calls = [];
+    render(<ChatMessage msg={{ role: "user", content: "hello", ts: NOON }}
+      onFork={() => calls.push("fork")} onEdit={() => calls.push("edit")} />);
+    const meta = document.querySelector(".k-chat-turn--user .k-chat-turn__meta");
+    expect(Array.from(meta.children).map((c) => c.tagName === "TIME" ? "time" : c.getAttribute("aria-label"))).toEqual(["time", "Fork", "Edit message", "Copy message"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fork" }));
     fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
-    expect(onEdit).toHaveBeenCalledTimes(1);
-    rerender(<ChatMessage msg={{ role: "assistant", content: "hi", turnId: 5 }} onRetry={onRetry} />);
-    const meta = document.querySelector(".k-chat-turn__meta");
-    expect(within(meta).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Copy answer", "Retry"]);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["fork", "edit"]);
   });
 
-  it("offers no Edit or Retry unless the chat can branch", () => {
-    const { rerender } = render(<ChatMessage msg={{ role: "user", content: "hello" }} />);
+  it("names what each does when the button is pointed at", async () => {
+    const user = userEvent.setup();
+    render(<ChatMessage msg={{ role: "user", content: "hello" }} onFork={() => {}} onEdit={() => {}} />);
+    await user.hover(screen.getByRole("button", { name: "Fork" }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Fork from here");
+    await user.unhover(screen.getByRole("button", { name: "Fork" }));
+    await user.hover(screen.getByRole("button", { name: "Edit message" }));
+    await waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe("Edit and send again"));
+  });
+
+  it("offers neither Fork nor Edit unless the chat does", () => {
+    render(<ChatMessage msg={{ role: "user", content: "hello" }} />);
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
-    rerender(<ChatMessage msg={{ role: "assistant", content: "hi", turnId: 5 }} />);
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("marks a message the conversation was rewound to as Edited beside its time, shown without pointing", () => {
+    render(<ChatMessage msg={{ role: "user", content: "hello", ts: NOON, edited: true }} />);
+    const time = document.querySelector(".k-chat-turn__time");
+    expect(time.textContent).toMatch(/^Edited · /);
+    expect(time.classList.contains("k-chat-turn__time--edited")).toBe(true);
+    cleanup();
+    render(<ChatMessage msg={{ role: "user", content: "hello", ts: NOON }} />);
+    expect(document.querySelector(".k-chat-turn__time").textContent).not.toMatch(/Edited/);
+  });
+
+  it("keeps Fork and Edit on a voice message, whose words are its transcript", () => {
+    const onEdit = vi.fn();
+    render(<ChatMessage msg={{ role: "user", content: "start deepcave", voice: { id: "v1", duration: 2, peaks: [0.2, 0.4] } }} onFork={() => {}} onEdit={onEdit} />);
+    expect(screen.getByRole("button", { name: "Fork" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
   it("outlines the message being edited", () => {
     render(<ChatMessage msg={{ role: "user", content: "hello" }} onEdit={() => {}} editing />);
     expect(document.querySelector(".k-chat-turn--user").classList.contains("k-is-editing")).toBe(true);
+  });
+
+  it("draws no row at all when rows are off", () => {
+    render(<ChatMessage msg={{ role: "user", content: "hello", ts: NOON }} rows={false} onFork={() => {}} onEdit={() => {}} />);
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+  });
+});
+
+describe("the row under an answer", () => {
+  const finished = { role: "assistant", content: "hi", turnId: 5, ts: NOON };
+
+  it("holds Fork, Retry and Copy, then the rating and the time", () => {
+    const onFork = vi.fn();
+    const onRetry = vi.fn();
+    render(<ChatMessage msg={finished} onFork={onFork} onRetry={onRetry} onRate={() => {}} />);
+    const meta = document.querySelector(".k-chat-turn--assistant .k-chat-turn__meta");
+    expect(labels(meta).slice(0, 3)).toEqual(["Fork", "Retry", "Copy answer"]);
+    expect(meta.querySelector(".k-chat-fb")).toBeTruthy();
+    expect(meta.lastElementChild.tagName).toBe("TIME");
+    fireEvent.click(screen.getByRole("button", { name: "Fork" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect([onFork.mock.calls.length, onRetry.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("names what Fork and Retry do when the button is pointed at", async () => {
+    const user = userEvent.setup();
+    render(<ChatMessage msg={finished} onFork={() => {}} onRetry={() => {}} />);
+    await user.hover(screen.getByRole("button", { name: "Retry" }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Try this answer again");
+  });
+
+  it("offers neither Fork nor Retry unless the chat does", () => {
+    render(<ChatMessage msg={finished} />);
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("has no row while the answer is written, in a command's reply, or when rows are off", () => {
+    const { rerender } = render(<ChatMessage msg={{ ...finished, live: true }} onFork={() => {}} onRetry={() => {}} />);
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+    rerender(<ChatMessage msg={{ role: "assistant", content: "Thinking is on.", commandReply: true }} onFork={() => {}} />);
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+    rerender(<ChatMessage msg={finished} rows={false} onFork={() => {}} />);
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+  });
+});
+
+describe("Copy", () => {
+  const writeText = vi.fn();
+  const clipboard = (ok) => {
+    writeText.mockImplementation(() => (ok ? Promise.resolve() : Promise.reject(new Error("denied"))));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("says Copied for two seconds, then Copy again", async () => {
+    vi.useFakeTimers();
+    clipboard(true);
+    render(<ChatMessage msg={{ role: "user", content: "hello" }} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy message" })); });
+    expect(writeText).toHaveBeenCalledWith("hello");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1999); });
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
+  });
+
+  it("says Couldn't copy when the browser refuses", async () => {
+    clipboard(false);
+    Object.defineProperty(document, "execCommand", { value: () => false, configurable: true });
+    render(<ChatMessage msg={{ role: "user", content: "hello" }} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy message" })); });
+    expect(screen.getByRole("button", { name: "Couldn’t copy" })).toBeTruthy();
+  });
+});
+
+describe("ChatThread offering the actions", () => {
+  const thread = [
+    { role: "user", content: "first", ts: NOON },
+    { role: "assistant", content: "one", turnId: 11, ts: NOON },
+    { role: "user", content: "second", ts: NOON },
+    { role: "assistant", content: "two", turnId: 12, ts: NOON },
+    { role: "assistant", content: "unrecorded" },
+  ];
+
+  it("hands each action the place of its message, and Fork only to a recorded answer", () => {
+    const onFork = vi.fn();
+    const onEdit = vi.fn();
+    const onRetry = vi.fn();
+    render(<ChatThread messages={thread} onFork={onFork} onEdit={onEdit} onRetry={onRetry} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[2]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[3]);
+    expect(onFork.mock.calls.map(([i]) => i)).toEqual([2, 3]);
+    expect(screen.getAllByRole("button", { name: "Fork" })).toHaveLength(4);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit message" })[1]);
+    expect(onEdit).toHaveBeenCalledWith(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+    expect(onRetry).toHaveBeenCalledWith(1);
+  });
+
+  it("draws a wake's message as its source, with no row of a person's, and still lets its answer fork and retry", () => {
+    const source = { kind: "schedule", title: "Morning check", at: "2026-10-30T08:00:00Z" };
+    render(<ChatThread messages={[
+      { role: "user", content: "check the servers", source, ts: NOON },
+      { role: "assistant", content: "All up.", turnId: 7, unattended: true, source, ts: NOON },
+    ]} onFork={() => {}} onEdit={() => {}} onRetry={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Fork" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+  });
+
+  it("draws no rows when they are off", () => {
+    render(<ChatThread messages={thread} rows={false} onFork={() => {}} onEdit={() => {}} onRetry={() => {}} />);
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+  });
+
+  it("fades what follows the message being edited and leaves what precedes it", () => {
+    render(<ChatThread messages={thread} editingIndex={2} onEdit={() => {}} />);
+    const faded = document.querySelector(".k-chat-thread__rewound");
+    expect(faded.textContent).toContain("two");
+    expect(faded.textContent).not.toContain("second");
+    expect(faded.textContent).not.toContain("one");
+    expect(document.querySelector(".k-chat-thread").textContent).toContain("one");
+  });
+
+  it("fades nothing when no message is being edited", () => {
+    render(<ChatThread messages={thread} />);
+    expect(document.querySelector(".k-chat-thread__rewound")).toBeNull();
   });
 });
 
@@ -248,9 +467,9 @@ const ORIGINAL = {
   branches: [],
 };
 
-/** A client with the conversation calls the branch flow makes; every other call stays pending. */
-function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
-  const branchDetail = {
+/** A client with the conversation calls these flows make; every other call stays pending. */
+function actingClient({ detail = ORIGINAL, turns = [] } = {}) {
+  const forkDetail = {
     id: "br", think: false,
     branchedFrom: { conversationId: "orig", title: "my first question", throughRecordId: 11 },
     entries: [{ ...detail.entries[0], conversationId: "orig" }],
@@ -258,9 +477,9 @@ function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
   const impl = {
     health: () => Promise.resolve({ status: "ok", registered: true }),
     conversations: vi.fn(() => Promise.resolve([])),
-    conversation: vi.fn((id) => Promise.resolve(id === "br" ? branchDetail : detail)),
+    conversation: vi.fn((id) => Promise.resolve(id === "br" ? forkDetail : detail)),
     branchConversation: vi.fn(() => Promise.resolve({
-      id: "br", title: "edited", createdAt: "2026-10-30T12:00:00Z", lastActivityAt: "2026-10-30T12:00:00Z", turnCount: 0, think: false,
+      id: "br", title: "my first question", createdAt: "2026-10-30T12:00:00Z", lastActivityAt: "2026-10-30T12:00:00Z", turnCount: 0, think: false,
       branchedFrom: { conversationId: "orig", title: "my first question", throughRecordId: 11 },
     })),
     turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "turn.final", text: "sent", recordId: 31 }); }),
@@ -274,50 +493,60 @@ function branchingClient({ detail = ORIGINAL, turns = [] } = {}) {
   });
 }
 
-function renderChat(client) {
+function renderChat(client, props = {}) {
   const storageKey = conversationsKey("p", "a");
   localStorage.setItem(storageKey, JSON.stringify([{ id: "orig", title: "my first question", messages: [], remote: true, loaded: false, hostId: "a" }]));
   return render(
-    <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
+    <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed {...props} />,
   );
 }
 
 const composer = () => screen.getByPlaceholderText(/Message the assistant/);
 const editButtons = () => screen.getAllByRole("button", { name: "Edit message" });
+const STRIP = "Editing a message · what follows it is rewound when you send";
 
 async function loaded() {
   await screen.findByText("DeepCave is starting");
 }
 
+/** The turn request stays open, as an answer being written does, so what the chat shows meanwhile can be read. */
+const holdOpen = (client) => client.turn.mockImplementation(() => new Promise(() => {}));
+
 describe("Chat editing a message", () => {
-  it("puts the message in the composer, outlines the bubble and marks the composer", async () => {
-    renderChat(branchingClient());
+  it("puts the message in the composer, outlines the bubble, fades what follows and says what the send does", async () => {
+    renderChat(actingClient());
     await loaded();
     fireEvent.click(editButtons()[1]);
     expect(composer().value).toBe("ok keep it, and start it");
-    expect(screen.getByText("Editing a message")).toBeTruthy();
+    expect(screen.getByText(STRIP)).toBeTruthy();
     const bubbles = document.querySelectorAll(".k-chat-turn--user");
     expect(bubbles[0].classList.contains("k-is-editing")).toBe(false);
     expect(bubbles[1].classList.contains("k-is-editing")).toBe(true);
+    expect(document.querySelector(".k-chat-thread__rewound").textContent).toContain("DeepCave is starting");
+    expect(document.querySelector(".k-chat-thread__rewound").textContent).not.toContain("first answer");
   });
 
-  it("sets a draft aside and restores it when the cross or Escape stops editing", async () => {
-    renderChat(branchingClient());
+  it("sets a draft aside and restores it when the cross or Escape stops editing, changing nothing", async () => {
+    const client = actingClient();
+    renderChat(client);
     await loaded();
     fireEvent.change(composer(), { target: { value: "half a thought" } });
     fireEvent.click(editButtons()[0]);
     expect(composer().value).toBe("my first question");
     fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
     expect(composer().value).toBe("half a thought");
-    expect(screen.queryByText("Editing a message")).toBeNull();
+    expect(screen.queryByText(STRIP)).toBeNull();
+    expect(document.querySelector(".k-chat-thread__rewound")).toBeNull();
     fireEvent.click(editButtons()[0]);
     fireEvent.keyDown(composer(), { key: "Escape" });
     expect(composer().value).toBe("half a thought");
-    expect(screen.queryByText("Editing a message")).toBeNull();
+    expect(screen.queryByText(STRIP)).toBeNull();
+    expect(client.turn).not.toHaveBeenCalled();
+    expect(screen.getByText("DeepCave is starting")).toBeTruthy();
   });
 
   it("edits one message at a time and keeps the first draft through a second edit", async () => {
-    renderChat(branchingClient());
+    renderChat(actingClient());
     await loaded();
     fireEvent.change(composer(), { target: { value: "half a thought" } });
     fireEvent.click(editButtons()[0]);
@@ -330,92 +559,92 @@ describe("Chat editing a message", () => {
     expect(composer().value).toBe("half a thought");
   });
 
-  it("warns once on Send, with what still holds after the message, and branches from the turn before it", async () => {
-    const client = branchingClient();
+  it("warns once on Send, with what still holds after the message, and rewinds this conversation to the turn before it", async () => {
+    const client = actingClient();
+    holdOpen(client);
     renderChat(client);
     await loaded();
     fireEvent.click(editButtons()[1]);
     fireEvent.change(composer(), { target: { value: "ok keep it, and start it now" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Send in a new chat?")).toBeTruthy();
-    expect(within(dialog).getByText("The new chat starts from this message. This one stays as it is.")).toBeTruthy();
-    expect(within(dialog).getByText("These happened after this message and still hold:")).toBeTruthy();
-    const items = within(dialog).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual(["Set executable_arguments of DeepCaveKept", "Started DeepCaveDone"]);
-    expect(within(dialog).queryByText("The answer in progress stops first.")).toBeNull();
+    expect(within(dialog).getByText("Rewind and send?")).toBeTruthy();
+    expect(within(dialog).getByText("Everything after this message leaves the conversation.")).toBeTruthy();
+    expect(within(dialog).getByText("These happened after it and still hold; the assistant is told about them.")).toBeTruthy();
+    expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Set executable_arguments of DeepCaveKept", "Started DeepCaveDone"]);
+    expect(within(dialog).queryByText("The answer being written")).toBeNull();
+    expect(client.turn).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rewind and send" }));
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "ok keep it, and start it now", conversationId: "orig", rewindThrough: 11 });
     expect(client.branchConversation).not.toHaveBeenCalled();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send in a new chat" }));
-    await waitFor(() => expect(client.turn).toHaveBeenCalled());
-    expect(client.branchConversation).toHaveBeenCalledWith("orig", { throughRecordId: 11 });
-    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "ok keep it, and start it now", conversationId: "br" });
-    // The chat is the branch now, with the marker where it parts.
-    await waitFor(() => expect(document.querySelector(".k-chat-branch")).toBeTruthy());
-    expect(document.querySelector(".k-chat-branch").textContent).toBe("Branched from my first question");
-    expect(screen.queryByText("Editing a message")).toBeNull();
+    // Until the assistant answers, the rewound turn is gone and the new one is drawn streaming, as the edited message.
+    expect(screen.queryByText("DeepCave is starting")).toBeNull();
+    expect(screen.queryByText("ok keep it, and start it")).toBeNull();
+    expect(screen.getByText("ok keep it, and start it now")).toBeTruthy();
+    expect(screen.getByText("first answer")).toBeTruthy();
+    expect(document.querySelector(".k-chat-turn--assistant:last-child")).toBeTruthy();
+    expect(document.querySelector(".k-chat-turn__time--edited")).toBeTruthy();
+    expect(screen.queryByText(STRIP)).toBeNull();
+    expect(document.querySelector(".k-chat-branch")).toBeNull();
   });
 
-  it("reads the original again once the branch has answered, so it shows the branch under the message", async () => {
-    const client = branchingClient();
-    const withBranch = { ...ORIGINAL, branches: [{ conversationId: "br", title: "edited", throughRecordId: 11 }] };
+  it("sends at once, with no warning, when nothing after the message holds and no answer runs", async () => {
+    const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer"), turn(12, "and then", "second answer")] } });
+    holdOpen(client);
     renderChat(client);
-    await loaded();
+    await screen.findByText("second answer");
     fireEvent.click(editButtons()[1]);
-    fireEvent.change(composer(), { target: { value: "edited" } });
+    fireEvent.change(composer(), { target: { value: "and then, please" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send in a new chat" }));
     await waitFor(() => expect(client.turn).toHaveBeenCalled());
-    client.conversation.mockImplementation((id) => Promise.resolve(id === "orig" ? withBranch : { id }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "my first question" }));
-    await waitFor(() => expect(document.querySelector(".k-chat-branch")?.textContent).toBe("Branched to edited"));
-    expect(client.conversation.mock.calls.filter(([id]) => id === "orig").length).toBe(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "and then, please", rewindThrough: 11 });
   });
 
-  it("branches with nothing kept when the first message is edited, and asks for no list when nothing holds", async () => {
-    const client = branchingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer")] } });
+  it("keeps nothing when the first message is edited", async () => {
+    const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer")] } });
+    holdOpen(client);
     renderChat(client);
     await screen.findByText("first answer");
     fireEvent.click(editButtons()[0]);
     fireEvent.change(composer(), { target: { value: "my first question, better" } });
     fireEvent.keyDown(composer(), { key: "Enter" });
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).queryByText(/still hold/)).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send in a new chat" }));
-    await waitFor(() => expect(client.branchConversation).toHaveBeenCalled());
-    expect(client.branchConversation).toHaveBeenCalledWith("orig", {});
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "my first question, better", rewindThrough: 0 });
   });
 
   it("returns to the composer with the text kept when the warning is cancelled", async () => {
-    const client = branchingClient();
+    const client = actingClient();
     renderChat(client);
     await loaded();
-    fireEvent.click(editButtons()[0]);
+    fireEvent.click(editButtons()[1]);
     fireEvent.change(composer(), { target: { value: "changed" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(composer().value).toBe("changed");
-    expect(screen.getByText("Editing a message")).toBeTruthy();
-    expect(client.branchConversation).not.toHaveBeenCalled();
+    expect(screen.getByText(STRIP)).toBeTruthy();
+    expect(client.turn).not.toHaveBeenCalled();
+    expect(screen.getByText("DeepCave is starting")).toBeTruthy();
   });
 
   it("restores the draft after sending the edit", async () => {
-    const client = branchingClient();
+    const client = actingClient();
     renderChat(client);
     await loaded();
     fireEvent.change(composer(), { target: { value: "half a thought" } });
     fireEvent.click(editButtons()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send in a new chat" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rewind and send" }));
     await waitFor(() => expect(client.turn).toHaveBeenCalled());
     await waitFor(() => expect(composer().value).toBe("half a thought"));
   });
 
-  it("stops a running turn first and branches from the last recorded turn", async () => {
+  it("names the answer being written in the warning, stops it, and rewinds to the last recorded turn", async () => {
     const running = { turnId: "t1", conversationId: "orig", prompt: "a third message", state: "running" };
-    const client = branchingClient({ turns: [running] });
+    const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer"), turn(12, "and then", "second answer")] }, turns: [running] });
     renderChat(client);
     await screen.findByText("a third message");
     fireEvent.click(editButtons()[2]);
@@ -423,75 +652,165 @@ describe("Chat editing a message", () => {
     fireEvent.change(composer(), { target: { value: "a better third message" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("The answer in progress stops first.")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send in a new chat" }));
-    await waitFor(() => expect(client.branchConversation).toHaveBeenCalled());
+    expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["The answer being writtenstops first"]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rewind and send" }));
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
     expect(client.stopTurn).toHaveBeenCalledWith("t1");
-    expect(client.branchConversation).toHaveBeenCalledWith("orig", { throughRecordId: 12 });
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "a better third message", conversationId: "orig", rewindThrough: 12 });
   });
 
-  it("shows the reason in the warning and starts nothing when the branch cannot be made", async () => {
-    const client = branchingClient();
-    client.branchConversation.mockRejectedValueOnce(Object.assign(new Error("no"), { userMessage: "That turn is not in this chat." }));
+  it("puts the transcript back and says why when the assistant no longer holds the cut", async () => {
+    const client = actingClient();
+    client.turn.mockImplementation(() => Promise.reject(Object.assign(new Error("HTTP 400"), { code: 400, status: 400, envCode: "rewind-unknown", userMessage: "" })));
     renderChat(client);
     await loaded();
-    fireEvent.click(editButtons()[0]);
+    fireEvent.click(editButtons()[1]);
     fireEvent.change(composer(), { target: { value: "changed" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send in a new chat" }));
-    expect(await screen.findByText("That turn is not in this chat.")).toBeTruthy();
-    expect(client.turn).not.toHaveBeenCalled();
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rewind and send" }));
+    expect(await screen.findByText(/is no longer in the conversation, so it can’t be sent again/)).toBeTruthy();
+    expect(screen.getByText("DeepCave is starting")).toBeTruthy();
+    expect(screen.getByText("ok keep it, and start it")).toBeTruthy();
+    expect(screen.queryByText("changed")).toBeNull();
   });
 });
 
 describe("Chat retrying an answer", () => {
-  it("goes straight to the warning and branches with the same message from the turn before it", async () => {
-    const client = branchingClient();
+  it("raises the warning, with no composer, and sends the same message with the same cut", async () => {
+    const client = actingClient();
+    holdOpen(client);
     renderChat(client);
     await loaded();
-    expect(screen.queryByText("Editing a message")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[1]);
-    expect(screen.queryByText("Editing a message")).toBeNull();
+    expect(screen.queryByText(STRIP)).toBeNull();
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Send in a new chat?")).toBeTruthy();
+    expect(within(dialog).getByText("Retry this answer?")).toBeTruthy();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send in a new chat" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(client.turn).toHaveBeenCalled());
-    expect(client.branchConversation).toHaveBeenCalledWith("orig", { throughRecordId: 11 });
-    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "ok keep it, and start it", conversationId: "br" });
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "ok keep it, and start it", conversationId: "orig", rewindThrough: 11 });
+    expect(client.branchConversation).not.toHaveBeenCalled();
+    expect(screen.queryByText("DeepCave is starting")).toBeNull();
+    // The same message again is not an edit.
+    expect(document.querySelector(".k-chat-turn__time--edited")).toBeNull();
+  });
+
+  it("sends at once when nothing after holds", async () => {
+    const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer")] } });
+    holdOpen(client);
+    renderChat(client);
+    await screen.findByText("first answer");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "my first question", rewindThrough: 0 });
+  });
+
+  it("sends a wake's prompt as the person's own message", async () => {
+    const source = { kind: "schedule", scheduleId: "s1", title: "Morning check" };
+    const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer"), turn(12, "check the servers", "All four are up.", { unattended: true, source })] } });
+    holdOpen(client);
+    renderChat(client);
+    await screen.findByText("All four are up.");
+    fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[1]);
+    await waitFor(() => expect(client.turn).toHaveBeenCalled());
+    expect(client.turn.mock.calls[0][0]).toMatchObject({ prompt: "check the servers", conversationId: "orig", rewindThrough: 11 });
   });
 });
 
-describe("Chat where the assistant cannot branch", () => {
-  it("offers neither Edit nor Retry", async () => {
-    const client = branchingClient();
+describe("Chat forking", () => {
+  it("forks from a person's message at the turn before it and puts the message in the fork's composer, sending nothing", async () => {
+    const client = actingClient();
+    renderChat(client);
+    await loaded();
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[2]);
+    await waitFor(() => expect(client.branchConversation).toHaveBeenCalledWith("orig", { throughRecordId: 11 }));
+    await waitFor(() => expect(document.querySelector(".k-chat-branch")?.textContent).toBe("Forked from my first question"));
+    expect(composer().value).toBe("ok keep it, and start it");
+    expect(client.turn).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("forks from the first message with nothing kept", async () => {
+    const client = actingClient();
+    renderChat(client);
+    await loaded();
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[0]);
+    await waitFor(() => expect(client.branchConversation).toHaveBeenCalledWith("orig", {}));
+    await waitFor(() => expect(composer().value).toBe("my first question"));
+  });
+
+  it("forks from an answer through that answer's turn and leaves the composer empty", async () => {
+    const client = actingClient();
+    renderChat(client);
+    await loaded();
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[3]);
+    await waitFor(() => expect(client.branchConversation).toHaveBeenCalledWith("orig", { throughRecordId: 12 }));
+    await waitFor(() => expect(document.querySelector(".k-chat-branch")).toBeTruthy());
+    expect(composer().value).toBe("");
+    expect(client.turn).not.toHaveBeenCalled();
+  });
+
+  it("leaves an edit in progress when it forks, with the draft set aside back in the composer first", async () => {
+    renderChat(actingClient());
+    await loaded();
+    fireEvent.click(editButtons()[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[3]);
+    await waitFor(() => expect(document.querySelector(".k-chat-branch")).toBeTruthy());
+    expect(screen.queryByText(STRIP)).toBeNull();
+    expect(composer().value).toBe("");
+  });
+
+  it("says so in the chat when the fork cannot be made, and stays where it is", async () => {
+    const client = actingClient();
+    client.branchConversation.mockRejectedValueOnce(Object.assign(new Error("no"), { userMessage: "That turn is not in this chat." }));
+    renderChat(client);
+    await loaded();
+    fireEvent.click(screen.getAllByRole("button", { name: "Fork" })[3]);
+    expect(await screen.findByText("That turn is not in this chat.")).toBeTruthy();
+    expect(document.querySelector(".k-chat-branch")).toBeNull();
+  });
+
+  it("is not offered in a sub-agent's conversation, which still has Edit and Retry", async () => {
+    const detail = { ...ORIGINAL, subagent: { id: "orig", parentId: "parent", parentTitle: "Server health", description: "Backups", state: "reported", createdAt: "2026-10-30T10:00:00Z" } };
+    renderChat(actingClient({ detail }));
+    await loaded();
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Edit message" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Chat where the assistant cannot fork", () => {
+  it("offers Edit and Retry but no Fork", async () => {
+    const client = actingClient();
     const plain = new Proxy(client, { get: (target, prop) => (prop === "branchConversation" ? undefined : target[prop]) });
     renderChat(plain);
     await loaded();
-    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-  });
-
-  it("offers them only where the site says a conversation may branch", async () => {
-    const storageKey = conversationsKey("p", "a");
-    localStorage.setItem(storageKey, JSON.stringify([{ id: "orig", title: "room", messages: [], remote: true, loaded: false, hostId: "a" }]));
-    render(
-      <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => branchingClient()} authed
-        branchable={(c) => c.id !== "orig"} />,
-    );
-    await loaded();
-    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Edit message" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0);
   });
 });
 
-describe("Chat showing an original with branches", () => {
-  it("puts the marker under the edited message and counts several", async () => {
+describe("Chat in a room's conversation", () => {
+  it("has no row under any message, and no Copy", async () => {
+    renderChat(actingClient(), { branchable: (c) => c.id !== "orig" });
+    await loaded();
+    expect(document.querySelector(".k-chat-turn__meta")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
+  });
+});
+
+describe("Chat showing an original with forks", () => {
+  it("puts the marker under the forked message and counts several", async () => {
     const detail = { ...ORIGINAL, branches: [
       { conversationId: "b1", title: "ok keep it, and start it now", throughRecordId: 11 },
       { conversationId: "b2", title: "ok keep it, and start it please", throughRecordId: 11 },
     ] };
-    renderChat(branchingClient({ detail }));
+    renderChat(actingClient({ detail }));
     await loaded();
-    expect(screen.getByRole("button", { name: "2 branches" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2 forks" })).toBeTruthy();
   });
 });

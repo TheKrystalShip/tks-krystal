@@ -1,10 +1,12 @@
 // ChatMessage — one turn of the conversation. A person's message is a bubble on the right with what
-// they attached above it, and under it a meta row with its time, Copy and, where the chat can branch,
-// Edit: on hover or focus with a mouse, on a tap of the bubble on a touch screen. The assistant's
+// they attached above it, and under it a row of its time (marked Edited when the conversation was
+// rewound to it), Fork, Edit and Copy, each where the chat offers it: on hover or focus with a mouse, on a
+// tap of the bubble on a touch screen. The assistant's
 // answer is text in the column: its Activity line, what the person steered into it while it ran (as their own
 // bubbles), the answer,
 // whatever cards the product draws under it (`renderCards(msg)`, given the message when it carries
-// `cards`), and once it is finished a meta row to copy it, retry it, rate it and read its time.
+// `cards`), and once it is finished a row of Fork, Retry and Copy, then its rating and time, on a tap of the
+// answer on a touch screen. `rows` false draws neither row.
 //
 // `lead` marks the first assistant entry of a run — consecutive assistant-side entries with no message
 // from the person between them — and only that one carries the assistant's mark and name. A turn that
@@ -36,12 +38,16 @@ import { isSilentReply } from "./silent.js";
 
 const FAILED = "This turn didn’t complete.";
 
-function TurnTime({ ts }) {
+/**
+ * @param {{ ts?: number, edited?: boolean }} props
+ */
+function TurnTime({ ts, edited }) {
   if (!ts) return null;
   const d = new Date(ts);
+  const at = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return (
-    <time className="k-chat-turn__time" dateTime={d.toISOString()} title={d.toLocaleString()}>
-      {d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+    <time className={"k-chat-turn__time" + (edited ? " k-chat-turn__time--edited" : "")} dateTime={d.toISOString()} title={d.toLocaleString()}>
+      {edited ? "Edited \u00b7 " + at : at}
     </time>
   );
 }
@@ -50,7 +56,7 @@ function CopyButton({ text, what }) {
   const [copied, setCopied] = React.useState(null);
   React.useEffect(() => {
     if (copied === null) return undefined;
-    const t = setTimeout(() => setCopied(null), 1600);
+    const t = setTimeout(() => setCopied(null), 2000);
     return () => clearTimeout(t);
   }, [copied]);
   return (
@@ -61,10 +67,10 @@ function CopyButton({ text, what }) {
   );
 }
 
-function UserTurn({ msg, loadAttachment, pictures, onEdit, editing }) {
+function UserTurn({ msg, loadAttachment, pictures, onFork, onEdit, editing, rows }) {
   // On a touch screen the row opens on a tap of the bubble; a mouse finds it by hover and focus.
   const [tapped, setTapped] = React.useState(false);
-  const hasMeta = !!msg.ts || !!msg.content || !!onEdit;
+  const hasMeta = rows && (!!msg.ts || !!msg.content || !!onFork || !!onEdit);
   return (
     <div className={"k-chat-turn k-chat-turn--user" + (tapped ? " k-is-tapped" : "") + (editing ? " k-is-editing" : "")}>
       <ChatMessageAttachments attachments={msg.attachments} load={loadAttachment} />
@@ -78,12 +84,16 @@ function UserTurn({ msg, loadAttachment, pictures, onEdit, editing }) {
       {msg.picture && <div className="k-chat-turn__attachments"><ChatPictureTile picture={msg.picture} pictures={pictures} /></div>}
       {hasMeta && (
         <div className="k-chat-turn__meta">
-          <TurnTime ts={msg.ts} />
-          {msg.content && <CopyButton text={msg.content} what="message" />}
+          <TurnTime ts={msg.ts} edited={msg.edited} />
+          {onFork && (
+            <IconButton variant="ghost" size="xs" className="k-chat-turn__fork" icon="git-branch"
+              label="Fork" title="Fork from here" onClick={onFork} />
+          )}
           {onEdit && (
             <IconButton variant="ghost" size="xs" className="k-chat-turn__edit" icon="pencil"
-              label="Edit message" onClick={onEdit} />
+              label="Edit message" title="Edit and send again" onClick={onEdit} />
           )}
+          {msg.content && <CopyButton text={msg.content} what="message" />}
         </div>
       )}
     </div>
@@ -101,18 +111,18 @@ function SteerBubble({ steer }) {
 
 // The answer's text with what the person sent while it was written standing where it reached it: a steer with
 // `replyAt` stands after that much of the reply, and the rest of the reply answers it.
-function AnswerWithSteers({ answer, steers }) {
+function AnswerWithSteers({ answer, steers, onTap }) {
   const parts = [];
   let from = 0;
   const late = steers.filter((st) => typeof st.replyAt === "number" && st.replyAt > 0 && st.replyAt <= answer.length);
   late.forEach((st, i) => {
     const head = answer.slice(from, Math.max(from, st.replyAt)).trim();
-    if (head) parts.push(<div key={"a" + i} className="k-chat-turn__answer">{renderMarkdown(head)}</div>);
+    if (head) parts.push(<div key={"a" + i} className="k-chat-turn__answer" onClick={onTap}>{renderMarkdown(head)}</div>);
     parts.push(<SteerBubble key={"s" + i} steer={st} />);
     from = Math.max(from, st.replyAt);
   });
   const rest = answer.slice(from).trim();
-  if (rest) parts.push(<div key="rest" className="k-chat-turn__answer">{renderMarkdown(rest)}</div>);
+  if (rest) parts.push(<div key="rest" className="k-chat-turn__answer" onClick={onTap}>{renderMarkdown(rest)}</div>);
   return <>{parts}</>;
 }
 
@@ -153,7 +163,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -161,10 +171,13 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
   // A run with nothing to tell replies `[SILENT]`, which is never drawn, whether or not the turn has ended yet.
   const answer = errorOnly || isSilentReply(msg.content, !!msg.live) ? "" : msg.content;
   const errorText = msg.error ? (msg.errorText || msg.content || FAILED) : null;
-  const finished = !msg.live && !!answer;
+  const finished = !msg.live && !!answer && rows && !msg.commandReply;
+  // On a touch screen the row opens on a tap of the answer; a mouse finds it by hover and focus.
+  const [tapped, setTapped] = React.useState(false);
+  const tap = () => setTapped((t) => !t);
 
   return (
-    <div className={"k-chat-turn k-chat-turn--assistant" + (lead ? " k-chat-turn--lead" : "") + (msg.error ? " k-chat-turn--error" : "")}>
+    <div className={"k-chat-turn k-chat-turn--assistant" + (lead ? " k-chat-turn--lead" : "") + (msg.error ? " k-chat-turn--error" : "") + (tapped ? " k-is-tapped" : "")}>
       {lead && (
         <div className="k-chat-turn__head">
           <span className="k-chat-turn__tile" aria-hidden="true"><Icon name="bot" size={13} strokeWidth={2} /></span>
@@ -188,8 +201,8 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
       {answer && (early.length === steers.length
-        ? <div className="k-chat-turn__answer">{renderMarkdown(answer)}</div>
-        : <AnswerWithSteers answer={answer} steers={steers} />)}
+        ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer)}</div>
+        : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} />)}
       {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} />}
       {msg.heldUntil != null && !msg.live && (
         <div className="k-chat-turn__end">
@@ -217,11 +230,15 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
         <div className="k-chat-turn__meta">
-          <CopyButton text={answer} what="answer" />
+          {onFork && (
+            <IconButton variant="ghost" size="xs" className="k-chat-turn__fork" icon="git-branch"
+              label="Fork" title="Fork from here" onClick={onFork} />
+          )}
           {onRetry && (
             <IconButton variant="ghost" size="xs" className="k-chat-turn__retry" icon="rotate-ccw"
-              label="Retry" onClick={onRetry} />
+              label="Retry" title="Try this answer again" onClick={onRetry} />
           )}
+          <CopyButton text={answer} what="answer" />
           {/* Only an answer the assistant recorded as a turn can be rated; a command's reply has none. */}
           {(onRate || readOnlyFeedback) && msg.turnId != null && (
             <ChatFeedback
@@ -251,9 +268,11 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
  * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answer's schedule cards read and may do: each schedule as it stands now, and removing it.
  * @param {import("./types.js").EventHandle} [props.events] What the answer's event subscription cards read and may do: each subscription as it stands now, and removing it.
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answer's sub-agent cards read and may do: each sub-agent as it stands now, opening it and stopping it; on a sub-agent's own conversation, its parent's title.
- * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
+ * @param {() => void} [props.onFork] Starts a new conversation from the message or the answer, sending nothing; without it the message has no Fork.
+ * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again with the conversation taken back to it; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
- * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
+ * @param {() => void} [props.onRetry] Sends the message an answer replied to again, with the conversation taken back to it; without it the answer has no Retry.
+ * @param {boolean} [props.rows] Draws the row of actions under a message and under a finished answer; `true` by default.
  * @param {() => void} [props.onContinue] Continues an answer that was cut off, as a turn with no prompt; without it the closing line offers nothing.
  * @param {() => void} [props.onResume] Resumes an answer that stopped part-way, as the same turn; without it the closing line offers nothing.
  * @param {() => void} [props.onCarryOn] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.
@@ -261,14 +280,14 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
-  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
+  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} />;
   return (
-    <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
+    <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
+      renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange} />
   );
 }

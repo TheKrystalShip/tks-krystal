@@ -12,10 +12,11 @@
 // `onUseCommand(name)` is handed to the /help card's Use buttons, and `loadAttachment(attachment)` reads
 // a sent attachment back for the bubble that shows it.
 //
-// Branching is offered through `onEdit(index)` and `onRetry(index)`: a person's message gains Edit and a
-// recorded answer gains Retry, each handed its place in `messages`. `editingIndex` outlines the message
-// being edited, and `onOpenConversation(id)` follows the branch markers (`branchFrom`, `branchTo`) to
-// the other conversation.
+// The actions are offered through `onFork(index)`, `onEdit(index)` and `onRetry(index)`: a person's message
+// gains Fork and Edit, a recorded answer gains Fork and Retry, each handed its place in `messages`. `editingIndex`
+// outlines the message being edited and fades what follows it, which the send rewinds, and `onOpenConversation(id)`
+// follows the fork markers (`branchFrom`, `branchTo`) to the other conversation. `rows` false leaves every
+// message without its row, for a transcript that is only read.
 //
 // A change or an edit is drawn on the row of the call that made it, in its answer's activity list:
 // the answer is the assistant entry it stands beside, after the command and question entries between
@@ -92,10 +93,12 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the thread may do with the pictures in it: read them, say where each stands, open the form on one's job, withdraw a job.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer; without it the line is only read.
+ * @param {(index: number) => void} [props.onFork] Called with the place of a person's message, or of a recorded answer, when they press its Fork; without it neither has one.
  * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
- * @param {number | null} [props.editingIndex] The place of the message being edited, outlined.
- * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a branch marker names; without it the marker is only read.
+ * @param {number | null} [props.editingIndex] The place of the message being edited, outlined, with what follows it faded.
+ * @param {boolean} [props.rows] Draws each message's row of actions; `true` by default.
+ * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a fork marker names; without it the marker is only read.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
  * @param {() => void} [props.onContinue] Continues the last answer when it was cut off, as a turn with no prompt.
  * @param {() => void} [props.onResume] Resumes the last answer when it stopped part-way, as the same turn.
@@ -114,7 +117,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
+  onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, subagents, review, notes,
 }) {
   const onRows = changesOnRows(messages);
@@ -155,9 +158,10 @@ function ChatThread({
     const lead = m.role !== "user" && !runLed;
     if (m.role !== "user") runLed = true;
     return (
-      <ChatMessage key={i} msg={m} lead={lead} user={user} assistantName={assistantName}
+      <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         pictures={pictures} schedules={schedules} events={events} subagents={subagents}
+        onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
@@ -178,6 +182,8 @@ function ChatThread({
     }
   };
 
+  // Where what follows the message being edited begins: it is drawn faded until the send rewinds it.
+  let rewoundFrom = -1;
   messages.forEach((m, i) => {
     const run = quiet.runs.get(i);
     if (run) out.push(<ChatSilentNote key={"silent:" + i} count={run.count} titles={run.titles} at={run.at} />);
@@ -226,13 +232,17 @@ function ChatThread({
     if (m.role === "assistant" && m.memories) {
       m.memories.forEach((note, n) => out.push(<ChatMemoryNote key={i + ":memory:" + n} note={note} onOpen={onOpenMemory} />));
     }
+    if (i === editingIndex) rewoundFrom = out.length;
   });
 
   notesBefore(null);
 
   return (
     <div className="k-chat-thread">
-      {out}
+      {rewoundFrom < 0 ? out : out.slice(0, rewoundFrom)}
+      {rewoundFrom >= 0 && out.length > rewoundFrom && (
+        <div className="k-chat-thread__rewound">{out.slice(rewoundFrom)}</div>
+      )}
       {subagents && subagents.asking.map((sub) => (
         <ChatSubagentAsk key={sub.id + ":" + sub.ask.requestId} sub={sub} onReply={subagents.onReply} askView={askView} onSignIn={onSignIn} />
       ))}

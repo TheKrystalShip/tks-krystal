@@ -126,6 +126,7 @@ export {};
  * @property {"steer" | "queue"} [delivery] how the message reaches a conversation a turn runs on: into that turn before its next step (the default), or as a turn of its own after it
  * @property {boolean} [resume] goes on with the conversation's unfinished turn; carries no `prompt`, `answers` or `attachments`
  * @property {boolean} [continue] starts a turn with no prompt that picks up the conversation's last turn, when it was cut off; carries no `prompt`, `answers` or `attachments`
+ * @property {number} [rewindThrough] takes the conversation back before the turn is admitted: the record id of the last turn it keeps, or `0` to keep none; a cut that names no shown turn is refused with `400` and the code `rewind-unknown`; a rewind is not combined with `resume`, `continue` or an inbox message
  */
 
 // ---------- the event stream ----------
@@ -264,7 +265,7 @@ export {};
  * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused subscription; absent where the site gave none
  */
 /** @typedef {{ type: "turn.ended", seq?: number, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean, notifyAfter?: string }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`; `notifyAfter` is when its notification is held until, for the person's quiet hours. */
-/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback" | "reviewed", branchedFrom?: BranchedFrom }} EventConversation */
+/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback" | "reviewed" | "rewound", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "conversation.rules", seq?: number, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
 /**
@@ -445,6 +446,7 @@ export {};
  * @property {number} [turnId]
  * @property {string} [conversationId] the conversation that holds the record, on an entry a branch inherits from its original; absent on the conversation's own entries
  * @property {{ rating?: "up" | "down", note?: string | null }} [feedback]
+ * @property {boolean} [edited] the first turn after the conversation was rewound, when the message sent differs from the one it replaced: its message is drawn as Edited
  */
 
 /**
@@ -895,6 +897,8 @@ export {};
  * @property {number | string} [at] epoch ms, or an ISO string as a stored entry carries it
  * @property {boolean} [live] part of a turn still running
  * @property {AttachmentInfo[]} [attachments] the pictures and files a user turn carries
+ * @property {boolean} [edited] a user turn sent again after the conversation was rewound to it: drawn as Edited
+ * @property {boolean} [commandReply] an answer that is a command's reply, which has no actions
  * @property {VoiceMeta} [voice] a voice note a user turn was spoken as
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
@@ -1184,7 +1188,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} deleteConversation
- * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a branch of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Edit or Retry
+ * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a fork of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Fork
  * @property {(id: string) => Promise<CompactResult>} compact
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
  * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} changeInput switches a held message between steering the running turn and waiting for a turn of its own

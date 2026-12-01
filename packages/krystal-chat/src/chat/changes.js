@@ -111,32 +111,61 @@ function editTotals(edits) {
 
 /**
  * @typedef {object} Holding
- * @property {import("./types.js").Message} msg The `command` entry that acted.
- * @property {"Kept" | "Done"} outcome How it stands, in a word.
+ * @property {"change" | "schedule" | "subscription" | "subagent"} kind What still holds.
+ * @property {import("./types.js").Message} [msg] The `command` entry that acted, on a change, an edit or a proposal.
+ * @property {import("./types.js").ScheduleInfo | import("./types.js").EventSubscriptionInfo | import("./types.js").SubagentInfo} [item] The schedule, subscription or sub-agent, as the conversation's list holds it now.
+ * @property {string} outcome How it stands, in a word.
  */
 
 /**
- * What the conversation did after the message at `index` that still holds in the world, which a new
- * chat starting from that message does not rewind: a change that is done and not undone, an edit that
- * was kept, and a proposal that was confirmed and ran. An edit nobody decided was never written and a
- * declined, expired or failed proposal never ran, so neither holds.
+ * What the conversation did after the message at `index` that still holds in the world, which taking the
+ * conversation back to that message does not rewind: a change that is done and not undone, an edit that
+ * was kept, a proposal that was confirmed and ran, a schedule or an event subscription still standing, and a
+ * sub-agent that is working, waiting or has reported. An edit nobody decided was never written and a declined,
+ * expired or failed proposal never ran, so neither holds.
  * @param {import("./types.js").Message[]} messages The open transcript.
- * @param {number} index The message the new chat starts from.
+ * @param {number} index The message the conversation is taken back to.
+ * @param {{ schedules?: import("./types.js").ScheduleHandle, events?: import("./types.js").EventHandle, subagents?: import("./types.js").SubagentHandle }} [standing] How each schedule, subscription and sub-agent stands now; an answer's own card is read when absent.
  * @returns {Holding[]}
  */
-function holdsAfter(messages, index) {
+function holdsAfter(messages, index, standing = {}) {
   /** @type {Holding[]} */
   const held = [];
+  const seen = new Set();
+  const once = (kind, id) => {
+    const key = kind + ":" + id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   for (let i = index + 1; i < messages.length; i++) {
     const m = messages[i];
-    if (!m || m.role !== "command") continue;
+    if (!m) continue;
+    if (m.role === "assistant") {
+      for (const made of m.schedules || []) {
+        const s = standing.schedules ? standing.schedules.current(made) : made;
+        if (s && !s.removedAt && s.nextAt && once("schedule", s.id)) held.push({ kind: "schedule", item: s, outcome: "stands" });
+      }
+      for (const made of m.subscriptions || []) {
+        const s = standing.events ? standing.events.current(made) : made;
+        if (s && !s.removedAt && once("subscription", s.id)) held.push({ kind: "subscription", item: s, outcome: "stands" });
+      }
+      for (const made of m.subagents || []) {
+        const s = standing.subagents ? standing.subagents.current(made) : made;
+        if (s && (s.state === "working" || s.state === "waiting" || s.state === "reported") && once("subagent", s.id)) {
+          held.push({ kind: "subagent", item: s, outcome: s.state });
+        }
+      }
+      continue;
+    }
+    if (m.role !== "command") continue;
     if (m.kind === "edit") {
-      if (m.state === "kept") held.push({ msg: m, outcome: "Kept" });
+      if (m.state === "kept") held.push({ kind: "change", msg: m, outcome: "Kept" });
     } else if (m.kind === "change") {
-      if (m.state !== "undone") held.push({ msg: m, outcome: m.state === "kept" ? "Kept" : "Done" });
+      if (m.state !== "undone") held.push({ kind: "change", msg: m, outcome: m.state === "kept" ? "Kept" : "Done" });
     } else if (m.state === "confirmed") {
       const verdict = messages.find((v) => v.role === "verify" && v.cmdId != null && v.cmdId === m.cmdId);
-      if (!(verdict && verdict.result && verdict.result.ok === false)) held.push({ msg: m, outcome: "Done" });
+      if (!(verdict && verdict.result && verdict.result.ok === false)) held.push({ kind: "change", msg: m, outcome: "Done" });
     }
   }
   return held;

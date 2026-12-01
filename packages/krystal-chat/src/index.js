@@ -59,6 +59,6 @@ export {
   NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
   proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, latestUsage,
-  adoptServerConversation, mergeServerConversations, groupConversations, branchCut, askedBy,
+  adoptServerConversation, mergeServerConversations, groupConversations, branchCut, rewindCut, askedBy,
   forgetConversations,
 } from "./chat/conversation.js";

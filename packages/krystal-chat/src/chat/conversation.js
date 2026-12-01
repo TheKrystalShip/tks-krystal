@@ -848,8 +848,9 @@ function proposalMessage(ev, profile = NO_PROFILE) {
 }
 
 // ---------- branches ----------
-// A branch is a conversation that holds everything before a message of another and continues from an
-// edit of it. The cut is the record id of the last turn it keeps; absent, it keeps nothing.
+// A fork is a conversation that holds everything before a message of another, or everything through one of its
+// answers, and continues from there. The cut is the record id of the last turn it keeps; absent, it keeps nothing.
+// An edit or a retry rewinds a conversation in place with the same cut, `0` keeping nothing.
 
 /** @param {import("./types.js").HistoryEntry | null | undefined} e */
 const recordOf = (e) => (e ? (e.recordId || e.turnId) : undefined);
@@ -901,7 +902,7 @@ function branchSlots(entries, branches) {
 }
 
 /**
- * The record id of the last turn a branch from the message at `index` keeps: the nearest recorded
+ * The record id of the last turn a fork from the message at `index` keeps: the nearest recorded
  * answer before it, or undefined when nothing recorded comes first.
  * @param {import("./types.js").Message[]} messages
  * @param {number} index
@@ -916,6 +917,18 @@ function branchCut(messages, index) {
 }
 
 /**
+ * The last turn a rewind to the message at `index` keeps, as `rewindThrough` sends it: the nearest recorded
+ * answer before the message, or `0` when nothing recorded comes first and so nothing is kept.
+ * @param {import("./types.js").Message[]} messages
+ * @param {number} index
+ * @returns {number}
+ */
+function rewindCut(messages, index) {
+  const cut = branchCut(messages, index);
+  return cut === undefined ? 0 : cut;
+}
+
+/**
  * The message an answer replies to: the nearest person's message before it, or -1.
  * @param {import("./types.js").Message[]} messages
  * @param {number} index The answer's place in the transcript.
@@ -927,7 +940,7 @@ function askedBy(messages, index) {
 }
 
 /**
- * A stored conversation's entries rebuilt into transcript messages. A branch's `branchedFrom` puts its
+ * A stored conversation's entries rebuilt into transcript messages. A fork's `branchedFrom` puts its
  * marker where the two chats part, and an original's `branches` put theirs under the message each was
  * sent from.
  * @param {import("./types.js").HistoryEntry[] | undefined} entries
@@ -974,6 +987,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       return;
     }
     if (Array.isArray(t.attachments) && t.attachments.length > 0) userMsg.attachments = t.attachments;
+    if (e.edited) userMsg.edited = true;
     if (e.startedAt) userMsg.ts = Date.parse(e.startedAt) || undefined;
     // A continuation has no prompt: the person asked nothing, so there is no message of theirs to draw.
     const continuation = t.continues != null && !t.prompt;
@@ -1267,5 +1281,5 @@ export {
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations,
-  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
+  groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
 };
