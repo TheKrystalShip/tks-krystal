@@ -134,6 +134,13 @@
 .k-chat-turn__alone {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.k-chat-turn__alone-note {
+  font-size: 12px;
+  color: var(--fg-3);
 }
 
 /* ---- a message the conversation's inbox holds, waiting below the answer it was sent during ---- */

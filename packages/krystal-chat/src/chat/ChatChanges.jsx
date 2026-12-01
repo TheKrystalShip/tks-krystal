@@ -21,7 +21,8 @@
 
 import React from "react";
 import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
-import { canSteer, heldWords } from "./ChatInbox.jsx";
+import { canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
+import { sourceWords } from "./schedules.js";
 import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
 import { ChatDiff } from "./ChatDiff.jsx";
 import { PictureThumb } from "./ChatPictures.jsx";
@@ -583,11 +584,11 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                         tabIndex={-1} role="group" aria-label={input.text}>
                         <div className="k-chat-changes__row">
                           <span className={"k-chat-change__pen" + (steering ? "" : " k-chat-change__pen--muted")}>
-                            <Icon name={steering ? "corner-down-right" : "clock"} size={14} strokeWidth={2} />
+                            <Icon name={steering ? "corner-down-right" : input.source ? "calendar-clock" : "clock"} size={14} strokeWidth={2} />
                           </span>
                           <span className="k-chat-changes__titles">
                             <span className="k-chat-change__path">
-                              {"Yours · " + heldWords(input, held && held.unattended).toLowerCase()
+                              {(input.source ? sourceWords(input.source) : "Yours") + " · " + heldWords(input, held && held.unattended).toLowerCase()
                                 + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}
                             </span>
                             <span className="k-chat-change__title">{input.text}</span>
@@ -599,7 +600,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                             <span className="k-chat-changes__actions">
                               {!steering && canSteer(input) && <Button variant="ghost" size="xs" onClick={() => held.onSendNow(input.inputId)}>Send now</Button>}
                               {steering && <Button variant="ghost" size="xs" onClick={() => held.onWait(input.inputId)}>Wait for the answer</Button>}
-                              <IconButton icon="x" label="Cancel this message" variant="ghost" size="lg" onClick={() => held.onCancel(input.inputId)} />
+                              <IconButton icon="x" label={cancelLabel(input)} variant="ghost" size="lg" onClick={() => held.onCancel(input.inputId)} />
                             </span>
                           </div>
                         )}

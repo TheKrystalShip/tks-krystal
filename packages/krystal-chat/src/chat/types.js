@@ -22,7 +22,14 @@ export {};
  * @property {number} [usedTokens] tokens the conversation occupies in it
  */
 
-/** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number, unattended?: boolean }} TurnAdmittedFrame `unattended` marks a turn nobody started: a schedule's wake or an event. It stays unattended until it ends. */
+/** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number, unattended?: boolean, source?: TurnSource }} TurnAdmittedFrame `unattended` marks a turn nobody started: a schedule's wake or an event, which `source` names. It stays unattended until it ends. */
+/**
+ * What started a turn nobody started, or what a message the inbox holds comes from.
+ * @typedef {object} TurnSource
+ * @property {string} kind `schedule` for a schedule's wake
+ * @property {string} [id] the schedule's id
+ * @property {string} [title] what the schedule is called
+ */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
@@ -80,7 +87,7 @@ export {};
 /** @typedef {{ turnId: string, prompt?: string }} QueuedTurn */
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
-/** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string }} PendingInput A message a conversation's inbox holds, not yet delivered. */
+/** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one, whose text is the schedule's prompt. */
 /** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
@@ -135,7 +142,59 @@ export {};
 // ---------- the event stream ----------
 
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
-/** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean }} EventTurnStarted `unattended` marks a turn nobody started; absent reads as a turn a person started. */
+/** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean, source?: TurnSource }} EventTurnStarted `unattended` marks a turn nobody started and `source` what started it; absent reads as a turn a person started. */
+/** @typedef {{ type: "schedules.updated", seq?: number, origin?: string, conversationId: string, schedules: ScheduleInfo[] }} EventSchedules A conversation's schedules changed or one fired; it carries the conversation's whole list. */
+/**
+ * A check a schedule makes without the model: one of the assistant's read-only tools, and a match on its result.
+ * @typedef {object} ScheduleCheck
+ * @property {string} tool
+ * @property {string} says the check in the person's words
+ */
+/**
+ * One time a schedule came due: it woke the conversation (`detail` `checking` while its check runs, or the `if` that
+ * matched), skipped (the check result's first line), ended (its `until` matched; `says`), missed its time (`ran at …`)
+ * or failed (why).
+ * @typedef {object} ScheduleRun
+ * @property {string} due
+ * @property {string} at
+ * @property {"woke" | "skipped" | "ended" | "missed" | "failed"} outcome
+ * @property {string} [detail]
+ */
+/**
+ * A schedule of a conversation, which wakes it with `prompt`.
+ * @typedef {object} ScheduleInfo
+ * @property {string} id
+ * @property {string} conversationId
+ * @property {string} title
+ * @property {string} prompt
+ * @property {string} when when it runs, in words
+ * @property {"once" | "every" | "cron"} kind
+ * @property {string} zone the IANA zone its times are kept in, the person's
+ * @property {string} [nextAt] when it is next due; absent once it is over or removed
+ * @property {ScheduleCheck} [if] a check that must match for a run to wake the conversation
+ * @property {ScheduleCheck} [until] a check that ends the schedule when it matches
+ * @property {string} createdAt
+ * @property {string} [removedAt]
+ * @property {"person" | "assistant"} [removedBy]
+ * @property {ScheduleRun[]} runs its latest runs, oldest first
+ */
+/**
+ * A quiet line the transcript draws for what a schedule did without waking the model.
+ * @typedef {object} ScheduleNote
+ * @property {string} key
+ * @property {number} at epoch ms, where it stands among the turns
+ * @property {number} [time] epoch ms the line shows, when its words do not say it
+ * @property {string} icon
+ * @property {"success"} [tone]
+ * @property {boolean} [alert]
+ * @property {string} text
+ */
+/**
+ * What the chat may do with the schedules its answers drew: read a schedule as it stands now, and remove it.
+ * @typedef {object} ScheduleHandle
+ * @property {(schedule: ScheduleInfo) => ScheduleInfo} current the schedule as the conversation's list now holds it
+ * @property {(schedule: ScheduleInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
+ */
 /** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted" }} EventTurnEnded */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
@@ -156,7 +215,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventConfirmationPending
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
  */
 
@@ -294,6 +353,7 @@ export {};
  * @property {{ gate: "todo" | "verify", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
+ * @property {TurnSource} [source] what started a turn nobody started
  */
 
 /**
@@ -331,6 +391,7 @@ export {};
  * @property {"running" | "queued"} state
  * @property {string | null} [queuedBehind]
  * @property {boolean} [unattended] a turn nobody started, as its `turn.started` said
+ * @property {TurnSource} [source] what started it
  */
 
 /**
@@ -694,6 +755,8 @@ export {};
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
  * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
  * @property {boolean} [unattended] an answer nobody started: a schedule's wake or an event
+ * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
+ * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
  * @property {"stopped" | "cutoff" | "capHit"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off, or it stopped itself
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
@@ -968,6 +1031,9 @@ export {};
  * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationRule[]>} [conversationRules] a conversation's own rules, in the product's order with `*` last; a client without it offers no Rules here
  * @property {(id: string, permission: string, allowed: boolean) => Promise<ConversationRule[]>} [setConversationRule] allows one of a conversation's rules or takes it back, answered with the whole list
+ * @property {(opts?: CallOptions) => Promise<ScheduleInfo[]>} [schedules] every standing schedule of the person's conversations, soonest first; a client without the schedule calls offers no schedules
+ * @property {(conversationId: string, opts?: CallOptions) => Promise<ScheduleInfo[]>} [conversationSchedules] a conversation's schedules, removed ones included, in the order made
+ * @property {(conversationId: string, scheduleId: string) => Promise<null>} [removeSchedule] removes a standing schedule; refused 404 when none stands
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once

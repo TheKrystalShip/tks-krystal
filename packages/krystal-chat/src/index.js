@@ -5,6 +5,7 @@
 
 export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.jsx";
 export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
+export { AssistantSchedules } from "./assistant/AssistantSchedules.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
 export { ChatActivity } from "./chat/ChatActivity.jsx";
@@ -18,6 +19,10 @@ export { ChatAsk } from "./chat/ChatAsk.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";
+export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource } from "./chat/ChatSchedules.jsx";
+export {
+  SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, scheduleLine, scheduleNotes,
+} from "./chat/schedules.js";
 export { useConversationPictures, sortedPictures } from "./chat/usePictures.js";
 export {
   GENERATE_IMAGE, IMAGE_FRAMES, jobOfArguments, pictureState, pictureShape, isFormJob, jobBody,

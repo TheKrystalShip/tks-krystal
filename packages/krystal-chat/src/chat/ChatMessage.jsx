@@ -10,7 +10,9 @@
 // from the person between them — and only that one carries the assistant's mark and name. A turn that
 // failed (`error`) says so in a warning line under whatever it had already written; `errorText` is the
 // reason, and without one the content is the reason. An answer nobody started (`unattended`: a schedule's wake, an
-// event) carries one "On its own" tag at its head, and nothing else of it changes.
+// event) carries one "On its own" tag at its head, and nothing else of it changes; a schedule's wake also says so and that
+// the conversation's rules apply, and its message is drawn as the schedule's (ChatWakeSource), not as a bubble of the
+// person's. The schedules an answer's calls made are cards under it, read as the conversation's list holds them now.
 
 import React from "react";
 
@@ -24,6 +26,7 @@ import { ChatPictureCard, ChatPictureTile } from "./ChatPictures.jsx";
 import { renderMarkdown } from "./markdown.jsx";
 import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
+import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
 
 const FAILED = "This turn didn’t complete.";
 
@@ -133,7 +136,7 @@ function TurnEnd({ msg, onContinue }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate, readOnlyFeedback, onRetry, onContinue, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, onRate, readOnlyFeedback, onRetry, onContinue, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -150,7 +153,14 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
           <span className="k-chat-turn__name">{assistantName}</span>
         </div>
       )}
-      {msg.unattended && <div className="k-chat-turn__alone"><Pill size="sm">On its own</Pill></div>}
+      {msg.unattended && (
+        <div className="k-chat-turn__alone">
+          <Pill size="sm">On its own</Pill>
+          {msg.source && msg.source.kind === "schedule" && (
+            <span className="k-chat-turn__alone-note">Started by a schedule · the rules for this conversation apply</span>
+          )}
+        </div>
+      )}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
@@ -165,6 +175,9 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
         </div>
       )}
       {msg.pictures && msg.pictures.map((p, i) => <ChatPictureCard key={p.callId ?? p.id ?? i} picture={p} pictures={pictures} />)}
+      {msg.schedules && msg.schedules.map((s) => (
+        <ChatScheduleCard key={s.id} schedule={schedules ? schedules.current(s) : s} onRemove={schedules && schedules.onRemove} />
+      ))}
       {msg.cards && msg.cards.length > 0 && renderCards && renderCards(msg)}
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
@@ -200,6 +213,7 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
+ * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answer's schedule cards read and may do: each schedule as it stands now, and removing it.
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
@@ -207,11 +221,12 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, onEdit, editing, onRetry, onContinue, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, onEdit, editing, onRetry, onContinue, changes, onOpenChange }) {
+  if (msg.role === "user" && msg.source) return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} />;
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} pictures={pictures} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
+      renderCards={renderCards} pictures={pictures} schedules={schedules} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
       onContinue={onContinue} changes={changes} onOpenChange={onOpenChange} />
   );
 }

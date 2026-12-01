@@ -41,6 +41,7 @@ import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
+import { SCHEDULE_TOOLS } from "./schedules.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -216,8 +217,9 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
   // What stands on the row after the title: the tool's own outcome, else a text short enough to.
   const todos = row.todos && row.todos.length ? row.todos : null;
   const inline = row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
-  // A failure's reason stands under the title when it is short; anything else longer is folded.
-  const reason = failed && isShort(summary) ? summary : null;
+  // A failure's reason stands under the title when it is short; anything else longer is folded. A schedule the
+  // assistant could not make says why whole, since the refusal is what the person needs to read.
+  const reason = failed && summary && (isShort(summary) || SCHEDULE_TOOLS.has(row.tool)) ? summary : null;
   // The todo list is the call's own text: its list opens in place of what the model read.
   const folded = edits.length || row.todos ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
   const foldable = edits.length > 0 || !!folded || !!todos;

@@ -1,5 +1,28 @@
 # Changelog
 
+## [21.2.0]
+
+### Added
+- **Schedules in the chat.** `createAssistantClient` gains `schedules()`, `conversationSchedules(id)` and
+  `removeSchedule(id, scheduleId)`, and the chat follows `schedules.updated`. A client without the three draws nothing of
+  schedules.
+- **The schedule an answer made is a card under it** (`ChatScheduleCard`, `Message.schedules`, from `schedule_create`'s
+  result live and in the record): its tile by kind, its title, when it runs in words with when next in the person's
+  time, Remove, and the prompt; once removed or over it says so in Remove's place. `schedule_create`, `schedule_list`
+  and `schedule_remove` results are no product's card, and a refused `schedule_create` shows its reason whole.
+- **The header counts the conversation's standing schedules** ("2 schedules", `ChatSchedulesButton`), opening them in a
+  popover with when each runs, when next, its last run and Remove.
+- **The options menu's Schedules page** (`AssistantSchedules`) lists every standing schedule of the person's, soonest
+  first, each opening its conversation and removable.
+- **A wake opens with the schedule's message.** A turn or a held message with a `source` is drawn as "Schedule ·
+  {title}" over the prompt (`ChatWakeSource`) instead of the person's bubble, and the wake's answer adds "Started by a
+  schedule · the rules for this conversation apply" to its "On its own" tag. A wake held in the inbox reads so in the
+  drawer's Messages too, and is skipped rather than cancelled. `turn.started`'s `unattended` and `source` mark a turn this
+  surface follows or attaches to.
+- **What a schedule did without waking the model is a quiet line among the turns** (`ChatThread`'s `notes`,
+  `scheduleNotes`, `ChatScheduleNote`): an `until` that ended it, a missed time, a failed run, a removal and by whom, and
+  the checks that skipped, each run of them one line that counts them since the first.
+
 ## [21.1.0]
 
 ### Added

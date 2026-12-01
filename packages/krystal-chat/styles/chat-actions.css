@@ -505,4 +505,109 @@ button.k-chat-change__head:focus-visible {
   color: var(--fg-3);
   font-size: 12px;
 }
+
+/* ---- a schedule the assistant made, as a card under the answer ---- */
+/* A removed or finished schedule says so in the head; its words stay at full strength. */
+.k-chat-schedule.k-chat-card--muted {
+  opacity: 1;
+}
+
+.k-chat-schedule__end {
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+/* ---- the conversation's standing schedules, opened from the header's tag ---- */
+.k-chat-schedules__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: min(340px, calc(100vw - 48px));
+}
+
+.k-chat-schedules__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.k-chat-schedules__row + .k-chat-schedules__row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-schedules__tile,
+.k-chat-source__tile {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--fg-2);
+}
+
+.k-chat-schedules__titles {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.k-chat-schedules__title {
+  font-size: 13px;
+  color: var(--fg-1);
+}
+
+.k-chat-schedules__sub {
+  font-size: 12px;
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+
+.k-chat-schedules__sub--error {
+  color: var(--danger-fg);
+}
+
+/* ---- a message from a source rather than the person: a schedule's wake ---- */
+.k-chat-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+}
+
+/* Not yet delivered: outlined, as a held message of the person's is. */
+.k-chat-source--held {
+  background: transparent;
+  border: var(--edge-strong);
+  border-style: dashed;
+}
+
+.k-chat-source__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.k-chat-source__from {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
+.k-chat-source__text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
 }

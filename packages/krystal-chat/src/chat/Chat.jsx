@@ -18,7 +18,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards,
   scaffoldHistory, scaffoldConversation,
   scaffoldLiveTurn, latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
+  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -32,6 +32,9 @@ import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
+import { AssistantSchedules } from "../assistant/AssistantSchedules.jsx";
+import { ChatSchedulesButton } from "./ChatSchedules.jsx";
+import { scheduleNotes } from "./schedules.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
 import { ChatThread } from "./ChatThread.jsx";
@@ -146,21 +149,6 @@ const CHAT_GREETINGS = [
   "What's on your mind?",
 ];
 
-/**
- * The messages with the running answer marked as one nobody started; unchanged when `alone` is false or nothing runs.
- * @param {import("./types.js").Message[]} messages
- * @param {boolean} alone
- * @returns {import("./types.js").Message[]}
- */
-function markUnattended(messages, alone) {
-  if (!alone) return messages;
-  const at = messages.findIndex(m => m.live && m.role === "assistant");
-  if (at < 0 || messages[at].unattended) return messages;
-  const out = messages.slice();
-  out[at] = { ...out[at], unattended: true };
-  return out;
-}
-
 function pickGreeting() {
   return CHAT_GREETINGS[Math.floor(Math.random() * CHAT_GREETINGS.length)];
 }
@@ -216,12 +204,12 @@ function useWatchedInbox(inbox) {
 // told the person (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onNotifications, unread = 0, onDelete }) {
+function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onSchedules, onNotifications, unread = 0, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onSkills && !onTools && !onPermissions && !onNotifications && !onDelete) return null;
+  if (!onMemory && !onSkills && !onTools && !onPermissions && !onSchedules && !onNotifications && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -254,6 +242,12 @@ function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onNotificatio
             Permissions
           </Button>
         )}
+        {onSchedules && (
+          <Button variant="ghost" size="sm" wide icon="calendar-clock" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onSchedules(); }}>
+            Schedules
+          </Button>
+        )}
         {onNotifications && (
           <Button variant="ghost" size="sm" wide icon="bell" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onNotifications(); }}>
@@ -261,7 +255,7 @@ function ChatOptions({ onMemory, onSkills, onTools, onPermissions, onNotificatio
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {(onMemory || onSkills || onTools || onPermissions || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onSkills || onTools || onPermissions || onSchedules || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -826,6 +820,11 @@ function Chat({
   // Each conversation's own rules, by conversation id (`ConversationRule[]`), read when it opens and kept by the event
   // stream; a rule switched on one surface is switched on every one.
   const [rulesBy, setRulesBy] = React.useState(/** @type {Record<string, import("./types.js").ConversationRule[]>} */ ({}));
+  // Each conversation's schedules, removed ones included, by conversation id, read when it opens and kept by the event
+  // stream, which says on every change and every fire; `schedulesSeen` counts those changes, which reads the
+  // person's whole list again where it is drawn.
+  const [schedulesBy, setSchedulesBy] = React.useState(/** @type {Record<string, import("./types.js").ScheduleInfo[]>} */ ({}));
+  const [schedulesSeen, setSchedulesSeen] = React.useState(0);
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
@@ -840,6 +839,7 @@ function Chat({
       startedBy: evt.startedBy || null, startedAt: evt.startedAt || null,
       queuedBehind: evt.queuedBehind || null, state: evt.queuedBehind ? "queued" : "running",
       ...(evt.unattended === true ? { unattended: true } : {}),
+      ...(evt.source ? { source: evt.source } : {}),
     }]));
   }, []);
   // The turn that waited behind the one that ended begins.
@@ -896,6 +896,12 @@ function Chat({
       setRulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.rules) ? evt.rules : [] }));
       return;
     }
+    // A conversation's schedules changed or one fired: its card, its header tag and its quiet lines follow.
+    if (evt.type === "schedules.updated" && typeof id === "string") {
+      setSchedulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.schedules) ? evt.schedules : [] }));
+      setSchedulesSeen(n => n + 1);
+      return;
+    }
 
     // ---- the turn frames: a turn on the conversation this surface is attached to ----
     if (evt.type === "turn.attach") {
@@ -905,9 +911,10 @@ function Chat({
       setLiveTurn({
         conversationId: id, turnId: evt.turnId, state: evt.state, queued: evt.queued || [],
       });
-      const alone = openTurnsRef.current.some(t => t.turnId === evt.turnId && t.unattended);
+      // A snapshot does not say who started the turn; its `turn.started` did.
+      const open = openTurnsRef.current.find(t => t.turnId === evt.turnId) || null;
       setConvos(prev => prev.map(c =>
-        c.id === id ? { ...c, messages: markUnattended(scaffoldLiveTurn(c.messages, evt, profile), alone) } : c));
+        c.id === id ? { ...c, messages: markRun(scaffoldLiveTurn(c.messages, evt, profile), open) } : c));
       return;
     }
 
@@ -1065,11 +1072,17 @@ function Chat({
     const client = clientFor(assistantHost.id);
     if (typeof client.turns !== "function") return;
     client.turns().then(
-      // A turn nobody started stays marked so when the listing does not say it, as its `turn.started` did.
-      (list) => setOpenTurns(prev => list.map(t => ({
-        ...t, state: t.queuedBehind ? "queued" : (t.state || "running"),
-        ...(t.unattended || prev.some(p => p.turnId === t.turnId && p.unattended) ? { unattended: true } : {}),
-      }))),
+      // A turn nobody started stays marked so, with what started it, when the listing does not say it as its
+      // `turn.started` did.
+      (list) => setOpenTurns(prev => list.map(t => {
+        const known = prev.find(p => p.turnId === t.turnId) || {};
+        const unattended = t.unattended || known.unattended;
+        const source = t.source || known.source;
+        return {
+          ...t, state: t.queuedBehind ? "queued" : (t.state || "running"),
+          ...(unattended ? { unattended: true } : {}), ...(source ? { source } : {}),
+        };
+      })),
       () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
@@ -1106,9 +1119,9 @@ function Chat({
     const began = Date.parse(want.startedAt) || Date.now();
     setConvos(prev => prev.map(c => (c.id !== convId ? c : {
       ...c,
-      messages: [...c.messages.filter(m => !m.live),
+      messages: markRun([...c.messages.filter(m => !m.live),
         { role: "user", content: want.prompt, ts: began, live: true },
-        { role: "assistant", content: "", live: true, startedAt: began, ...(want.unattended ? { unattended: true } : {}) }],
+        { role: "assistant", content: "", live: true, startedAt: began }], want),
     })));
     client.follow(want.turnId, {
       signal: ctrl.signal,
@@ -1116,7 +1129,8 @@ function Chat({
         // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap. Its start says
         // whether nobody started it, which its answer says too.
         if (ev.type === "turn.admitted") {
-          if (ev.unattended) setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: markUnattended(c.messages, true) } : c)));
+          const run = { unattended: !!ev.unattended, source: ev.source };
+          setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: markRun(c.messages, run) } : c)));
           return;
         }
         if (ev.type === "audio.delta" || ev.type === "log.gap") return;
@@ -1152,20 +1166,50 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
   }, [activeId, inboxRead, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
 
+  // The client of the assistant this surface addresses, while it answers and the person is signed in to it.
+  const liveClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
   // The open conversation's own rules, read when it opens and whenever the stream may have missed a change to them. A
   // client without the routes offers no rules.
-  const rulesClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
-  const offersRules = !!(rulesClient && typeof rulesClient.conversationRules === "function"
-    && typeof rulesClient.setConversationRule === "function");
+  const offersRules = !!(liveClient && typeof liveClient.conversationRules === "function"
+    && typeof liveClient.setConversationRule === "function");
   React.useEffect(() => {
     if (!activeId || !offersRules) return undefined;
     const ctrl = new AbortController();
-    rulesClient.conversationRules(activeId, { signal: ctrl.signal })
+    liveClient.conversationRules(activeId, { signal: ctrl.signal })
       .then(rules => setRulesBy(prev => ({ ...prev, [activeId]: rules })))
       .catch(() => {});
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
   }, [activeId, inboxRead, offersRules, assistantHost && assistantHost.id]);
+
+  // The open conversation's schedules, read when it opens and whenever the stream may have missed a change to them. A
+  // client without the schedule calls offers no schedules.
+  const offersSchedules = !!(liveClient && typeof liveClient.schedules === "function"
+    && typeof liveClient.conversationSchedules === "function" && typeof liveClient.removeSchedule === "function");
+  const readSchedules = React.useCallback((convId, signal) => {
+    if (!offersSchedules || !convId) return Promise.resolve();
+    return liveClient.conversationSchedules(convId, signal ? { signal } : undefined)
+      .then(list => setSchedulesBy(prev => ({ ...prev, [convId]: list })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which offersSchedules follows
+  }, [offersSchedules, assistantHost && assistantHost.id]);
+  React.useEffect(() => {
+    if (!activeId || !offersSchedules) return undefined;
+    const ctrl = new AbortController();
+    readSchedules(activeId, ctrl.signal).catch(() => {});
+    return () => ctrl.abort();
+  }, [activeId, inboxRead, offersSchedules, readSchedules]);
+  // The person removes a schedule; one already gone is read again rather than reported.
+  const removeSchedule = React.useCallback((schedule) => liveClient.removeSchedule(schedule.conversationId, schedule.id)
+    .catch((e) => { if (!(e && e.status === 404)) throw e; })
+    .then(() => { setSchedulesSeen(n => n + 1); return readSchedules(schedule.conversationId).catch(() => {}); }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which readSchedules follows
+  [readSchedules]);
+  const schedulesHere = offersSchedules && activeId ? schedulesBy[activeId] || null : null;
+  const scheduleHandle = React.useMemo(() => (offersSchedules ? {
+    current: (s) => (schedulesBy[s.conversationId] || []).find(x => x.id === s.id) || s,
+    onRemove: removeSchedule,
+  } : undefined), [offersSchedules, schedulesBy, removeSchedule]);
+  const notesHere = React.useMemo(() => scheduleNotes(schedulesHere), [schedulesHere]);
 
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
@@ -2152,7 +2196,7 @@ function Chat({
     }));
     put(allowed);
     setRuleFailed(prev => { const { [permission]: _, ...rest } = prev; return rest; });
-    rulesClient.setConversationRule(convId, permission, allowed)
+    liveClient.setConversationRule(convId, permission, allowed)
       .then(rules => setRulesBy(prev => ({ ...prev, [convId]: rules })))
       .catch((e) => {
         put(!allowed);
@@ -2430,10 +2474,12 @@ function Chat({
   const openSkills = offers("skills") ? () => setPanel({ view: "skills" }) : null;
   const openTools = offers("tools") ? () => setPanel({ view: "tools" }) : null;
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
+  const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
   const panelTitle = !panel ? null
     : panel.view === "skills" ? "Skills"
     : panel.view === "tools" ? "Tools"
     : panel.view === "permissions" ? "Permissions"
+    : panel.view === "schedules" ? "Schedules"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
       : !panel.editing ? "Memory"
         : panel.editing.memory === null ? "Write a memory" : "Edit memory";
@@ -2693,6 +2739,7 @@ function Chat({
           ) : (
             <span className="k-chat-head__title" title={conversationTitle(active)}>{conversationTitle(active)}</span>
           )}
+          {!panel && schedulesHere && <ChatSchedulesButton schedules={schedulesHere} onRemove={removeSchedule} />}
           {conn.tone !== "online" && (
             <span className={"k-chat-head__conn k-chat-head__conn--" + conn.tone} role="status">
               <span className="k-chat-head__dot" aria-hidden="true"></span>
@@ -2720,6 +2767,7 @@ function Chat({
             </div>}
             {!panel && (
               <ChatOptions onMemory={openMemory} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
+                onSchedules={openSchedules}
                 onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
@@ -2750,6 +2798,11 @@ function Chat({
             ) : panel.view === "permissions" ? (
               <AssistantPermissions client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it may do can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "schedules" ? (
+              <AssistantSchedules client={panelClient} version={schedulesSeen} onRemove={removeSchedule}
+                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
+                onOpenConversation={openConversationFromInbox}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so your schedules can’t be read until it’s back.</Notice>} />
             ) : panel.view === "notifications" ? (
               <AssistantInbox inbox={notificationsInbox} settings={!!panel.settings}
                 onSettings={() => setPanel({ view: "notifications", settings: true })}
@@ -2776,6 +2829,7 @@ function Chat({
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
+              schedules={scheduleHandle} notes={notesHere}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}

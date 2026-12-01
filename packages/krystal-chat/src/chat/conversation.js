@@ -30,6 +30,7 @@ import {
   pictureOfStoredCall, isFormJob,
 } from "./pictures.js";
 import { TODOWRITE, todosOf } from "./todos.js";
+import { SCHEDULE_CREATE, SCHEDULE_TOOLS, isSchedule } from "./schedules.js";
 
 // What a conversation with nothing said in it is called.
 //
@@ -373,6 +374,43 @@ function settledBy(ev) {
   };
 }
 
+/**
+ * An answer's schedules with `schedule` among them, in place of an earlier copy of the same one.
+ * @param {import("./types.js").ScheduleInfo[] | undefined} list
+ * @param {import("./types.js").ScheduleInfo} schedule
+ */
+function withSchedule(list, schedule) {
+  const rest = (list || []).filter(s => s.id !== schedule.id);
+  return [...rest, schedule];
+}
+
+/**
+ * The messages with the running turn marked as one nobody started: its answer carries `unattended` and the source, and
+ * its message the source, which draws it as the source's card. Unchanged when `run` marks nothing or nothing runs.
+ * @param {import("./types.js").Message[]} messages
+ * @param {{ unattended?: boolean, source?: import("./types.js").TurnSource | null } | null} run
+ * @returns {import("./types.js").Message[]}
+ */
+function markRun(messages, run) {
+  if (!run || (!run.unattended && !run.source)) return messages;
+  const at = messages.findIndex(m => m.live && m.role === "assistant");
+  if (at < 0) return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], ...(run.unattended ? { unattended: true } : {}), ...(run.source ? { source: run.source } : {}) };
+  const asked = at - 1;
+  if (run.source && asked >= 0 && out[asked].role === "user" && out[asked].live) out[asked] = { ...out[asked], source: run.source };
+  return out;
+}
+
+/**
+ * The schedules the calls made, from their results: a `schedule_create` result is the schedule it made.
+ * @param {{ tool?: string, name?: string, result?: any }[]} calls
+ * @returns {import("./types.js").ScheduleInfo[]}
+ */
+function schedulesMade(calls) {
+  return calls.filter(c => (c.tool || c.name) === SCHEDULE_CREATE && isSchedule(c.result)).map(c => c.result);
+}
+
 // Questions the assistant put to the person. `state` is `open` while the person may still answer, and
 // `answered` once they have; the thread draws one that is no longer the last word as plain text.
 /**
@@ -479,10 +517,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       break;
     case "turn.admitted":
       // The turn waits behind another on its conversation, and begins when that one ends. A turn nobody started says
-      // so on its answer.
-      if (ev.queuedBehind || ev.unattended) {
-        msgs[lastIdx] = { ...bubble, ...(ev.queuedBehind ? { waiting: ev.ahead || 1 } : {}), ...(ev.unattended ? { unattended: true } : {}) };
-      }
+      // so on its answer, and a wake's message is drawn as its source.
+      if (ev.queuedBehind) msgs[lastIdx] = { ...msgs[lastIdx], waiting: ev.ahead || 1 };
+      if (ev.unattended || ev.source) return markRun(msgs, { unattended: !!ev.unattended, source: ev.source });
       break;
     case "input.delivered": {
       // A message the person sent while the turn ran reached it: drawn as theirs, within the answer it reached, after the
@@ -556,6 +593,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // The picture tool's result is the picture, which the chat draws itself: it is no product's card.
       if (res.tool === GENERATE_IMAGE) {
         next = { ...next, pictures: settlePictures(bubble.pictures, res) };
+        msgs[lastIdx] = next;
+        break;
+      }
+      // A schedule the assistant made is drawn by the chat as a card of its own; listing and removing draw none.
+      if (SCHEDULE_TOOLS.has(res.tool)) {
+        if (res.tool === SCHEDULE_CREATE && isSchedule(res.result)) next = { ...next, schedules: withSchedule(bubble.schedules, res.result) };
         msgs[lastIdx] = next;
         break;
       }
@@ -832,6 +875,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (t.thinking) bubble.thinking = t.thinking;
     if (t.usage) bubble.usage = t.usage;
     if (t.unattended) bubble.unattended = true;
+    // A wake's message is the schedule's prompt, drawn as its source rather than as the person's.
+    if (t.source) { bubble.source = t.source; userMsg.source = t.source; }
     if (Array.isArray(t.steers) && t.steers.length) {
       bubble.steers = t.steers.map(s => (typeof s.replyAt === "number"
         ? { text: s.text || "", messageId: s.messageId, replyAt: s.replyAt }
@@ -856,8 +901,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (pictures.length) bubble.pictures = pictures;
     const memories = used.map(tl => memoryNote(tl.card || tl.result)).filter(Boolean);
     if (memories.length) bubble.memories = memories;
+    const made = schedulesMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
+    if (made.length) bubble.schedules = made;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
@@ -866,7 +913,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     const asked = calls.filter(tl => tl && tl.tool === ASK_QUESTION && tl.arguments && Array.isArray(tl.arguments.questions));
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !bubble.error
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !bubble.error
       && !bubble.steers;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
@@ -965,8 +1012,9 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
     .map(t => (isImage(t.card)
       ? pictureOfStoredCall(t, t.id)
       : pendingPicture({ callId: t.id, job: jobOfArguments(t.arguments) })));
+  const made = schedulesMade((attach.tools || []).map(t => ({ tool: t.name, result: t.card })));
   const cards = (attach.tools || [])
-    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !memoryNote(t.card))
+    .filter(t => t.name !== GENERATE_IMAGE && t.name !== TODOWRITE && !SCHEDULE_TOOLS.has(t.name) && !memoryNote(t.card))
     .map(t => (t.card ? profile.adaptCard(t.card) : null))
     .filter(Boolean);
 
@@ -983,6 +1031,7 @@ function scaffoldLiveTurn(messages, attach, profile = NO_PROFILE) {
     pendingCards: cards.length ? cards : undefined,
     memories: memories.length ? memories : undefined,
     pictures: pictures.length ? pictures : undefined,
+    schedules: made.length ? made : undefined,
   };
 
   return [
@@ -1138,5 +1187,5 @@ export {
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, scaffoldLiveTurn, latestUsage,
   adoptServerConversation, mergeServerConversations,
-  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote,
+  groupConversations, branchIndent, branchCut, askedBy, isConnectionNote, markRun,
 };

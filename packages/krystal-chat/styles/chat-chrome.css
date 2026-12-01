@@ -44,6 +44,11 @@
   flex: 0 1 auto;
 }
 
+/* The tag that counts the conversation's standing schedules keeps its size beside a long title. */
+.k-chat-head__schedules {
+  flex-shrink: 0;
+}
+
 .k-chat-head__sub {
   flex-shrink: 0;
   font-size: 12px;

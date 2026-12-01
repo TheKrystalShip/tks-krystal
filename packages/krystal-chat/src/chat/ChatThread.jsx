@@ -22,6 +22,10 @@
 // them (behind it once the turn is done, ahead of it while the turn streams), and the row is the one
 // whose id is the change's `toolId`. `onOpenChange(msg)` opens the changes dock at one from that row.
 // A change with no such row is drawn by `renderCommand` where it stands.
+//
+// `notes` are quiet lines of what the conversation's schedules did without waking the model. Each stands by its time
+// between turns: ahead of the first turn that began after it, and after the last turn when none did, so no line
+// parts a turn's message from its answer.
 
 import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
 import { ChatWaiting } from "./ChatInbox.jsx";
@@ -30,6 +34,7 @@ import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
 import { ChatAsk } from "./ChatAsk.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
+import { ChatScheduleNote } from "./ChatSchedules.jsx";
 import { askedBy } from "./conversation.js";
 import { isChange } from "./changes.js";
 
@@ -90,11 +95,13 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {(inputId: string) => void} [props.onWait] Has a message sent now wait for the answer instead.
  * @param {(inputId: string) => void} [props.onCancelInput] Cancels a waiting message.
  * @param {boolean} [props.unattended] The running turn is one nobody started, which a waiting message waits for.
+ * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answers' schedule cards read and may do.
+ * @param {import("./types.js").ScheduleNote[]} [props.notes] What the conversation's schedules did without waking the model, oldest first, each placed by its time between turns.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
-  onContinue, waiting, onSendNow, onWait, onCancelInput, unattended,
+  onContinue, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, notes,
 }) {
   const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
@@ -131,7 +138,7 @@ function ChatThread({
     return (
       <ChatMessage key={i} msg={m} lead={lead} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
-        pictures={pictures}
+        pictures={pictures} schedules={schedules}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
@@ -140,8 +147,18 @@ function ChatThread({
     );
   };
 
+  const pending = (notes || []).slice();
+  // The lines that stand before a turn that began at `t`, or every one left when `t` is null.
+  const notesBefore = (t) => {
+    while (pending.length && (t == null || pending[0].at < t)) {
+      const note = pending.shift();
+      out.push(<ChatScheduleNote key={"note:" + note.key} note={note} />);
+    }
+  };
+
   messages.forEach((m, i) => {
     const t = entryTime(m);
+    if (m.role === "user" && t != null) notesBefore(t);
     if (t != null) {
       const key = dayKeyOf(t);
       if (key !== day) out.push(<ChatDaySeparator key={"day:" + i} at={t} />);
@@ -183,6 +200,8 @@ function ChatThread({
       m.memories.forEach((note, n) => out.push(<ChatMemoryNote key={i + ":memory:" + n} note={note} onOpen={onOpenMemory} />));
     }
   });
+
+  notesBefore(null);
 
   return (
     <div className="k-chat-thread">
