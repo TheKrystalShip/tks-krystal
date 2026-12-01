@@ -1,5 +1,25 @@
 # Changelog
 
+## [21.1.0]
+
+### Added
+- **A conversation's own rules stand in the drawer.** `ChatChangesDock` takes `rules` (the conversation's
+  `ConversationRule[]` with `onSet`, `failed` and `asked`) and draws a Rules here section, "In this conversation,
+  whoever is watching": a `Toggle` per permission the product asks about, "Otherwise asks you each time" while it is
+  off, then "Allow every ask in this conversation". A rule applies as it is switched; one that does not go through is
+  put back and its row says so. Closed, the bar counts the rules allowed ("2 rules here", "Every ask allowed here"), and
+  the drawer stands while any is. The composer's Rules here button opens the drawer at the section.
+- **The client reads and sets them**: `createAssistantClient`'s `conversationRules(id)` and
+  `setConversationRule(id, permission, allowed)`, and the chat follows `conversation.rules` on the event stream. A
+  client without the two calls offers no button and no section.
+- **A call the rules let run says so**: a row of the Activity list whose `tool.success` or `tool.failed` carried
+  `allowedHere`, or whose recorded call's `permission.reply` is `here`, ends " · allowed here" (`ToolRow.allowedHere`),
+  and the record draws no ask beside it.
+- **An answer nobody started says so once**: an answer whose `turn.admitted` or recorded turn carries `unattended` has
+  one "On its own" tag at its head (`Message.unattended`). A message sent while such a run works "Waits for this run,
+  then runs as you", and a conversation list says "On its own" for a running turn whose `turn.started` carried
+  `unattended`.
+
 ## [21.0.0]
 
 ### Changed

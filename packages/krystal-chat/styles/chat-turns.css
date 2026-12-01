@@ -130,6 +130,12 @@
   color: var(--warning-fg);
 }
 
+/* An answer nobody started carries one tag at its head. */
+.k-chat-turn__alone {
+  display: flex;
+  align-items: center;
+}
+
 /* ---- a message the conversation's inbox holds, waiting below the answer it was sent during ---- */
 /* Not yet sent to the assistant: an outline where a sent message is filled, its words at full strength. */
 .k-chat-turn--held .k-chat-turn__bubble {

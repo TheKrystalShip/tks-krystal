@@ -343,14 +343,16 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
 }
 
 /**
- * A row settled by its call's result: done, failed, or refused before it ran.
+ * A row settled by its call's result: done, failed, or refused before it ran. `allowedHere` marks a call the
+ * conversation's own rules let run without asking.
  * @param {import("./types.js").ToolRow} row
- * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number, result?: any }} result
+ * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number, result?: any, allowedHere?: boolean }} result
  * @returns {import("./types.js").ToolRow}
  */
-function settleRow(row, { summary, outcome, isError, refused, durationMs, result }) {
+function settleRow(row, { summary, outcome, isError, refused, durationMs, result, allowedHere }) {
   /** @type {import("./types.js").ToolRow} */
   const settled = { ...row, state: refused ? "refused" : isError ? "failed" : "done", summary: summary || "" };
+  if (allowedHere) settled.allowedHere = true;
   if (outcome) settled.outcome = outcome;
   if (durationMs > 0) settled.durationMs = durationMs;
   // The todo tool's result is the whole list as the call left it; a call that failed left none.
@@ -362,12 +364,12 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
 /**
  * What a `tool.success` or `tool.failed` frame settles a row with: the words the model read, the card, how it ended.
  * @param {import("./types.js").ToolResultFrame} ev
- * @returns {{ id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError: boolean, refused: boolean }}
+ * @returns {{ id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError: boolean, refused: boolean, allowedHere: boolean }}
  */
 function settledBy(ev) {
   return {
     id: ev.callId, tool: ev.tool, summary: ev.text || "", outcome: ev.outcome, result: ev.card, durationMs: ev.durationMs,
-    isError: ev.type === "tool.failed", refused: ev.refused === true,
+    isError: ev.type === "tool.failed", refused: ev.refused === true, allowedHere: ev.allowedHere === true,
   };
 }
 
@@ -476,8 +478,11 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       msgs[lastIdx] = { ...withoutCompacting(bubble), thinking: (bubble.thinking || "") + (ev.text || "") };
       break;
     case "turn.admitted":
-      // The turn waits behind another on its conversation, and begins when that one ends.
-      if (ev.queuedBehind) msgs[lastIdx] = { ...bubble, waiting: ev.ahead || 1 };
+      // The turn waits behind another on its conversation, and begins when that one ends. A turn nobody started says
+      // so on its answer.
+      if (ev.queuedBehind || ev.unattended) {
+        msgs[lastIdx] = { ...bubble, ...(ev.queuedBehind ? { waiting: ev.ahead || 1 } : {}), ...(ev.unattended ? { unattended: true } : {}) };
+      }
       break;
     case "input.delivered": {
       // A message the person sent while the turn ran reached it: drawn as theirs, within the answer it reached, after the
@@ -826,6 +831,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     if (t.thinking) bubble.thinking = t.thinking;
     if (t.usage) bubble.usage = t.usage;
+    if (t.unattended) bubble.unattended = true;
     if (Array.isArray(t.steers) && t.steers.length) {
       bubble.steers = t.steers.map(s => (typeof s.replyAt === "number"
         ? { text: s.text || "", messageId: s.messageId, replyAt: s.replyAt }
@@ -841,7 +847,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const calls = Array.isArray(t.tools) ? t.tools : [];
     const used = calls.filter(tl => tl && tl.tool !== ASK_QUESTION);
     /** @type {import("./types.js").ToolRow[]} */
-    const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl), { ...tl, result: tl.card || tl.result }));
+    const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl),
+      { ...tl, result: tl.card || tl.result, allowedHere: !!(tl.permission && tl.permission.reply === "here") }));
     if (tools.length) bubble.tools = tools;
     const pictures = used
       .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))
@@ -864,10 +871,11 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(tl => out.push(questionMessage(
       { id: "h" + ei, questions: tl.arguments.questions }, ei === entries.length - 1 ? "open" : "asked")));
-    // What a call asked the person stands beside the turn, answered as it was.
+    // What a call asked the person stands beside the turn, answered as it was. A call the conversation's own rules let
+    // run asked nobody: its row says so.
     used.forEach(tl => {
       const p = tl.permission;
-      if (p && p.request) out.push(askMessage({ ...p.request, message: p.message }, p.reply || "ended"));
+      if (p && p.request && p.reply !== "here") out.push(askMessage({ ...p.request, message: p.message }, p.reply || "ended"));
     });
     used.forEach((tl, ti) => {
       const c = tl.confirmation;

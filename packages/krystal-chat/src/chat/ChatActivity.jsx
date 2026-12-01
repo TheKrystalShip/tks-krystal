@@ -19,6 +19,9 @@
 // behind the fold; pressing the counts of an undecided one opens the dock at it. The folded line counts
 // those calls as edits, with their lines, rather than by their class.
 //
+// A call the conversation's own rules let run without asking says so after its outcome, " · allowed here", so a change
+// nobody was asked about is never silent.
+//
 // A call to the todo tool is a row like any other, compact: its title and what it left ("2 of 4 done"),
 // opening to that call's list. The calls are counted on the folded line as list updates, however many
 // the turn made, and the list itself stands in the drawer over the composer (ChatChangesDock).
@@ -244,6 +247,7 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
             )}
             {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
             {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}
+            {row.allowedHere && <span className="k-chat-activity__detail"> · allowed here</span>}
             {change && (standing === "undecided" && onOpenChange ? (
               <button type="button" className="k-chat-activity__count" aria-haspopup="dialog"
                 aria-label={"Open the changes at this one, " + totals.added + " added, " + totals.removed + " removed"}

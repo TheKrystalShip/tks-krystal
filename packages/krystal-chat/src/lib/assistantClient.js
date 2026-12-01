@@ -523,6 +523,12 @@ function createAssistantClient({ baseUrl, session }) {
     changeInput: (id, inputId, delivery) =>
       json("PATCH", "/conversations/" + enc(id) + "/inbox/" + enc(inputId), { delivery }),
     cancelInput: (id, inputId) => json("DELETE", "/conversations/" + enc(id) + "/inbox/" + enc(inputId)),
+    // A conversation's own rules: the permissions the product asks about, each allowed here or not, in the product's
+    // order, then `*`, every ask in the conversation. Allowing one or taking it back answers the whole list again and
+    // lets the asks it now covers go on; setting a rule to where it stands changes nothing, so it may be sent twice.
+    conversationRules: (id, opts) => json("GET", "/conversations/" + enc(id) + "/rules", null, opts).then(listOf("rules")),
+    setConversationRule: (id, permission, allowed) =>
+      json("POST", "/conversations/" + enc(id) + "/rules", { permission, allowed }).then(listOf("rules")),
     // A branch of a conversation: a new one that holds its turns through `throughRecordId` (none when
     // that is absent) and continues from there. Sent once: a second send would start a second branch.
     branchConversation: (id, body) => jsonOnce("POST", "/conversations/" + enc(id) + "/branches", body || {}),

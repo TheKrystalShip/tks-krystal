@@ -5,6 +5,7 @@
 // within the answer it reached, and a queued message becomes the message its own turn answers.
 //
 // `inputs` are the inbox's rows (`PendingInput`), oldest first; `onSendNow`, `onWait` and `onCancel` take an input id.
+// While a run nobody started works (`unattended`), a waiting message waits for that run and then runs as the person.
 
 import { Button, Icon, IconButton } from "@thekrystalship/krystal";
 import { renderMarkdown } from "./markdown.jsx";
@@ -20,9 +21,11 @@ function canSteer(input) {
 /**
  * What the line under a held message says it is doing.
  * @param {import("./types.js").PendingInput} input
+ * @param {boolean} [unattended] whether the running turn is one nobody started
  */
-function heldWords(input) {
-  return input.delivery === "steer" ? "Sending now, after its next step" : "Waits for this answer";
+function heldWords(input, unattended = false) {
+  if (input.delivery === "steer") return "Sending now, after its next step";
+  return unattended ? "Waits for this run, then runs as you" : "Waits for this answer";
 }
 
 /**
@@ -32,15 +35,16 @@ function heldWords(input) {
  * @param {(inputId: string) => void} [props.onSendNow]
  * @param {(inputId: string) => void} [props.onWait]
  * @param {(inputId: string) => void} [props.onCancel]
+ * @param {boolean} [props.unattended] the running turn is one nobody started
  */
-function ChatWaitingMessage({ input, onSendNow, onWait, onCancel }) {
+function ChatWaitingMessage({ input, onSendNow, onWait, onCancel, unattended }) {
   const steering = input.delivery === "steer";
   return (
     <div className="k-chat-turn k-chat-turn--user k-chat-turn--held">
       <div className="k-chat-turn__bubble"><div className="k-chat-turn__said">{renderMarkdown(input.text)}</div></div>
       <div className="k-chat-turn__held" role="status">
         <Icon name={steering ? "corner-down-right" : "clock"} size={12} strokeWidth={2} />
-        <span>{heldWords(input) + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}</span>
+        <span>{heldWords(input, unattended) + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}</span>
         {!steering && canSteer(input) && onSendNow && (
           <Button variant="ghost" size="xs" onClick={() => onSendNow(input.inputId)}>Send now</Button>
         )}
@@ -62,13 +66,15 @@ function ChatWaitingMessage({ input, onSendNow, onWait, onCancel }) {
  * @param {(inputId: string) => void} [props.onSendNow]
  * @param {(inputId: string) => void} [props.onWait]
  * @param {(inputId: string) => void} [props.onCancel]
+ * @param {boolean} [props.unattended] the running turn is one nobody started
  */
-function ChatWaiting({ inputs, onSendNow, onWait, onCancel }) {
+function ChatWaiting({ inputs, onSendNow, onWait, onCancel, unattended }) {
   if (!inputs.length) return null;
   return (
     <>
       {inputs.map((input) => (
-        <ChatWaitingMessage key={input.inputId} input={input} onSendNow={onSendNow} onWait={onWait} onCancel={onCancel} />
+        <ChatWaitingMessage key={input.inputId} input={input} onSendNow={onSendNow} onWait={onWait} onCancel={onCancel}
+          unattended={unattended} />
       ))}
     </>
   );

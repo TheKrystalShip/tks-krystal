@@ -145,6 +145,22 @@ const CHAT_GREETINGS = [
   "Good to see you. What can I help with?",
   "What's on your mind?",
 ];
+
+/**
+ * The messages with the running answer marked as one nobody started; unchanged when `alone` is false or nothing runs.
+ * @param {import("./types.js").Message[]} messages
+ * @param {boolean} alone
+ * @returns {import("./types.js").Message[]}
+ */
+function markUnattended(messages, alone) {
+  if (!alone) return messages;
+  const at = messages.findIndex(m => m.live && m.role === "assistant");
+  if (at < 0 || messages[at].unattended) return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], unattended: true };
+  return out;
+}
+
 function pickGreeting() {
   return CHAT_GREETINGS[Math.floor(Math.random() * CHAT_GREETINGS.length)];
 }
@@ -807,6 +823,9 @@ function Chat({
   // it or queued for a turn of their own (`PendingInput[]`, oldest first). The inbox is the conversation's, so every
   // surface shows the same rows, and each changes them by asking the assistant.
   const [inboxes, setInboxes] = React.useState({});
+  // Each conversation's own rules, by conversation id (`ConversationRule[]`), read when it opens and kept by the event
+  // stream; a rule switched on one surface is switched on every one.
+  const [rulesBy, setRulesBy] = React.useState(/** @type {Record<string, import("./types.js").ConversationRule[]>} */ ({}));
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
@@ -820,6 +839,7 @@ function Chat({
       turnId: evt.turnId, conversationId: evt.conversationId, prompt: evt.prompt || "",
       startedBy: evt.startedBy || null, startedAt: evt.startedAt || null,
       queuedBehind: evt.queuedBehind || null, state: evt.queuedBehind ? "queued" : "running",
+      ...(evt.unattended === true ? { unattended: true } : {}),
     }]));
   }, []);
   // The turn that waited behind the one that ended begins.
@@ -870,6 +890,12 @@ function Chat({
       setInboxes(prev => ({ ...prev, [id]: Array.isArray(evt.inputs) ? evt.inputs : [] }));
       return;
     }
+    // A conversation's own rules changed on some surface. Nothing is drawn in the transcript for it: the drawer is
+    // where the rules stand.
+    if (evt.type === "conversation.rules" && typeof id === "string") {
+      setRulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.rules) ? evt.rules : [] }));
+      return;
+    }
 
     // ---- the turn frames: a turn on the conversation this surface is attached to ----
     if (evt.type === "turn.attach") {
@@ -879,8 +905,9 @@ function Chat({
       setLiveTurn({
         conversationId: id, turnId: evt.turnId, state: evt.state, queued: evt.queued || [],
       });
+      const alone = openTurnsRef.current.some(t => t.turnId === evt.turnId && t.unattended);
       setConvos(prev => prev.map(c =>
-        c.id === id ? { ...c, messages: scaffoldLiveTurn(c.messages, evt, profile) } : c));
+        c.id === id ? { ...c, messages: markUnattended(scaffoldLiveTurn(c.messages, evt, profile), alone) } : c));
       return;
     }
 
@@ -1023,6 +1050,8 @@ function Chat({
   // and it needs the CURRENT turn rather than the one captured when it was created.
   const liveTurnRef = React.useRef(liveTurn);
   liveTurnRef.current = liveTurn;
+  const openTurnsRef = React.useRef(openTurns);
+  openTurnsRef.current = openTurns;
 
   // A reconnected stream knows nothing about the gap it was down for, so the listing is re-read: it
   // restates every conversation's switches, and its turn counts are what say whether a transcript
@@ -1036,7 +1065,11 @@ function Chat({
     const client = clientFor(assistantHost.id);
     if (typeof client.turns !== "function") return;
     client.turns().then(
-      (list) => setOpenTurns(list.map(t => ({ ...t, state: t.queuedBehind ? "queued" : (t.state || "running") }))),
+      // A turn nobody started stays marked so when the listing does not say it, as its `turn.started` did.
+      (list) => setOpenTurns(prev => list.map(t => ({
+        ...t, state: t.queuedBehind ? "queued" : (t.state || "running"),
+        ...(t.unattended || prev.some(p => p.turnId === t.turnId && p.unattended) ? { unattended: true } : {}),
+      }))),
       () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
@@ -1075,13 +1108,18 @@ function Chat({
       ...c,
       messages: [...c.messages.filter(m => !m.live),
         { role: "user", content: want.prompt, ts: began, live: true },
-        { role: "assistant", content: "", live: true, startedAt: began }],
+        { role: "assistant", content: "", live: true, startedAt: began, ...(want.unattended ? { unattended: true } : {}) }],
     })));
     client.follow(want.turnId, {
       signal: ctrl.signal,
       onEvent: (ev) => {
-        // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap.
-        if (ev.type === "turn.admitted" || ev.type === "audio.delta" || ev.type === "log.gap") return;
+        // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap. Its start says
+        // whether nobody started it, which its answer says too.
+        if (ev.type === "turn.admitted") {
+          if (ev.unattended) setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: markUnattended(c.messages, true) } : c)));
+          return;
+        }
+        if (ev.type === "audio.delta" || ev.type === "log.gap") return;
         setConvos(prev => prev.map(c =>
           c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
       },
@@ -1113,6 +1151,21 @@ function Chat({
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
   }, [activeId, inboxRead, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+
+  // The open conversation's own rules, read when it opens and whenever the stream may have missed a change to them. A
+  // client without the routes offers no rules.
+  const rulesClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
+  const offersRules = !!(rulesClient && typeof rulesClient.conversationRules === "function"
+    && typeof rulesClient.setConversationRule === "function");
+  React.useEffect(() => {
+    if (!activeId || !offersRules) return undefined;
+    const ctrl = new AbortController();
+    rulesClient.conversationRules(activeId, { signal: ctrl.signal })
+      .then(rules => setRulesBy(prev => ({ ...prev, [activeId]: rules })))
+      .catch(() => {});
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
+  }, [activeId, inboxRead, offersRules, assistantHost && assistantHost.id]);
 
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
@@ -1693,16 +1746,24 @@ function Chat({
   const statusOf = (id) => {
     const held = (inboxes[id] || []).length;
     if (asking[id] && asking[id].length) return { kind: "asks", words: "Waiting on you" };
-    if (turnRunningOn(id)) return { kind: "working", words: "Working" + (held ? " \u00b7 " + held + " waiting" : "") };
+    if (turnRunningOn(id)) {
+      const alone = openTurns.some(t => t.conversationId === id && t.state === "running" && t.unattended);
+      return { kind: "working", words: (alone ? "On its own" : "Working") + (held ? " \u00b7 " + held + " waiting" : "") };
+    }
     if (held) return { kind: "waiting", words: held + " waiting" };
     if (unread[id]) return { kind: "new", words: "New answer" };
     if (endedBadly[id]) return { kind: "bad", words: endedBadly[id] === "interrupted" ? "Cut off" : "Failed" };
     return null;
   };
 
+  // Whether the run working on the open conversation is one nobody started: a message sent meanwhile waits for it.
+  const runUnattended = turnRunning && (openHere.some(t => t.state === "running" && t.unattended)
+    || !!(active && active.messages.some(m => m.live && m.role === "assistant" && m.unattended)));
+
   // What may be done with a message the inbox holds, from the drawer and from under its bubble.
   const heldInbox = {
     inputs: inboxHere,
+    unattended: runUnattended,
     onSendNow: (inputId) => changeInput(inputId, "steer"),
     onWait: (inputId) => changeInput(inputId, "queue"),
     onCancel: cancelInput,
@@ -2070,7 +2131,37 @@ function Chat({
   };
   const [changesOpen, setChangesOpen] = React.useState(false);
   const [changesAt, setChangesAt] = React.useState(null);
-  const openChangesAt = (m) => { setChangesAt(m.cmdId); setChangesOpen(true); };
+  // The composer's Rules here button opened the drawer at the rules, which stand there until it closes.
+  const [rulesAsked, setRulesAsked] = React.useState(false);
+  const openChangesAt = (m) => { setChangesAt(m.cmdId); setRulesAsked(false); setChangesOpen(true); };
+  const openRules = () => { setChangesAt(null); setRulesAsked(true); setChangesOpen(true); };
+  const onDockOpenChange = React.useCallback((open) => {
+    setChangesOpen(open);
+    if (!open) setRulesAsked(false);
+  }, []);
+
+  // Why a rule's last change did not go through, by permission, in the open conversation.
+  const [ruleFailed, setRuleFailed] = React.useState(/** @type {Record<string, string>} */ ({}));
+  React.useEffect(() => { setRuleFailed({}); setRulesAsked(false); }, [activeId]);
+  // A rule applies as it is switched; a change that does not go through puts the switch back and says so in its row.
+  const setRule = (permission, allowed) => {
+    const convId = activeId;
+    if (!convId || !offersRules) return;
+    const put = (to) => setRulesBy(prev => ({
+      ...prev, [convId]: (prev[convId] || []).map(r => (r.permission === permission ? { ...r, allowed: to } : r)),
+    }));
+    put(allowed);
+    setRuleFailed(prev => { const { [permission]: _, ...rest } = prev; return rest; });
+    rulesClient.setConversationRule(convId, permission, allowed)
+      .then(rules => setRulesBy(prev => ({ ...prev, [convId]: rules })))
+      .catch((e) => {
+        put(!allowed);
+        const why = e && e.userMessage ? e.userMessage : null;
+        setRuleFailed(prev => ({ ...prev, [permission]: "Not changed" + (why ? ": " + why : "") }));
+      });
+  };
+  const rulesHere = activeId && offersRules ? rulesBy[activeId] || null : null;
+  const dockRules = rulesHere ? { rules: rulesHere, onSet: setRule, failed: ruleFailed, asked: rulesAsked } : undefined;
 
   // Send the person's answers to the questions just asked, as the next turn of the conversation.
   const answerQuestions = (_msg, answers) => {
@@ -2689,7 +2780,8 @@ function Chat({
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
               onContinue={() => send("Continue")}
-              waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel} />
+              waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
+              unattended={runUnattended} />
           )}
         </div>
 
@@ -2711,8 +2803,8 @@ function Chat({
               the todo list, and the changes and pictures that wait on the person. */}
           {active && (
             <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
-              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={setChangesOpen} at={changesAt}
-              pictures={dockPictures} todos={todoList} held={heldInbox} />
+              onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={onDockOpenChange} at={changesAt}
+              pictures={dockPictures} todos={todoList} held={heldInbox} rules={dockRules} />
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">
@@ -2778,6 +2870,11 @@ function Chat({
                       {handsFree && <i className="k-chat-composer__dot" />}
                     </span>
                   </div>
+                )}
+                {/* The conversation's own rules stand in the drawer; this opens it at them. */}
+                {dockRules && (
+                  <IconButton icon="shield-question" label="Rules here" title="Rules here" variant="ghost" size="sm"
+                    aria-haspopup="dialog" aria-expanded={changesOpen && rulesAsked} onClick={openRules} />
                 )}
                 <span className="k-chat-composer__bar-spacer"></span>
                 {!busy && !input.trim() && attached.length === 0 && assistantUsable && (

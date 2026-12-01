@@ -42,10 +42,29 @@ const HELD = [
   { inputId: "in3", delivery: "queue", text: "here are the crash logs", messageId: "m4", attachments: 2, createdAt: "2026-12-01T10:00:09Z" },
 ];
 
+// The conversation's own rules, as the assistant lists them: the permissions the product asks about, then every ask.
+const RULES = [
+  { permission: "server.update", title: "Update servers", allowed: true },
+  { permission: "server.lifecycle", title: "Restart servers", allowed: true },
+  { permission: "server.files", title: "Edit server files", allowed: false },
+  { permission: "*", title: "", allowed: false },
+];
+
+// A run nobody started, with a step the rules let run and a waiting message.
+const ALONE = {
+  role: "assistant", content: "", live: true, unattended: true, startedAt: 0,
+  tools: [
+    { id: "x1", tool: "update_server", label: "Updated terraria", values: ["terraria"], cls: "write", state: "done", summary: "", outcome: "1.4.4.9", allowedHere: true },
+    { id: "x2", tool: "update_server", label: "Updating valheim", values: ["valheim"], cls: "write", state: "pending" },
+  ],
+};
+
 /** The drawer where it stands, on a stand-in for the composer's box, with the inbox's messages also under the thread. */
-function Drawer({ todos, inputs = [], open: startOpen, height = 360 }) {
+function Drawer({ todos, inputs = [], rules: startRules, open: startOpen, asked, answer, height = 360 }) {
   const [held, setHeld] = React.useState(inputs);
   const [open, setOpen] = React.useState(!!startOpen);
+  const [rules, setRules] = React.useState(startRules || null);
+  const onSet = (permission, allowed) => setRules((r) => r.map((x) => (x.permission === permission ? { ...x, allowed } : x)));
   const change = (inputId, delivery) => setHeld((h) => h.map((i) => (i.inputId === inputId ? { ...i, delivery } : i)));
   const handlers = {
     inputs: held,
@@ -56,12 +75,15 @@ function Drawer({ todos, inputs = [], open: startOpen, height = 360 }) {
   return (
     <div className="k-chat-main" style={{ height, maxWidth: 760 }}>
       <div className="k-chat-scroll">
-        <ChatThread messages={[{ role: "user", content: "check my servers" }, { role: "assistant", content: "Checking them now.", live: true }]}
-          assistantName="KGSM" waiting={held} onSendNow={handlers.onSendNow} onWait={handlers.onWait} onCancelInput={handlers.onCancel} />
+        <ChatThread messages={[{ role: "user", content: answer ? "Update every server that has an update" : "check my servers" },
+          answer || { role: "assistant", content: "Checking them now.", live: true }]}
+          assistantName="KGSM" waiting={held} onSendNow={handlers.onSendNow} onWait={handlers.onWait} onCancelInput={handlers.onCancel}
+          unattended={!!(answer && answer.unattended)} />
       </div>
       <div className="k-chat-composer">
         <ChatChangesDock changes={[]} onKeep={() => {}} onUndo={() => {}} open={open} onOpenChange={setOpen}
-          todos={todos} held={handlers} />
+          todos={todos} held={{ ...handlers, unattended: !!(answer && answer.unattended) }}
+          rules={rules ? { rules, onSet, asked: !!asked && open } : undefined} />
         <div className="k-chat-composer__box" style={{ padding: "12px 14px", color: "var(--fg-3)", fontSize: 14 }}>Message the assistant</div>
       </div>
     </div>
@@ -70,7 +92,7 @@ function Drawer({ todos, inputs = [], open: startOpen, height = 360 }) {
 
 export default function ChatTodosSection() {
   return (
-    <Section id="chat-todos" title="The drawer: messages and the todo list">
+    <Section id="chat-todos" title="The drawer: messages, the todo list and the rules here">
       <Sub title="One message waiting for the answer: drawn under the answer with Send now, and on the drawer's bar">
         <Drawer inputs={HELD.slice(0, 1)} />
       </Sub>
@@ -82,6 +104,15 @@ export default function ChatTodosSection() {
       </Sub>
       <Sub title="A finished list">
         <Drawer todos={FINISHED} />
+      </Sub>
+      <Sub title="Rules here, opened from the composer's button: a switch per rule, applied as it is switched">
+        <Drawer rules={RULES.map((r) => ({ ...r, allowed: false }))} open asked height={520} />
+      </Sub>
+      <Sub title="Rules allowed, closed: the bar counts them beside what else it holds">
+        <Drawer rules={RULES} todos={WORKING} />
+      </Sub>
+      <Sub title="A run nobody started: one tag on its answer, a step the rules allowed, and a message waiting for the run">
+        <Drawer rules={RULES} answer={ALONE} inputs={HELD.slice(0, 1)} height={440} />
       </Sub>
       <Sub title="The calls in the answer's Activity list: one line each, a call's chevron opens that call's list (a turn of six updates)">
         <div style={{ maxWidth: 560 }}>

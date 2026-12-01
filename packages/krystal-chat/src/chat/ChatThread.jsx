@@ -89,11 +89,12 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle"]);
  * @param {(inputId: string) => void} [props.onSendNow] Sends a waiting message into the running answer.
  * @param {(inputId: string) => void} [props.onWait] Has a message sent now wait for the answer instead.
  * @param {(inputId: string) => void} [props.onCancelInput] Cancels a waiting message.
+ * @param {boolean} [props.unattended] The running turn is one nobody started, which a waiting message waits for.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
-  onContinue, waiting, onSendNow, onWait, onCancelInput,
+  onContinue, waiting, onSendNow, onWait, onCancelInput, unattended,
 }) {
   const onRows = changesOnRows(messages);
   // Questions are answerable while they are the last thing said: once the person has written
@@ -187,7 +188,7 @@ function ChatThread({
     <div className="k-chat-thread">
       {out}
       {waiting && waiting.length > 0 && (
-        <ChatWaiting inputs={waiting} onSendNow={onSendNow} onWait={onWait} onCancel={onCancelInput} />
+        <ChatWaiting inputs={waiting} onSendNow={onSendNow} onWait={onWait} onCancel={onCancelInput} unattended={unattended} />
       )}
     </div>
   );

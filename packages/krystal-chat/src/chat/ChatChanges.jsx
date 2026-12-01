@@ -12,11 +12,15 @@
 // pictures, and the sheet holds a row for each picture (a thumbnail, its prompt and meta, Keep, Discard and
 // the one button that opens the form on its job) under the changes, with the kept ones folded below.
 //
+// The conversation's own rules stand in the same dock, last: one switch per permission the product asks about, then
+// one for every ask in the conversation, each applied as it is switched. Closed, the bar counts the ones allowed; the
+// dock stands while any is allowed, or while the composer's Rules here button holds it open.
+//
 // The chat's words for a change are its own; what a change is called comes from the caller as
 // `title`, with `marks`, the argument values in it (the subject, the target) drawn in bold.
 
 import React from "react";
-import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, useDockDrag } from "@thekrystalship/krystal";
+import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
 import { canSteer, heldWords } from "./ChatInbox.jsx";
 import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
 import { ChatDiff } from "./ChatDiff.jsx";
@@ -176,7 +180,57 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * @property {(inputId: string) => void} onSendNow Sends a waiting message into the running answer.
  * @property {(inputId: string) => void} onWait Has a message sent now wait for the answer instead.
  * @property {(inputId: string) => void} onCancel Cancels a held message.
+ * @property {boolean} [unattended] The running turn is one nobody started, which a waiting message waits for.
  */
+
+/**
+ * The conversation's own rules, as the drawer offers them.
+ * @typedef {object} DockRules
+ * @property {import("./types.js").ConversationRule[]} rules The permissions the product asks about, in its order, then `*`.
+ * @property {(permission: string, allowed: boolean) => void} onSet Allows one rule or takes it back.
+ * @property {Record<string, string>} [failed] Why a rule's last change did not go through, by permission.
+ * @property {boolean} [asked] The person opened the drawer at this section, which stands until the drawer closes even with no rule allowed.
+ */
+
+/** The permission that stands for every ask in the conversation. */
+const EVERY_ASK = "*";
+
+/**
+ * What the bar says of the rules allowed, or null when none is.
+ * @param {import("./types.js").ConversationRule[]} rules
+ * @returns {string | null}
+ */
+function rulesWords(rules) {
+  if (rules.some((r) => r.permission === EVERY_ASK && r.allowed)) return "Every ask allowed here";
+  const n = rules.filter((r) => r.permission !== EVERY_ASK && r.allowed).length;
+  return n ? n + (n === 1 ? " rule" : " rules") + " here" : null;
+}
+
+/**
+ * One rule's row: what it lets happen, what happens otherwise, and its switch.
+ * @param {object} props
+ * @param {import("./types.js").ConversationRule} props.rule
+ * @param {DockRules} props.rules
+ */
+function RuleRow({ rule, rules }) {
+  const every = rule.permission === EVERY_ASK;
+  const title = every ? "Allow every ask in this conversation" : rule.title;
+  const failed = rules.failed && rules.failed[rule.permission];
+  const sub = failed || (every ? "Nothing here waits for you" : rule.allowed ? null : "Otherwise asks you each time");
+  return (
+    <div className="k-chat-changes__row k-chat-changes__rule">
+      <span className="k-chat-changes__titles">
+        <span className="k-chat-changes__rule-title">{title}</span>
+        {sub && (
+          <span className={"k-chat-changes__rule-sub" + (failed ? " k-chat-changes__rule-sub--error" : "")} role={failed ? "alert" : undefined}>
+            {sub}
+          </span>
+        )}
+      </span>
+      <Toggle on={rule.allowed} label={title} onChange={(next) => rules.onSet(rule.permission, next)} />
+    </div>
+  );
+}
 
 /**
  * The drawer joined to the top of the composer's box, the one thing that stands over the composer: the conversation's
@@ -193,21 +247,24 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * @param {DockPictures} [props.pictures] The pictures the assistant drew that wait on the person.
  * @param {DockHeld} [props.held] The conversation's held messages and what may be done with them.
  * @param {import("./types.js").TodoItem[] | null} [props.todos] The assistant's todo list, its newest `todowrite`; null or absent when it has none.
+ * @param {DockRules} [props.rules] The conversation's own rules; absent where the assistant offers none.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
   const undecided = items.filter((c) => c.standing === "undecided");
   const drawn = pictures ? pictures.undecided : [];
   const inputs = held ? held.inputs : [];
   const list = todos && todos.length ? todos : null;
+  const ruled = !!rules && (rules.asked || !!rulesWords(rules.rules));
   const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0
-    || inputs.length > 0 || !!list;
+    || inputs.length > 0 || !!list || ruled;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
-    open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list} />;
+    open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list}
+    rules={ruled ? rules : null} />;
 }
 
 /**
@@ -284,8 +341,9 @@ function PictureRow({ image, pictures, decided }) {
  * @param {DockPictures} [props.pictures]
  * @param {DockHeld} [props.held]
  * @param {import("./types.js").TodoItem[] | null} [props.todos]
+ * @param {DockRules | null} [props.rules] The rules, when the dock shows them.
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -351,20 +409,22 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     return () => document.removeEventListener("keydown", escape);
   }, [open, onOpenChange]);
 
-  // Opened, focus goes to the change it opened at, else the first; closed, focus that was in the sheet
-  // returns to the row.
+  // Opened, focus goes to the change it opened at, or to the rules when it was opened at them, else the first;
+  // closed, focus that was in the sheet returns to the row.
   const shown = open && drag.live;
+  const atRules = !!(rules && rules.asked);
   React.useEffect(() => {
     const sheet = drag.panel.current;
     if (!shown || !sheet) return;
     const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
+      || (atRules && sheet.querySelector("[data-rules]"))
       || sheet.querySelector("[data-input]") || sheet.querySelector("[data-change]") || sheet.querySelector("[data-picture]");
     if (!item) return;
     // Only the sheet's body scrolls to it; the page stays where it is.
     const body = drag.body.current;
     if (body) body.scrollTop += item.getBoundingClientRect().top - body.getBoundingClientRect().top;
     item.focus({ preventScroll: true });
-  }, [shown, at, drag.panel, drag.body]);
+  }, [shown, at, atRules, drag.panel, drag.body]);
   const wasOpen = React.useRef(open);
   if (wasOpen.current && !open) {
     const sheet = drag.panel.current;
@@ -414,8 +474,10 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const finished = todos ? todosFinished(todos) : false;
   const hasChanges = count > 0 || items.some((c) => c.standing === "deciding");
   const hasPictures = pictureCount > 0;
+  const ruleWords = rules ? rulesWords(rules.rules) : null;
   // The kinds the drawer holds now, in the sheet's order.
-  const kinds = [inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes", hasPictures && "Pictures"].filter(Boolean);
+  const kinds = [inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes", hasPictures && "Pictures",
+    !!rules && "Rules here"].filter(Boolean);
   const heading = kinds.length === 0 ? "Changes" : kinds.length === 1 ? kinds[0]
     : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1].toLowerCase();
   // Labels over the sections once the sheet holds more than one kind.
@@ -427,6 +489,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     inputs.length > 0 && inputs.length + " waiting",
     todos && todoOutcome(todos),
     waits > 0 && waits + " undecided",
+    rules && (kinds.length === 1 ? "In this conversation, whoever is watching" : ruleWords),
   ].filter(Boolean);
   const decided = items.filter((c) => c.standing !== "undecided" && c.standing !== "deciding");
   const waiting = items.filter((c) => c.standing === "undecided" || c.standing === "deciding");
@@ -480,6 +543,13 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
               {kept && <span className="k-chat-changes__retention">{count > 0 ? kept.replace("removed in ", "") : kept}</span>}
             </>
           )}
+          {rules && (inputs.length > 0 || todos || count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {rules && (
+            <>
+              <span className="k-chat-change__pen"><Icon name="shield-check" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{ruleWords || "Rules here"}</span>
+            </>
+          )}
         </button>
         <span className="k-chat-changes__actions">
           {waits > 0 ? both : lone && lone.delivery !== "steer" && canSteer(lone) && held
@@ -517,7 +587,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                           </span>
                           <span className="k-chat-changes__titles">
                             <span className="k-chat-change__path">
-                              {"Yours · " + heldWords(input).toLowerCase()
+                              {"Yours · " + heldWords(input, held && held.unattended).toLowerCase()
                                 + (input.attachments ? " · " + input.attachments + (input.attachments === 1 ? " file" : " files") : "")}
                             </span>
                             <span className="k-chat-change__title">{input.text}</span>
@@ -576,6 +646,19 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                 <>
                   {sections && <p className="k-chat-changes__section">Pictures</p>}
                   {drawn.map((image) => <PictureRow key={image.id} image={image} pictures={pictures} decided={false} />)}
+                </>
+              )}
+              {rules && (
+                <>
+                  {sections && (
+                    <p className="k-chat-changes__section">
+                      Rules here
+                      <span className="k-chat-changes__section-sub">In this conversation, whoever is watching</span>
+                    </p>
+                  )}
+                  <div className="k-chat-changes__item k-chat-changes__rules" data-rules="" tabIndex={-1} role="group" aria-label="Rules here">
+                    {rules.rules.map((rule) => <RuleRow key={rule.permission} rule={rule} rules={rules} />)}
+                  </div>
                 </>
               )}
               {sections && (decided.length > 0 || keptPictures.length > 0) && <p className="k-chat-changes__section">Decided</p>}

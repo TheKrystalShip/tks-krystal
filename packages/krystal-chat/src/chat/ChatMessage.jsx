@@ -9,11 +9,12 @@
 // `lead` marks the first assistant entry of a run — consecutive assistant-side entries with no message
 // from the person between them — and only that one carries the assistant's mark and name. A turn that
 // failed (`error`) says so in a warning line under whatever it had already written; `errorText` is the
-// reason, and without one the content is the reason.
+// reason, and without one the content is the reason. An answer nobody started (`unattended`: a schedule's wake, an
+// event) carries one "On its own" tag at its head, and nothing else of it changes.
 
 import React from "react";
 
-import { Button } from "@thekrystalship/krystal";
+import { Button, Pill } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
@@ -149,6 +150,7 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, onRate
           <span className="k-chat-turn__name">{assistantName}</span>
         </div>
       )}
+      {msg.unattended && <div className="k-chat-turn__alone"><Pill size="sm">On its own</Pill></div>}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}

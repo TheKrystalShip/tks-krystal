@@ -22,7 +22,7 @@ export {};
  * @property {number} [usedTokens] tokens the conversation occupies in it
  */
 
-/** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number }} TurnAdmittedFrame */
+/** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number, unattended?: boolean }} TurnAdmittedFrame `unattended` marks a turn nobody started: a schedule's wake or an event. It stays unattended until it ends. */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
@@ -31,7 +31,7 @@ export {};
 /** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
 /** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame */
 /** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
-/** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean }} ToolResultFrame */
+/** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean, allowedHere?: boolean }} ToolResultFrame `allowedHere` marks a call the conversation's own rules let run without asking. */
 /** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
 /** @typedef {{ type: "tool.confirmation", seq?: number, callId?: string | number, tool?: string, confirmation: Confirmation }} ToolConfirmationFrame */
 /** @typedef {{ type: "question", seq?: number, callId?: string | number, questions: Question[] }} QuestionFrame */
@@ -135,10 +135,20 @@ export {};
 // ---------- the event stream ----------
 
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
-/** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null }} EventTurnStarted */
+/** @typedef {{ type: "turn.started", seq?: number, origin?: string, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean }} EventTurnStarted `unattended` marks a turn nobody started; absent reads as a turn a person started. */
 /** @typedef {{ type: "turn.ended", seq?: number, origin?: string, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted" }} EventTurnEnded */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, origin?: string, conversationId: string, reason?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, origin?: string, conversationId: string, think: boolean }} EventSwitches */
+/** @typedef {{ type: "conversation.rules", seq?: number, origin?: string, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
+/**
+ * One of a conversation's own rules: a permission the product asks about by default, allowed in this conversation or
+ * not. `permission` is `*` with an empty `title` for every ask in the conversation.
+ * @typedef {object} ConversationRule
+ * @property {string} permission
+ * @property {string} title what the rule lets happen, as a person reads it
+ * @property {boolean} allowed
+ * @property {string} [changedAt] when it was last allowed or taken back
+ */
 /** @typedef {{ type: "confirmation.pending", seq?: number, origin?: string, conversationId: string, confirmation: Confirmation }} EventConfirmationPending */
 /** @typedef {{ type: "confirmation.running", seq?: number, origin?: string, conversationId: string, handle: string }} EventConfirmationRunning */
 /** @typedef {{ type: "confirmation.resolved", seq?: number, origin?: string, conversationId: string, handle: string, resolution: Resolution }} EventConfirmationResolved */
@@ -146,7 +156,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventConfirmationPending
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame) & { origin?: string }} EventFrame
  */
 
@@ -219,7 +229,7 @@ export {};
  * How an ask ended, as a stored call keeps it.
  * @typedef {object} StoredPermission
  * @property {PermissionRequest} request
- * @property {"once" | "always" | "reject"} reply
+ * @property {"once" | "always" | "reject" | "here"} reply `here` when the conversation's own rules let the call run and nobody was asked
  * @property {string} [message] what the person wrote with a rejection
  */
 
@@ -283,6 +293,7 @@ export {};
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {{ gate: "todo" | "verify", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
+ * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
  */
 
 /**
@@ -319,6 +330,7 @@ export {};
  * @property {string | null} [startedAt]
  * @property {"running" | "queued"} state
  * @property {string | null} [queuedBehind]
+ * @property {boolean} [unattended] a turn nobody started, as its `turn.started` said
  */
 
 /**
@@ -519,6 +531,7 @@ export {};
  * @property {number} [durationMs] how long the call ran
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer
  * @property {TodoItem[]} [todos] the whole todo list a finished `todowrite` call left; an empty one cleared it
+ * @property {boolean} [allowedHere] the conversation's own rules let the call run without asking
  */
 
 /**
@@ -680,6 +693,7 @@ export {};
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
  * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
+ * @property {boolean} [unattended] an answer nobody started: a schedule's wake or an event
  * @property {"stopped" | "cutoff" | "capHit"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off, or it stopped itself
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends
@@ -952,6 +966,8 @@ export {};
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
  * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} changeInput switches a held message between steering the running turn and waiting for a turn of its own
  * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is
+ * @property {(id: string, opts?: CallOptions) => Promise<ConversationRule[]>} [conversationRules] a conversation's own rules, in the product's order with `*` last; a client without it offers no Rules here
+ * @property {(id: string, permission: string, allowed: boolean) => Promise<ConversationRule[]>} [setConversationRule] allows one of a conversation's rules or takes it back, answered with the whole list
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once

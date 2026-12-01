@@ -442,6 +442,36 @@
   color: var(--danger-fg);
 }
 
+/* ---- the conversation's own rules: one row per rule, a switch at its end ---- */
+.k-chat-changes__rules .k-chat-changes__row + .k-chat-changes__row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-changes__rule {
+  min-height: 44px;
+  padding-right: 10px;
+}
+
+.k-chat-changes__rule-title {
+  font-size: 13px;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
+.k-chat-changes__rule-sub {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.k-chat-changes__rule-sub--error {
+  color: var(--danger-fg);
+}
+
+.k-chat-changes__section-sub {
+  display: block;
+  font-weight: 400;
+}
+
 /* What a decided one came to, under its folded head: a failure's reason in the danger colour. */
 .k-chat-changes__outcome {
   margin: 0;
