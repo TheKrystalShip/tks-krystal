@@ -26,9 +26,12 @@ export {};
 /**
  * What started a turn nobody started, or what a message the inbox holds comes from.
  * @typedef {object} TurnSource
- * @property {string} kind `schedule` for a schedule's wake, `event` for an event's
- * @property {string} [id] the schedule's or subscription's id
- * @property {string} [title] what the schedule is called, or the event type's title
+ * @property {string} kind `schedule` for a schedule's wake, `event` for an event's, `subagent` for the task a sub-agent's conversation was given by its parent, `subagent-report` for the report a sub-agent sent its parent
+ * @property {string} [id] the schedule's or subscription's id; a sub-agent's task names its parent's conversation, and its report the sub-agent's
+ * @property {string} [title] what the schedule is called, or the event type's title; a sub-agent's description
+ * @property {boolean} [attended] on a sub-agent's task and report, whether a person follows the work
+ * @property {string} [text] on a sub-agent's task, the prompt its parent gave it; on its report, its whole last answer, or why it failed or was stopped
+ * @property {string[]} [told] on a sub-agent's report, what the person wrote to the sub-agent since its last report, each message as they wrote it
  */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
@@ -72,7 +75,7 @@ export {};
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one, whose text is the schedule's prompt. */
-/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
+/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad" | "done", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
 /** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
@@ -182,6 +185,49 @@ export {};
  * @property {(schedule: ScheduleInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
  * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused schedule; absent where the site gave none
  */
+/**
+ * What the chat reads of a sub-agent (wire contract §4.2): a child conversation of the same agent. `prompt` and
+ * `parentTitle` are on the sub-agent's own history only; `asked` is on the card of a follow-up call only.
+ * @typedef {object} SubagentInfo
+ * @property {string} id the sub-agent's conversation id
+ * @property {string} parentId the conversation that started it
+ * @property {string} [parentTitle]
+ * @property {string} description a short label of the task
+ * @property {string} [prompt] the task as the assistant wrote it
+ * @property {"working" | "waiting" | "reported" | "failed" | "stopped"} state
+ * @property {number} [step] the step its run is on, while it works or waits
+ * @property {number} [maxSteps] the most steps a run may take
+ * @property {boolean} [followUp] it works again after a report or a stop
+ * @property {string} [turnId] the turn of its running call, which Stop ends and an ask is answered in
+ * @property {PermissionRequest} [ask] what a call of its run asks the person, while it waits
+ * @property {string} [reason] why it failed
+ * @property {string} createdAt
+ * @property {string} [reportedAt]
+ * @property {string} [stoppedAt]
+ * @property {boolean} [parentTold] the parent was told of the stop: the person stopped it alone
+ * @property {boolean} [unattended]
+ * @property {string} [asked] on the card of a follow-up call, what the assistant asked it again
+ */
+/** @typedef {{ type: "subagents.updated", seq?: number, conversationId: string, subagents: SubagentInfo[] }} EventSubagents A conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent. */
+/**
+ * A `subagent` call as its row keeps it.
+ * @typedef {object} SubagentCall
+ * @property {string} prompt what the assistant asked
+ * @property {string} description the label the assistant gave the task
+ * @property {boolean} again the call is a follow-up to a sub-agent it started
+ * @property {SubagentInfo} [card] the sub-agent as it stood when the call returned
+ */
+/**
+ * What the chat may do with the sub-agents in a conversation: read each as it stands now, open its conversation, stop
+ * it, and answer an ask it waits on.
+ * @typedef {object} SubagentHandle
+ * @property {(sub: SubagentInfo) => SubagentInfo} current the sub-agent as the conversation's list now holds it
+ * @property {SubagentInfo[]} asking the sub-agents that wait on the person, with the ask each waits on
+ * @property {string} [parentTitle] on a sub-agent's own conversation, the title of the conversation that started it
+ * @property {(sub: SubagentInfo) => void} [onOpen] opens its conversation
+ * @property {(sub: SubagentInfo) => Promise<unknown>} [onStop] ends its run; its parent is told
+ * @property {(msg: Message, reply: "once" | "always" | "reject", message?: string) => unknown} [onReply] answers the ask it waits on, on the ask's own route
+ */
 /** @typedef {{ type: "events.updated", seq?: number, conversationId?: string, subscriptions: EventSubscriptionInfo[] }} EventEvents A conversation's event subscriptions changed, or an occurrence came; it carries the conversation's whole list, removed ones included (absent `conversationId`: the person's standing ones that have no conversation). */
 /**
  * One occurrence of an event subscription, or a gap in what the server held: `woke` (the conversation's inbox took it),
@@ -218,7 +264,7 @@ export {};
  * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused subscription; absent where the site gave none
  */
 /** @typedef {{ type: "turn.ended", seq?: number, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean, notifyAfter?: string }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`; `notifyAfter` is when its notification is held until, for the person's quiet hours. */
-/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback", branchedFrom?: BranchedFrom }} EventConversation */
+/** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback" | "reviewed", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "conversation.switches", seq?: number, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "conversation.rules", seq?: number, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
 /**
@@ -237,7 +283,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventEvents | EventConfirmationPending
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventSubagents | EventEvents | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame)} EventFrame
  */
 
@@ -253,6 +299,9 @@ export {};
  * @property {number} turnCount
  * @property {boolean} think
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of; absent on a conversation that is not a branch
+ * @property {SubagentInfo} [subagent] what this conversation is as a sub-agent, without its `prompt`; absent on a conversation that is not one
+ * @property {number} [subagentsWorking] the sub-agents of this conversation that work or wait on the person
+ * @property {boolean} [subagentAsking] one of them has an ask waiting
  */
 
 /**
@@ -386,8 +435,9 @@ export {};
 /**
  * One entry of a conversation's history: a turn, a checkpoint, or a notice the harness tells the person.
  * @typedef {object} HistoryEntry
- * @property {"turn" | "checkpoint" | "notice"} [kind]
+ * @property {"turn" | "checkpoint" | "notice" | "review"} [kind]
  * @property {string} [notice] the line told, on a notice
+ * @property {{ remembered: ReviewedLine[], forgotten: ReviewedLine[] }} [review] what a memory review of the conversation wrote, on a review
  * @property {TurnRecord} [turn]
  * @property {string} [startedAt]
  * @property {string} [createdAt]
@@ -406,6 +456,8 @@ export {};
  * @property {CommandProposedFrame[]} [pending]
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
  * @property {BranchTo[]} [branches] this conversation's own branches that are not deleted, oldest first
+ * @property {SubagentInfo} [subagent] on a sub-agent's own conversation, what it is, with its `prompt` and its parent's title
+ * @property {SubagentInfo[]} [subagents] this conversation's sub-agents, oldest first
  */
 
 /**
@@ -499,7 +551,32 @@ export {};
  * @property {string} [writtenAt]
  * @property {"person" | "conversation" | "you"} [source] `you` is read as `person`
  * @property {string} [plugin]
+ * @property {MemorySource} [from] the message or result that showed a line the assistant saved; absent on one written by hand
  */
+
+/**
+ * Where a memory line came from.
+ * @typedef {object} MemorySource
+ * @property {"message" | "result"} kind a message of the person, or the result of a call
+ * @property {string} at when it was sent or written, an ISO string
+ * @property {number} [recordId] the history entry that holds it
+ * @property {string} [messageId] the id the message was sent with
+ * @property {string} [title] the call a result is of
+ */
+
+/**
+ * One line a memory review wrote or removed.
+ * @typedef {object} ReviewedLine
+ * @property {string} key the memory's key
+ * @property {string} text
+ * @property {MemorySource} [from]
+ */
+
+/**
+ * What the chat may do with the memory review lines it draws: forget a line it remembered, and open the memory page.
+ * @typedef {object} ReviewHandle
+ * @property {(line: ReviewedLine) => Promise<unknown>} [onForget] removes the memory the line wrote, through the memory route; rejects with a sentence
+ * @property {() => void} [onOpenMemories] opens the memory page
 
 /** @typedef {{ maxPerPerson: number, maxSummaryLength: number, maxBodyLength: number }} MemoryLimits */
 
@@ -663,6 +740,7 @@ export {};
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer
  * @property {TodoItem[]} [todos] the whole todo list a finished `todowrite` call left; an empty one cleared it
  * @property {boolean} [allowedHere] the conversation's own rules let the call run without asking
+ * @property {SubagentCall} [subagent] on a `subagent` call, what it asked and the sub-agent it started
  */
 
 /**
@@ -811,7 +889,7 @@ export {};
  * - `commandHelp`, `commandTools`: the cards `/help` and `/tools` leave: `commands`, `tools`.
  *
  * @typedef {object} Message
- * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `ask`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `commandHelp`, `commandTools`, or a product's own
+ * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `ask`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `review`, `commandHelp`, `commandTools`, or a product's own
  * @property {string} [content] the entry's text
  * @property {number} [ts] epoch ms
  * @property {number | string} [at] epoch ms, or an ISO string as a stored entry carries it
@@ -828,6 +906,9 @@ export {};
  * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
  * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
  * @property {EventSubscriptionInfo[]} [subscriptions] the event subscriptions an answer's calls made, drawn as cards under it
+ * @property {SubagentInfo[]} [subagents] the sub-agents an answer's calls started, drawn as cards under it and read live
+ * @property {ReviewedLine[]} [remembered] on a `review` entry, what a memory review wrote down
+ * @property {ReviewedLine[]} [forgotten] on a `review` entry, what a memory review removed
  * @property {boolean} [silent] an unattended answer that had nothing to tell the person; the transcript folds it into a quiet line
  * @property {"stopped" | "cutoff" | "capHit" | "unfinished"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off (it can be continued), it stopped part-way (it can be resumed), or it stopped itself
  * @property {boolean} [continues] an answer that carries on a cut-off one: the person said nothing, so no message of theirs stands before it
@@ -907,6 +988,9 @@ export {};
  * @property {boolean} [loaded] whether the transcript has been fetched
  * @property {boolean} [stale] whether the transcript is known to be behind
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
+ * @property {SubagentInfo} [subagent] what this conversation is as a sub-agent; absent on a conversation that is not one
+ * @property {number} [subagentsWorking] the sub-agents of this conversation that work or wait on the person
+ * @property {boolean} [subagentAsking] one of them has an ask waiting
  */
 
 /**

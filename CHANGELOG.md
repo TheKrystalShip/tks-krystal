@@ -1,5 +1,20 @@
 # Changelog
 
+## [23.1.0]
+
+### Added
+- **Sub-agents in the chat.** A `subagent` call is a rail line ("Asked a sub-agent: …", "Asked … again: …", a refused
+  call with its reason) and a card with Open and Stop whose state (working with its step, waiting on the person with the
+  ask's title, reported, failed, stopped, working again) is kept live by `subagents.updated`. A report is a row "Report
+  from …" with what the person told the sub-agent above its answer. A sub-agent's ask is drawn in the parent as
+  "… asks" and answered on the ask route. A sub-agent's own view has its parent's name over its title, a Sub-agent tag,
+  its task as "From the assistant in …", "Reported to …" and "Stopped by you; … is told", and the composer's "Message
+  this sub-agent". The conversation list nests sub-agents under their parent with each one's state; the parent counts
+  its working sub-agents and is marked while one has an ask waiting.
+- **The memory review.** A `review` history entry is one line, "Remembered N things[ and forgot M] from this
+  conversation", whose Review opens each line with its source ("From your message at …", "From the result of … at …")
+  and Forget by its key. The memory pages show a line's source.
+
 ## [23.0.1]
 
 ### Added

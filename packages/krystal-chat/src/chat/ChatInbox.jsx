@@ -46,13 +46,14 @@ function heldWords(input, unattended = false) {
  * @param {(inputId: string) => void} [props.onWait]
  * @param {(inputId: string) => void} [props.onCancel]
  * @param {boolean} [props.unattended] the running turn is one nobody started
+ * @param {string} [props.parentTitle] on a sub-agent's own conversation, the title of the conversation that started it
  */
-function ChatWaitingMessage({ input, onSendNow, onWait, onCancel, unattended }) {
+function ChatWaitingMessage({ input, onSendNow, onWait, onCancel, unattended, parentTitle }) {
   const steering = input.delivery === "steer";
   return (
     <div className={"k-chat-turn k-chat-turn--held" + (input.source ? "" : " k-chat-turn--user")}>
       {input.source
-        ? <ChatWakeSource source={input.source} text={input.text} held />
+        ? <ChatWakeSource source={input.source} text={input.text} held parentTitle={parentTitle} />
         : <div className="k-chat-turn__bubble"><div className="k-chat-turn__said">{renderMarkdown(input.text)}</div></div>}
       <div className="k-chat-turn__held" role="status">
         <Icon name={steering ? "corner-down-right" : "clock"} size={12} strokeWidth={2} />
@@ -79,14 +80,15 @@ function ChatWaitingMessage({ input, onSendNow, onWait, onCancel, unattended }) 
  * @param {(inputId: string) => void} [props.onWait]
  * @param {(inputId: string) => void} [props.onCancel]
  * @param {boolean} [props.unattended] the running turn is one nobody started
+ * @param {string} [props.parentTitle] on a sub-agent's own conversation, the title of the conversation that started it
  */
-function ChatWaiting({ inputs, onSendNow, onWait, onCancel, unattended }) {
+function ChatWaiting({ inputs, onSendNow, onWait, onCancel, unattended, parentTitle }) {
   if (!inputs.length) return null;
   return (
     <>
       {inputs.map((input) => (
         <ChatWaitingMessage key={input.inputId} input={input} onSendNow={onSendNow} onWait={onWait} onCancel={onCancel}
-          unattended={unattended} />
+          unattended={unattended} parentTitle={parentTitle} />
       ))}
     </>
   );

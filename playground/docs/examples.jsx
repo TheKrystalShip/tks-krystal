@@ -84,6 +84,7 @@ export const EXAMPLES = {
   "chat-changes": fromSection("chat-changes"),
   "chat-todos": fromSection("chat-todos"),
   "chat-schedules": fromSection("chat-schedules"),
+  "chat-subagents": fromSection("chat-subagents"),
   "chat-asks": fromSection("chat-asks"),
   "chat-pictures": fromSection("chat-pictures"),
   "chat-branches": fromSection("chat-branches"),

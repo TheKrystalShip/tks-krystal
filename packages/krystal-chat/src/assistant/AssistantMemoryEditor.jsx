@@ -3,6 +3,7 @@ import { Button } from "@thekrystalship/krystal";
 import { Field, Input, Textarea } from "@thekrystalship/krystal";
 import { Notice } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
+import { memorySourceWords } from "../chat/memories.js";
 
 // AssistantMemoryEditor — reading one memory in full and correcting it, in the place of the list it
 // was opened from. Opened by AssistantMemory for an existing memory or for a new one; the chat's header
@@ -105,7 +106,9 @@ function AssistantMemoryEditor({
           ? "The assistant reads the summary back at the start of every later conversation."
           : byPerson
             ? "You wrote this one."
-            : "The assistant wrote this one down during a conversation. Correcting it makes it yours."}
+            : "The assistant wrote this one down during a conversation."
+              + (memorySourceWords(memory.from) ? " " + memorySourceWords(memory.from) + "." : "")
+              + " Correcting it makes it yours."}
       </p>
 
       {isNew ? (

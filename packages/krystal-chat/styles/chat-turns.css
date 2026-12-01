@@ -942,4 +942,12 @@ span.k-chat-attachment--sent {
   text-align: center;
 }
 
+/* A call that handed work to a sub-agent reads as the words it asked, held to two lines; the whole prompt is its title. */
+.k-chat-activity__label--asked {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 }

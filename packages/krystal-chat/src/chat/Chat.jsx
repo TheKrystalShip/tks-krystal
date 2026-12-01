@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@thekrystalship/krystal";
-import { Button, IconButton } from "@thekrystalship/krystal";
+import { Button, IconButton, Pill } from "@thekrystalship/krystal";
 import { ConfirmDialog, Notice } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
@@ -38,6 +38,7 @@ import { AssistantEvents } from "../assistant/AssistantEvents.jsx";
 import { ChatSchedulesButton } from "./ChatSchedules.jsx";
 import { ChatEventsButton } from "./ChatEventSubscriptions.jsx";
 import { scheduleNotes } from "./schedules.js";
+import { isSubagent, subagentAsks, subagentNotes, subagentStatus } from "./subagents.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
 import { ChatThread } from "./ChatThread.jsx";
@@ -436,6 +437,8 @@ function Chat({
   const storageKey = conversationsKey(user && user.userId, assistantHost && assistantHost.id);
   React.useEffect(() => { removeStrays(); }, []);
   const [convos, setConvos]     = React.useState(() => loadConversations(storageKey));
+  const convosRef = React.useRef(convos);
+  convosRef.current = convos;
   const [activeId, setActiveId] = React.useState(() => loadConversations(storageKey)[0]?.id || null);
   const [heldKey, setHeldKey]   = React.useState(storageKey);
   if (heldKey !== storageKey) {
@@ -852,6 +855,11 @@ function Chat({
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
   const [asking, setAsking] = React.useState(/** @type {Record<string, string[]>} */ ({}));
+  // Each conversation's sub-agents by conversation id, read with the conversation and kept by the event stream, which
+  // tells where they all stand on every change.
+  const [subagentsBy, setSubagentsBy] = React.useState(/** @type {Record<string, import("./types.js").SubagentInfo[]>} */ ({}));
+  const subagentsByRef = React.useRef(subagentsBy);
+  subagentsByRef.current = subagentsBy;
   const [unread, setUnread] = React.useState(/** @type {Record<string, boolean>} */ ({}));
   const [endedBadly, setEndedBadly] = React.useState(/** @type {Record<string, string>} */ ({}));
   const activeIdRef = React.useRef(activeId);
@@ -927,6 +935,26 @@ function Chat({
     if (evt.type === "schedules.updated" && typeof id === "string") {
       setSchedulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.schedules) ? evt.schedules : [] }));
       setSchedulesSeen(n => n + 1);
+      return;
+    }
+    // A conversation's sub-agents moved: its cards, the asks they wait on and the rows of the list follow. The parent's
+    // row counts the ones that work or wait, and each sub-agent's own row carries its state; one the list has not met
+    // yet is read in.
+    if (evt.type === "subagents.updated" && typeof id === "string") {
+      const list = Array.isArray(evt.subagents) ? evt.subagents.filter(isSubagent) : [];
+      setSubagentsBy(prev => ({ ...prev, [id]: list }));
+      setConvos(prev => {
+        const byId = new Map(list.map(s => [s.id, s]));
+        return prev.map(c => {
+          if (c.id === id) {
+            const live = list.filter(s => s.state === "working" || s.state === "waiting");
+            return { ...c, subagentsWorking: live.length, subagentAsking: list.some(s => s.state === "waiting" && !!s.ask) };
+          }
+          const s = byId.get(c.id);
+          return s ? { ...c, subagent: { ...c.subagent, ...s } } : c;
+        });
+      });
+      if (list.some(s => !convosRef.current.some(c => c.id === s.id))) loadServerHistoryLater();
       return;
     }
     // The person's event subscriptions changed or an occurrence came: the Events view reads its list again, and a
@@ -1259,16 +1287,24 @@ function Chat({
     const wantsHistory = (c.remote && !c.loaded && !(c.messages && c.messages.length > 0))
       || (c.stale && !busy);
     const wantsSwitches = typeof c.think !== "boolean";
-    if (!wantsHistory && !wantsSwitches) return;
+    // Its sub-agents are read with it, once, and kept by the event stream after.
+    const wantsSubagents = !!c.remote && !(c.id in subagentsByRef.current);
+    if (!wantsHistory && !wantsSwitches && !wantsSubagents) return;
 
     let cancelled = false;
     clientFor(assistantHost.id).conversation(c.id).then(
       (data) => {
         if (cancelled) return;
+        if (data && Array.isArray(data.subagents)) {
+          setSubagentsBy(prev => ({ ...prev, [c.id]: data.subagents.filter(isSubagent) }));
+        } else {
+          setSubagentsBy(prev => ({ ...prev, [c.id]: [] }));
+        }
         setConvos(prev => prev.map((x) => {
           if (x.id !== c.id) return x;
           const next = { ...x, think: !!(data && data.think) };
           if (data && data.branchedFrom) next.branchedFrom = data.branchedFrom;
+          if (data && data.subagent) next.subagent = data.subagent;
           return wantsHistory
             ? { ...next, messages: scaffoldConversation(data, profile), loaded: true, stale: false }
             : next;
@@ -1783,12 +1819,18 @@ function Chat({
   /** @param {string} id @returns {import("./types.js").ConversationStatus | null} */
   const statusOf = (id) => {
     const held = (inboxes[id] || []).length;
+    // A sub-agent's row says what its card says; a parent's counts the sub-agents that work or wait, and is marked while
+    // one has an ask waiting.
+    const sub = subagentStatus(convos.find(c => c.id === id) || {});
     if (asking[id] && asking[id].length) return { kind: "asks", words: "Waiting on you" };
+    if (sub && sub.kind === "asks") return sub;
     if (turnRunningOn(id)) {
       const alone = openTurns.some(t => t.conversationId === id && t.state === "running" && t.unattended);
-      return { kind: "working", words: (alone ? "On its own" : "Working") + (held ? " \u00b7 " + held + " waiting" : "") };
+      const kids = sub && !convos.find(c => c.id === id)?.subagent ? sub.words.slice("Working".length) : "";
+      return { kind: "working", words: (alone ? "On its own" : "Working") + kids + (held ? " \u00b7 " + held + " waiting" : "") };
     }
     if (held) return { kind: "waiting", words: held + " waiting" };
+    if (sub) return sub;
     if (unread[id]) return { kind: "new", words: "New answer" };
     if (endedBadly[id]) return { kind: "bad", words: endedBadly[id] === "interrupted" ? "Cut off" : "Failed" };
     return null;
@@ -2502,6 +2544,41 @@ function Chat({
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
   const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
   const openEvents = offersEventList ? () => setPanel({ view: "events" }) : null;
+
+  // The sub-agents of the open conversation, and what its cards and asks may do. On a sub-agent's own conversation the
+  // handle also names the conversation that started it, and the header, the composer and the thread's last lines say so.
+  const subsHere = (activeId && subagentsBy[activeId]) || [];
+  const childOf = active && active.subagent ? active.subagent : null;
+  const parentOfChild = childOf ? convos.find(c => c.id === childOf.parentId) : null;
+  const parentTitle = childOf ? childOf.parentTitle || (parentOfChild ? conversationTitle(parentOfChild) : undefined) : undefined;
+  const subClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
+  // The ask a sub-agent waits on is answered where any ask is, on the turn it waits in; the card then drops it without
+  // waiting for the stream to say so.
+  const replySubagentAsk = (msg, reply, message) => {
+    const convId = activeId;
+    return Promise.resolve(replyAsk(msg, reply, message)).then(() => {
+      setSubagentsBy(prev => ({
+        ...prev,
+        [convId]: (prev[convId] || []).map(s => (s.ask && s.ask.requestId === msg.requestId ? { ...s, state: "working", ask: undefined } : s)),
+      }));
+    });
+  };
+  const subagentHandle = {
+    current: (s) => (subagentsBy[s.parentId] || []).find(x => x.id === s.id) || s,
+    asking: subagentAsks(subsHere),
+    parentTitle,
+    onOpen: (s) => openConversationFromInbox(s.id),
+    onStop: subClient && typeof subClient.stopTurn === "function" ? (s) => subClient.stopTurn(s.turnId) : undefined,
+    onReply: subClient ? replySubagentAsk : undefined,
+  };
+  const notesWithSubagent = childOf && parentTitle
+    ? notesHere.concat(subagentNotes(childOf, parentTitle)).sort((a, b) => a.at - b.at) : notesHere;
+
+  // What a memory review of the conversation remembered may be forgotten from its lines, by the key each names, through
+  // the memory route. Without the call, a transcript under review and an assistant that cannot be reached leave the
+  // lines only read.
+  const memoryReview = subClient && typeof subClient.deleteMemory === "function"
+    ? { onForget: (line) => subClient.deleteMemory(line.key), onOpenMemories: openMemory || undefined } : undefined;
   const panelTitle = !panel ? null
     : panel.view === "about" ? "About you"
     : panel.view === "skills" ? "Skills"
@@ -2759,15 +2836,24 @@ function Chat({
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
               onClick={() => setPanel(panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
+          ) : !empty && childOf ? (
+            <IconButton icon="arrow-left" label={parentTitle ? "Back to " + parentTitle : "Back"} variant="ghost" size="sm"
+              className="k-chat-head__back" onClick={() => openConversationFromInbox(childOf.parentId)} />
           ) : !empty && (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm"
               className="k-chat-head__back" onClick={backToStart} />
           )}
           {panel ? (
             <span className="k-chat-head__title">{panelTitle}</span>
+          ) : childOf ? (
+            <span className="k-chat-head__title k-chat-head__title--child" title={conversationTitle(active)}>
+              {parentTitle && <span className="k-chat-head__parent">{parentTitle + " \u203a"}</span>}
+              <span className="k-chat-head__name">{conversationTitle(active)}</span>
+            </span>
           ) : (
             <span className="k-chat-head__title" title={conversationTitle(active)}>{conversationTitle(active)}</span>
           )}
+          {!panel && childOf && <Pill size="sm" className="k-chat-head__tag">Sub-agent</Pill>}
           {!panel && schedulesHere && <ChatSchedulesButton schedules={schedulesHere} onRemove={removeSchedule} onSignIn={onSignIn} />}
           {!panel && eventsHere && <ChatEventsButton subscriptions={eventsHere} onRemove={removeEventSubscription} onSignIn={onSignIn} />}
           {conn.tone !== "online" && (
@@ -2867,7 +2953,8 @@ function Chat({
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
-              schedules={scheduleHandle} events={eventHandle} notes={notesHere}
+              schedules={scheduleHandle} events={eventHandle} notes={notesWithSubagent}
+              subagents={subagentHandle} review={memoryReview}
               onEdit={canBranch ? startEdit : undefined} onRetry={canBranch ? retry : undefined}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
@@ -2919,9 +3006,10 @@ function Chat({
                 ref={taRef}
                 rows={1}
                 value={input}
-                placeholder={commandCatalog.length > 0
-                  ? ["Message the assistant \u00b7 / for commands", "Message the assistant"]
-                  : "Message the assistant"}
+                placeholder={childOf ? "Message this sub-agent"
+                  : commandCatalog.length > 0
+                    ? ["Message the assistant \u00b7 / for commands", "Message the assistant"]
+                    : "Message the assistant"}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown} />
               <ChatCommandMenu
@@ -2985,6 +3073,7 @@ function Chat({
             </div>
           )}
           {empty && assistantHost && <p className="k-chat-composer__note">{CHAT_PRIVACY_NOTICE}</p>}
+          {childOf && parentTitle && <p className="k-chat-composer__note">{parentTitle + " hears what you said in its next report"}</p>}
           {branchAsk && (
             <ConfirmDialog title="Send in a new chat?" confirm="Send in a new chat" busyLabel="Starting"
               onConfirm={confirmBranch} onClose={() => setBranchAsk(null)}>

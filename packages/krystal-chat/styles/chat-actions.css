@@ -626,4 +626,124 @@ button.k-chat-change__head:focus-visible {
   color: var(--fg-1);
   overflow-wrap: anywhere;
 }
+
+/* ---- a sub-agent that waits on the person, asked in the parent: who asks, over the ask's own card ---- */
+.k-chat-subask {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-chat-subask__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  color: var(--fg-2);
+}
+
+/* ---- a sub-agent's report and its task, in the source's card ---- */
+.k-chat-source--subagent .k-chat-source__text > :first-child {
+  margin-top: 0;
+}
+
+.k-chat-source--subagent .k-chat-source__text > :last-child {
+  margin-bottom: 0;
+}
+
+/* What the person wrote to the sub-agent since its last report, ahead of its answer. */
+.k-chat-source__told {
+  font-size: 12px;
+  line-height: var(--lh-snug);
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+
+.k-chat-source__told-list {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+/* ---- what a memory review wrote, opened from its event line ---- */
+.k-chat-review {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+}
+
+.k-chat-review__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.k-chat-review__title {
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--fg-2);
+}
+
+.k-chat-review__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-chat-review__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.k-chat-review__line + .k-chat-review__line {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-review__tile {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--fg-2);
+}
+
+.k-chat-review__words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.k-chat-review__text {
+  font-size: 13px;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
+.k-chat-review__source {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.k-chat-review__source--error {
+  color: var(--danger-fg);
+}
+
+/* A line the review removed stays readable, struck through. */
+.k-chat-review__line--forgot .k-chat-review__text {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
 }

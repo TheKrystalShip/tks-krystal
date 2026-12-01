@@ -1287,4 +1287,9 @@
     height: auto;
   }
 }
+
+/* A sub-agent that reported or was stopped: finished work, not a thing to attend to. */
+.k-chat-status--done {
+  color: var(--fg-3);
+}
 }

@@ -5,6 +5,7 @@ import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
 import { fmtRelative } from "@thekrystalship/krystal";
 import { AssistantMemoryEditor } from "./AssistantMemoryEditor.jsx";
+import { memorySourceWords } from "../chat/memories.js";
 
 // AssistantMemory — what the assistant has written down about you, and the one place to correct it,
 // drawn by the chat in its own panel: the list, written by the assistant or by you, each opened in
@@ -186,6 +187,7 @@ function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEdit
                 <span className="k-settings-value k-settings-value--mono">{m.key}</span>
                 {" · " + (byPerson(m) ? "Written by you" : "Learned in a conversation")}
                 {" · " + written(m.writtenAt)}
+                {memorySourceWords(m.from) ? " · " + memorySourceWords(m.from) : ""}
                 {m.body ? " · has a longer note" : ""}
               </>
             )}

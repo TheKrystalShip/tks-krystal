@@ -23,6 +23,12 @@ export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictu
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";
 export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource } from "./chat/ChatSchedules.jsx";
 export { ChatEventSubscriptionCard, ChatEventsButton, ChatSilentNote } from "./chat/ChatEventSubscriptions.jsx";
+export { ChatSubagentAsk, ChatSubagentCard, ChatSubagentSource } from "./chat/ChatSubagents.jsx";
+export {
+  SUBAGENT_TOOL, isSubagent, subagentState, subagentStatus, subagentNotes, sourceText,
+} from "./chat/subagents.js";
+export { ChatReview } from "./chat/ChatReview.jsx";
+export { memorySourceWords, reviewWords } from "./chat/memories.js";
 export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventLine, eventLastRunWords } from "./chat/events.js";
 export {
   SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, schedulePaused, scheduleLine, scheduleNotes,
@@ -34,6 +40,7 @@ export {
 export { isChange, changeStanding, changeWords, numberedDiff, editTotals, holdsAfter } from "./chat/changes.js";
 export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge } from "./chat/ChatCard.jsx";
 export { ChatBranchMarker } from "./chat/ChatBranch.jsx";
+export { ChatHistory, ConversationStatus } from "./chat/ChatHistory.jsx";
 export { ChatMessage } from "./chat/ChatMessage.jsx";
 export { ChatThread } from "./chat/ChatThread.jsx";
 export { ChatMessageAttachments, ComposerAttachments, ChatLightbox } from "./chat/ChatAttachments.jsx";

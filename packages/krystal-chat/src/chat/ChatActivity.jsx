@@ -22,6 +22,10 @@
 // A call the conversation's own rules let run without asking says so after its outcome, " · allowed here", so a change
 // nobody was asked about is never silent.
 //
+// A call that handed work to a sub-agent reads "Asked a sub-agent: the prompt" (a follow-up, "Asked Backups again: the
+// prompt"), and one that was refused "Could not ask a sub-agent" with its reason after it; the sub-agent itself is a
+// card under the answer.
+//
 // A call to the todo tool is a row like any other, compact: its title and what it left ("2 of 4 done"),
 // opening to that call's list. The calls are counted on the folded line as list updates, however many
 // the turn made, and the list itself stands in the drawer over the composer (ChatChangesDock).
@@ -42,6 +46,7 @@ import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { SCHEDULE_TOOLS } from "./schedules.js";
+import { subagentRowWords } from "./subagents.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -90,8 +95,10 @@ function summarize(thought, tools, changes) {
   const edits = [];
   let drew = 0;
   let listed = 0;
+  let handed = 0;
   for (const t of tools) {
     if (t.skill) continue;
+    if (t.subagent) { if (t.state === "done") handed++; continue; }
     if (t.tool === TODOWRITE) { listed++; continue; }
     // A picture is counted as drawn, not as a change.
     if (t.tool === GENERATE_IMAGE) { if (t.state === "done") drew++; continue; }
@@ -103,6 +110,7 @@ function summarize(thought, tools, changes) {
   for (const [[one, many], n] of counts) parts.push(parts.length ? plural(n, one, many) : "Used " + plural(n, one, many));
   if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
   if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
+  if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   return { words: parts.join(" · "), failed, edits: made };
@@ -175,6 +183,7 @@ function RowMark({ row, standing }) {
   if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
+  if (row.subagent) return <Icon name="git-fork" size={11} strokeWidth={2.2} />;
   return <Icon name="check" size={11} strokeWidth={2.4} />;
 }
 
@@ -216,12 +225,15 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
   const summary = row.summary || "";
   // What stands on the row after the title: the tool's own outcome, else a text short enough to.
   const todos = row.todos && row.todos.length ? row.todos : null;
-  const inline = row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
+  const handed = !!row.subagent;
+  // A refused sub-agent call says why on its row; a call that went through has nothing more to read.
+  const inline = handed ? (failed && summary ? summary : null)
+    : row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded. A schedule the
   // assistant could not make says why whole, since the refusal is what the person needs to read.
-  const reason = failed && summary && (isShort(summary) || SCHEDULE_TOOLS.has(row.tool)) ? summary : null;
+  const reason = !handed && failed && summary && (isShort(summary) || SCHEDULE_TOOLS.has(row.tool)) ? summary : null;
   // The todo list is the call's own text: its list opens in place of what the model read.
-  const folded = edits.length || row.todos ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
+  const folded = edits.length || row.todos || handed ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
   const foldable = edits.length > 0 || !!folded || !!todos;
   // A decided change's own words under the row: why it failed, or what undoing it left.
   const changeNote = change && (standing === "failed" || standing === "undone") && change.outcome ? change.outcome : null;
@@ -244,6 +256,8 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
               <span className="k-chat-activity__label">
                 {"Skill "}<b className="k-chat-activity__value">{skillTitle(row.skill.name)}</b>
               </span>
+            ) : handed ? (
+              <span className="k-chat-activity__label k-chat-activity__label--asked" title={row.subagent.prompt}>{subagentRowWords(row)}</span>
             ) : (
               <Title label={row.label} values={row.values} />
             )}

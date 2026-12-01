@@ -27,6 +27,9 @@
 // between turns: ahead of the first turn that began after it, and after the last turn when none did, so no line
 // parts a turn's message from its answer. A run nobody started that had nothing to tell (`silent`) is not drawn as a
 // turn: consecutive ones are one quiet line that counts them.
+//
+// A sub-agent that waits on the person has its ask drawn after the thread ("{description} asks"), answered through the
+// sub-agent handle; a memory review's entry is its event line with the lines it wrote (ChatReview).
 
 import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
 import { ChatWaiting } from "./ChatInbox.jsx";
@@ -36,6 +39,8 @@ import { ChatQuestions } from "./ChatQuestions.jsx";
 import { ChatAsk } from "./ChatAsk.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
 import { ChatScheduleNote } from "./ChatSchedules.jsx";
+import { ChatSubagentAsk } from "./ChatSubagents.jsx";
+import { ChatReview } from "./ChatReview.jsx";
 import { ChatSilentNote } from "./ChatEventSubscriptions.jsx";
 import { silentRuns } from "./silent.js";
 import { askedBy } from "./conversation.js";
@@ -103,12 +108,14 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {boolean} [props.unattended] The running turn is one nobody started, which a waiting message waits for.
  * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answers' schedule cards read and may do.
  * @param {import("./types.js").EventHandle} [props.events] What the answers' event subscription cards read and may do.
+ * @param {import("./types.js").SubagentHandle} [props.subagents] What the answers' sub-agent cards read and may do, and the sub-agents whose asks wait on the person.
+ * @param {import("./types.js").ReviewHandle} [props.review] What the lines of a memory review may do.
  * @param {import("./types.js").ScheduleNote[]} [props.notes] What the conversation's schedules did without waking the model, oldest first, each placed by its time between turns.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onEdit, onRetry, editingIndex = null, onOpenConversation, onOpenChange,
-  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, notes,
+  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, subagents, review, notes,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -150,7 +157,7 @@ function ChatThread({
     return (
       <ChatMessage key={i} msg={m} lead={lead} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
-        pictures={pictures} schedules={schedules} events={events}
+        pictures={pictures} schedules={schedules} events={events} subagents={subagents}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
@@ -208,6 +215,8 @@ function ChatThread({
               open={!!onAnswer && m.state === "open" && i > lastUser} />
         : m.role === "ask"
           ? askEntry(m, i)
+        : m.role === "review"
+          ? <ChatReview key={i} msg={m} review={review} />
 
         : m.role === "verify"
           ? <ChatVerify key={i} msg={m} />
@@ -224,8 +233,12 @@ function ChatThread({
   return (
     <div className="k-chat-thread">
       {out}
+      {subagents && subagents.asking.map((sub) => (
+        <ChatSubagentAsk key={sub.id + ":" + sub.ask.requestId} sub={sub} onReply={subagents.onReply} askView={askView} onSignIn={onSignIn} />
+      ))}
       {waiting && waiting.length > 0 && (
-        <ChatWaiting inputs={waiting} onSendNow={onSendNow} onWait={onWait} onCancel={onCancelInput} unattended={unattended} />
+        <ChatWaiting inputs={waiting} onSendNow={onSendNow} onWait={onWait} onCancel={onCancelInput} unattended={unattended}
+          parentTitle={subagents && subagents.parentTitle} />
       )}
     </div>
   );

@@ -32,6 +32,7 @@ import {
 import { TODOWRITE, todosOf } from "./todos.js";
 import { SCHEDULE_CREATE, SCHEDULE_TOOLS, isSchedule } from "./schedules.js";
 import { EVENT_SUBSCRIBE, EVENT_TOOLS, isEventSubscription } from "./events.js";
+import { SUBAGENT_TOOL, isSubagent, subagentCallOf, subagentsMade } from "./subagents.js";
 
 // What a conversation with nothing said in it is called.
 //
@@ -354,6 +355,7 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
   if (tool === USE_SKILL && args && typeof args.name === "string" && args.name) {
     row.skill = { name: args.name, file: typeof args.file === "string" && args.file ? args.file : null };
   }
+  if (tool === SUBAGENT_TOOL) row.subagent = subagentCallOf(args);
   return row;
 }
 
@@ -373,6 +375,8 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
   // The todo tool's result is the whole list as the call left it; a call that failed left none.
   const todos = row.tool === TODOWRITE && settled.state === "done" ? todosOf(result) : null;
   if (todos) settled.todos = todos;
+  // A call that handed work to a sub-agent keeps the sub-agent as it stood then, which its row names.
+  if (row.subagent && isSubagent(result)) settled.subagent = { ...row.subagent, card: result };
   return settled;
 }
 
@@ -386,6 +390,15 @@ function settledBy(ev) {
     id: ev.callId, tool: ev.tool, summary: ev.text || "", outcome: ev.outcome, result: ev.card, durationMs: ev.durationMs,
     isError: ev.type === "tool.failed", refused: ev.refused === true, allowedHere: ev.allowedHere === true,
   };
+}
+
+/**
+ * An answer's sub-agents with `sub` among them: a follow-up goes to the card of the call that started the child.
+ * @param {import("./types.js").SubagentInfo[] | undefined} list
+ * @param {import("./types.js").SubagentInfo} sub
+ */
+function withSubagent(list, sub) {
+  return (list || []).some(x => x.id === sub.id) ? list : [...(list || []), sub];
 }
 
 /**
@@ -672,6 +685,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
         msgs[lastIdx] = next;
         break;
       }
+      // A sub-agent the assistant started is a card of the chat's own, read live; a follow-up adds none.
+      if (res.tool === SUBAGENT_TOOL) {
+        if (isSubagent(res.result) && !res.result.asked) next = { ...next, subagents: withSubagent(bubble.subagents, res.result) };
+        msgs[lastIdx] = next;
+        break;
+      }
       // The same holds for an event subscription.
       if (EVENT_TOOLS.has(res.tool)) {
         if (res.tool === EVENT_SUBSCRIBE && isEventSubscription(res.result)) next = { ...next, subscriptions: withSubscription(bubble.subscriptions, res.result) };
@@ -925,6 +944,15 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       if (e.notice) out.push({ role: "notice", label: e.notice, at: e.createdAt });
       return;
     }
+    // What a memory review of the conversation remembered and forgot, as one line that opens the lines with their sources.
+    if (e.kind === "review") {
+      const review = e.review || { remembered: [], forgotten: [] };
+      const lines = (list) => (Array.isArray(list) ? list : []).map(l => (l.from ? { key: l.key, text: l.text || "", from: l.from } : { key: l.key, text: l.text || "" }));
+      const remembered = lines(review.remembered);
+      const forgotten = lines(review.forgotten);
+      if (remembered.length || forgotten.length) out.push({ role: "review", id: "review:" + ei, remembered, forgotten, at: e.createdAt });
+      return;
+    }
     const t = e.turn;
     if (!t) return;
     const userMsg = { role: "user", content: t.prompt || "" };
@@ -994,8 +1022,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (made.length) bubble.schedules = made;
     const followed = subscriptionsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (followed.length) bubble.subscriptions = followed;
+    const handed = subagentsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
+    if (handed.length) bubble.subagents = handed;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && tl.tool !== SUBAGENT_TOOL && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
@@ -1004,7 +1034,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     const asked = calls.map(c => ({ questions: questionsOf(c) })).filter(a => a.questions);
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !followed.length && !bubble.error
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !followed.length && !handed.length && !bubble.error
       && !bubble.steers && !bubble.ended;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(a => out.push(questionMessage(
@@ -1094,6 +1124,9 @@ function adoptServerConversation(s, hostId) {
     turns: typeof s.turnCount === "number" ? s.turnCount : undefined,
     think: typeof s.think === "boolean" ? s.think : undefined,
     branchedFrom: s.branchedFrom || undefined,
+    ...(s.subagent ? { subagent: s.subagent } : {}),
+    subagentsWorking: s.subagentsWorking || 0,
+    subagentAsking: s.subagentAsking === true,
     hostId,
     remote: true,
     loaded: false,
@@ -1109,8 +1142,8 @@ function adoptServerConversation(s, hostId) {
  */
 
 /**
- * The conversation list as it is drawn: each branch directly under the chat it came from, indented by
- * how far it is from the original. The list arrives newest activity first, and a family (an original
+ * The conversation list as it is drawn: each branch directly under the chat it came from and each sub-agent under the
+ * conversation that started it, indented by how far it is from the original. The list arrives newest activity first, and a family (an original
  * with everything branched from it) takes the place of its newest member, so a busy branch brings its
  * original up with it. A branch whose original is deleted or not in the list stands at the top level.
  * @param {import("./types.js").Conversation[]} convos
@@ -1123,7 +1156,9 @@ function groupConversations(convos) {
   const children = new Map();
   const roots = [];
   for (const c of convos) {
-    const parent = c.branchedFrom && !c.branchedFrom.deleted ? byId.get(c.branchedFrom.conversationId) : undefined;
+    // A sub-agent stands under the conversation that started it, a branch under the chat it came from.
+    const parent = c.subagent ? byId.get(c.subagent.parentId)
+      : c.branchedFrom && !c.branchedFrom.deleted ? byId.get(c.branchedFrom.conversationId) : undefined;
     if (parent && parent !== c) children.set(parent.id, (children.get(parent.id) || []).concat(c));
     else roots.push(c);
   }
@@ -1183,6 +1218,11 @@ function mergeServerConversations(local, serverList, hostId) {
       // names a conversation, and what is held here is only ever a record of what it last said.
       if (s.title) patch.title = s.title;
       if (s.branchedFrom) patch.branchedFrom = s.branchedFrom;
+      // A sub-agent's state and what a parent counts of its sub-agents are the assistant's, so they overwrite; the
+      // task and the parent's title, which only a conversation's own history carries, are kept.
+      if (s.subagent) patch.subagent = { ...existing.subagent, ...s.subagent };
+      patch.subagentsWorking = s.subagentsWorking || 0;
+      patch.subagentAsking = s.subagentAsking === true;
       if (!existing.hostId) patch.hostId = hostId;
       // When it was last spoken in OVERWRITES: the assistant holds every surface's turns, and this
       // browser only ever saw its own. A conversation carried on from a phone is stale here by

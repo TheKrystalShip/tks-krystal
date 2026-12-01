@@ -3,13 +3,15 @@
 // conversation with; once removed or over, the card says so in Remove's place and dims. The header's tag counts the
 // conversation's standing schedules and opens them, each with its last run and Remove. A schedule whose person's grant
 // has ended is Paused, says so in place of when it is next due, and offers Sign in again. A wake's message is the
-// schedule's prompt under "Schedule · {title}", drawn as its source rather than as the person's bubble, and what a
+// schedule's prompt under "Schedule · {title}", drawn as its source rather than as the person's bubble (a sub-agent's report and task are
+// drawn as theirs, ChatSubagents), and what a
 // schedule did without waking the model stands among the turns as a quiet line.
 
 import React from "react";
 import { Button, Icon, IconButton, Popover } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatEventRow, clockOf } from "./ChatMessageParts.jsx";
+import { ChatSubagentSource } from "./ChatSubagents.jsx";
 import { lastRunWords, pausedWords, scheduleEnd, scheduleIcon, scheduleLine, scheduleStanding, sourceWords, whenWords } from "./schedules.js";
 
 /**
@@ -142,8 +144,12 @@ function quotedOccurrence(text) {
  * @param {string} props.text The message: the schedule's prompt, or the event's occurrence.
  * @param {number | null} [props.at] When it arrived, epoch ms.
  * @param {boolean} [props.held] It waits in the conversation's inbox, not yet delivered.
+ * @param {string} [props.parentTitle] On a sub-agent's own conversation, the title of the conversation that started it.
  */
-function ChatWakeSource({ source, text, at, held = false }) {
+function ChatWakeSource({ source, text, at, held = false, parentTitle }) {
+  if (source.kind === "subagent" || source.kind === "subagent-report") {
+    return <ChatSubagentSource source={source} at={at} held={held} parentTitle={parentTitle} />;
+  }
   const time = at != null ? clockOf(at) : null;
   const quoted = source.kind === "event" ? quotedOccurrence(text) : null;
   return (

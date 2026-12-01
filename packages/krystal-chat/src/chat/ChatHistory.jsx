@@ -23,7 +23,7 @@ function ConversationStatus({ status, compact = false }) {
   if (!status) return null;
   const mark = status.kind === "working" ? <Spinner size={10} />
     : status.kind === "new" ? <span className="k-chat-status__dot" aria-hidden="true" />
-    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : "triangle-alert"} size={12} strokeWidth={2} />;
+    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : status.kind === "done" ? "check" : "triangle-alert"} size={12} strokeWidth={2} />;
   if (compact) {
     return (
       <span className={"k-chat-status k-chat-status--" + status.kind + " k-chat-status--compact"}

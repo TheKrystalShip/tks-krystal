@@ -1090,7 +1090,20 @@ the model (a check that skipped, folded into one line however many times it did;
 time; a removal) is a quiet line among the turns by its time (`ChatScheduleNote`). The options menu's Schedules page
 (`AssistantSchedules`) lists every standing one across conversations, each opening its conversation. A schedule whose
 person's grant has ended is Paused (its latest run is `suspended`): its card, its row and its quiet line say so in place
-of a time it is next due. A client without the three calls draws none of it. A conversation's event
+of a time it is next due. A client without the three calls draws none of it. A conversation's sub-agents
+(`subagent` calls, the conversation's `subagents`, followed on `subagents.updated`) are drawn where they matter: the call is a
+row of the answer's activity line ("Asked a sub-agent: the prompt", "Asked Backups again: the prompt", and a call refused at
+the cap "Could not ask a sub-agent" with its reason), and the sub-agent it started is a card under it that reads live
+(`ChatSubagentCard`: working with its step, waiting on you with the ask's title, reported, failed with why, stopped, working
+again after a follow-up; Open for its own conversation, Stop while it runs). An ask a sub-agent waits on is drawn in the
+parent as "{description} asks" over the ask card (`ChatSubagentAsk`) and answered on the ask's own route; the report is the
+parent's next input, "Report from {description}" with what you told the sub-agent above its whole answer
+(`ChatSubagentSource`). A sub-agent's own conversation names its parent over the title with a Sub-agent tag and a way back,
+quotes its task as "From the assistant in {parent}", says how it ended as a quiet line, and offers "Message this sub-agent";
+the conversation list nests each under its parent with its state, and a parent's row counts the ones that work. A memory
+review's entry is one event line, "Remembered 3 things and forgot 1 from this conversation", whose Review opens the lines
+with their sources and a Forget on each remembered one (`ChatReview`, through the `review` handle of `ChatThread`); a memory
+line the assistant saved shows its source ("From your message at 8:04 PM") on the memory page. A conversation's event
 subscriptions (`conversationEventSubscriptions`, `eventSubscriptions`, `removeEventSubscription`, followed on
 `events.updated`) are drawn the same way: the subscription an `event_subscribe` call made is a card under its answer
 (`ChatEventSubscriptionCard`: the event type's title, what it follows in words, its last run, Remove, or how it ended; the

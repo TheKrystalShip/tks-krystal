@@ -13,7 +13,8 @@
 // event) carries one "On its own" tag at its head, and nothing else of it changes; a schedule's wake also says so and that
 // the conversation's rules apply, and an event's wake says the same; the message of either is drawn as its source's
 // (ChatWakeSource), not as a bubble of the person's. The schedules and event subscriptions an answer's calls made are
-// cards under it, read as the conversation's list holds them now.
+// cards under it, read as the conversation's list holds them now. So are the sub-agents its calls started, which the
+// card reads live, opens and stops, and stands under the activity line, ahead of the answer.
 
 import React from "react";
 
@@ -29,6 +30,7 @@ import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
 import { ChatEventSubscriptionCard } from "./ChatEventSubscriptions.jsx";
+import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./schedules.js";
 import { isSilentReply } from "./silent.js";
 
@@ -151,7 +153,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, events, onRate, readOnlyFeedback, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -178,6 +180,11 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
         </div>
       )}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
+      {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
+      {msg.subagents && msg.subagents.map((s) => (
+        <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
+          onOpen={subagents && subagents.onOpen} onStop={subagents && subagents.onStop} />
+      ))}
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
       {answer && (early.length === steers.length
@@ -243,6 +250,7 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
  * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
  * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answer's schedule cards read and may do: each schedule as it stands now, and removing it.
  * @param {import("./types.js").EventHandle} [props.events] What the answer's event subscription cards read and may do: each subscription as it stands now, and removing it.
+ * @param {import("./types.js").SubagentHandle} [props.subagents] What the answer's sub-agent cards read and may do: each sub-agent as it stands now, opening it and stopping it; on a sub-agent's own conversation, its parent's title.
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again as a branch; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again as a branch; without it the answer has no Retry.
@@ -253,12 +261,14 @@ function AssistantTurn({ msg, assistantName, lead, renderCards, pictures, schedu
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
-  if (msg.role === "user" && msg.source) return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} />;
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+  if (msg.role === "user" && msg.source) {
+    return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
+  }
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onEdit={onEdit} editing={editing} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead}
-      renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
+      renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onRetry={onRetry}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange} />
   );
 }

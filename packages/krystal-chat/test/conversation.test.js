@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  NEW_CHAT_TITLE, adoptServerConversation, answersText, conversationTitle, mergeServerConversations,
+  NEW_CHAT_TITLE, adoptServerConversation, answersText, conversationTitle, groupConversations, mergeServerConversations,
   questionMessage, reduceTurnFrame, scaffoldConversation, scaffoldHistory, settleProposal,
   toolLabel, waitingProposal,
 } from "../src/chat/conversation.js";
+import { sourceText, subagentStatus } from "../src/chat/subagents.js";
 
 const bubble = (extra) => ({ role: "assistant", content: "", ...extra });
 const run = (messages, frames, profile) => frames.reduce((m, f) => reduceTurnFrame(m, f, profile), messages);
@@ -420,5 +421,123 @@ describe("small helpers", () => {
     const m = questionMessage({ questions: [{ question: "Q", options: [{ label: "A", description: "d" }], multiple: true, custom: false }] });
     expect(m.state).toBe("open");
     expect(m.questions[0]).toEqual({ question: "Q", header: null, options: [{ label: "A", description: "d" }], multiple: true, custom: false });
+  });
+});
+
+// ---------- sub-agents and the memory review ----------
+const SUB = {
+  id: "c2", parentId: "c1", description: "Backups", state: "working", step: 3, maxSteps: 20, createdAt: "2026-12-01T20:00:00Z",
+};
+const turnEntry = (turn, extra) => ({
+  kind: "turn", createdAt: "2026-12-01T20:21:05Z", startedAt: "2026-12-01T20:21:00Z", recordId: 7,
+  turn: { prompt: "", final: "ok", outcome: "ok", ...turn }, ...extra,
+});
+
+describe("a sub-agent's report as the parent's input", () => {
+  it("keeps the source, with its text and what the person told the sub-agent, on the message and the answer", () => {
+    const source = { kind: "subagent-report", id: "c2", title: "Backups", told: ["skip Ketchup, it is a test server"], text: "valheim has no backup in 9 days." };
+    const out = scaffoldHistory([turnEntry({
+      prompt: "<background-result>the model's own reading</background-result>", final: "Valheim needs a backup.", unattended: true, source,
+    })]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ role: "user", source });
+    expect(out[1]).toMatchObject({ role: "assistant", unattended: true, source });
+    expect(sourceText(out[0].source)).toBe("valheim has no backup in 9 days.");
+  });
+
+  it("reads a child's task from its source, and nothing from one that carries none", () => {
+    expect(sourceText({ kind: "subagent", id: "c1", title: "Backups", text: "check the backups" })).toBe("check the backups");
+    expect(sourceText({ kind: "subagent", id: "c1", title: "Backups" })).toBe("");
+  });
+});
+
+describe("the subagent call", () => {
+  const call = (card, args) => ({ tool: "subagent", arguments: args, summary: "The subagent is working in the background", card });
+
+  it("draws the sub-agent a call started as a card, and leaves it out of the product's cards", () => {
+    const adaptCard = vi.fn(() => ({ product: true }));
+    const out = scaffoldHistory([turnEntry({ tools: [
+      call(SUB, { agent: "general", description: "Backups", prompt: "check every server's backups" }),
+    ] })], { adaptCard });
+    expect(out[1].subagents).toEqual([SUB]);
+    expect(out[1].cards).toBeUndefined();
+    expect(adaptCard).not.toHaveBeenCalled();
+    expect(out[1].tools[0].subagent).toMatchObject({ prompt: "check every server's backups", again: false, card: SUB });
+  });
+
+  it("sends a follow-up to the card of the call that started the child", () => {
+    const asked = { ...SUB, asked: "also check jessie's servers" };
+    const out = scaffoldHistory([turnEntry({ tools: [
+      call(SUB, { description: "Backups", prompt: "check" }),
+      call(asked, { sessionID: "c2", description: "Backups", prompt: "also check jessie's servers" }),
+    ] })]);
+    expect(out[1].subagents).toEqual([SUB]);
+    expect(out[1].tools[1].subagent).toMatchObject({ again: true, card: asked });
+  });
+
+  it("keeps a refused call as a failed row with its reason and no card", () => {
+    const out = scaffoldHistory([turnEntry({ tools: [
+      { tool: "subagent", arguments: { description: "x", prompt: "y" }, summary: "10 subagents already run in this conversation", isError: true },
+    ] })]);
+    expect(out[1].subagents).toBeUndefined();
+    expect(out[1].tools[0]).toMatchObject({ state: "failed", summary: "10 subagents already run in this conversation" });
+  });
+
+  it("draws a call's card as its result arrives on the stream", () => {
+    const out = run([{ role: "user", content: "check" }, bubble({ live: true })], [
+      { type: "tool.started", callId: "k1", tool: "subagent", arguments: { prompt: "check", description: "Backups" } },
+      { type: "tool.success", callId: "k1", tool: "subagent", text: "working", card: SUB },
+    ], { adaptCard: () => ({ product: true }) });
+    expect(out[1].subagents).toEqual([SUB]);
+    expect(out[1].pendingCards).toBeUndefined();
+  });
+});
+
+describe("the memory review entry", () => {
+  const review = { remembered: [{ key: "weekends", text: "You play on Sunday Factory on weekends.", from: { kind: "message", at: "2026-12-01T20:04:00Z", recordId: 3 } }, { key: "ketchup-host", text: "Ketchup runs on jessie." }],
+    forgotten: [{ key: "daily", text: "You restart Sunday Factory every day.", from: { kind: "message", at: "2026-12-01T20:04:00Z" } }] };
+
+  it("becomes one line with the lines it wrote, each with where it came from", () => {
+    const out = scaffoldHistory([turnEntry({ prompt: "hi" }), { kind: "review", recordId: 0, createdAt: "2026-12-01T20:30:00Z", review }]);
+    expect(out.map((m) => m.role)).toEqual(["user", "assistant", "review"]);
+    expect(out[2]).toMatchObject({ at: "2026-12-01T20:30:00Z", remembered: [
+      { key: "weekends", text: "You play on Sunday Factory on weekends.", from: { kind: "message", recordId: 3 } }, { key: "ketchup-host", text: "Ketchup runs on jessie." },
+    ], forgotten: [{ key: "daily", text: "You restart Sunday Factory every day." }] });
+    expect(out[2].remembered[1]).not.toHaveProperty("from");
+  });
+
+  it("leaves no line for a review that wrote nothing", () => {
+    expect(scaffoldHistory([{ kind: "review", createdAt: "2026-12-01T20:30:00Z", review: { remembered: [], forgotten: [] } }])).toEqual([]);
+  });
+});
+
+describe("sub-agents in the conversation list", () => {
+  const listing = [
+    { id: "c1", title: "Server health", createdAt: "2026-12-01T20:00:00Z", lastActivityAt: "2026-12-01T20:30:00Z", turnCount: 2, think: false, subagentsWorking: 1, subagentAsking: true },
+    { id: "c2", title: "Backups", createdAt: "2026-12-01T20:01:00Z", lastActivityAt: "2026-12-01T20:21:00Z", turnCount: 1, think: false, subagent: { ...SUB, state: "reported" } },
+    { id: "c3", title: "Updates", createdAt: "2026-12-01T20:02:00Z", lastActivityAt: "2026-12-01T20:25:00Z", turnCount: 1, think: false, subagent: { ...SUB, id: "c3", description: "Updates", state: "waiting" } },
+    { id: "c4", title: "Elsewhere", createdAt: "2026-12-01T19:00:00Z", lastActivityAt: "2026-12-01T19:10:00Z", turnCount: 1, think: false },
+  ];
+
+  it("nests each sub-agent under the conversation that started it, whatever its own activity", () => {
+    const rows = groupConversations(mergeServerConversations([], listing, "walter"));
+    expect(rows.map(({ convo, depth }) => convo.id + ":" + depth)).toEqual(["c1:0", "c3:1", "c2:1", "c4:0"]);
+  });
+
+  it("keeps what a sub-agent's row and its parent's row say, and the task a conversation read keeps", () => {
+    const local = mergeServerConversations([], listing, "walter");
+    expect(local.find((c) => c.id === "c1")).toMatchObject({ subagentsWorking: 1, subagentAsking: true });
+    const read = local.map((c) => (c.id === "c2" ? { ...c, subagent: { ...c.subagent, prompt: "check", parentTitle: "Server health" } } : c));
+    const again = mergeServerConversations(read, listing.map((r) => (r.id === "c2" ? { ...r, subagent: { ...r.subagent, state: "failed", reason: "no" } } : r)), "walter");
+    expect(again.find((c) => c.id === "c2").subagent).toMatchObject({ state: "failed", prompt: "check", parentTitle: "Server health" });
+  });
+
+  it("says what the card says on a sub-agent's row, and counts them on the parent's", () => {
+    const [parent, backups, updates] = mergeServerConversations([], listing, "walter")
+      .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 3);
+    expect(subagentStatus(backups)).toEqual({ kind: "done", words: "Reported" });
+    expect(subagentStatus(updates)).toEqual({ kind: "asks", words: "Waiting on you" });
+    expect(subagentStatus(parent)).toEqual({ kind: "asks", words: "Working \u00b7 1 sub-agent" });
+    expect(subagentStatus({ subagentsWorking: 0 })).toBeNull();
   });
 });
