@@ -8,7 +8,8 @@
 // state `open`, `once`, `always`, `reject`, `ended` (its turn ended first) or `elsewhere` (answered on another
 // surface). A product names the action its own way through `title`, `sub` (null draws no line), `body` (drawn above
 // the edits) and `icon`. An ask put again because what it will do changed since the person answered says so, and one
-// whose notification waits for the person's quiet hours to end says until when. `open` says the person may still answer;
+// whose notification waits for the person's quiet hours to end says until when. An answer that carries where it came
+// from (`answeredFrom`, "Cinema", "a notification") and when (`repliedAt`) says both: "Allowed once · from Cinema · 8:20 PM". `open` says the person may still answer;
 // `onReply(msg, reply, message?)` takes `once`, `always` or `reject` and may return a promise, the buttons staying
 // busy until it settles. A reply that fails leaves the ask answerable and says why on the card, in the assistant's own
 // sentence; one refused because the person's grant ended offers `onSignIn`.
@@ -20,6 +21,7 @@ import { Input } from "@thekrystalship/krystal";
 
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatChangeDiff } from "./ChatChanges.jsx";
+import { clockOf } from "./ChatMessageParts.jsx";
 import { momentWords } from "./schedules.js";
 
 const ENDED = {
@@ -58,7 +60,13 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
 
   if (!answerable) {
     const end = ENDED[msg.state] || ENDED.ended;
-    const sub = msg.state === "reject" && msg.message ? "Rejected · " + msg.message : end.sub;
+    const answer = msg.state === "once" || msg.state === "always" || msg.state === "reject";
+    const sub = [
+      end.sub,
+      answer && msg.answeredFrom ? "from " + msg.answeredFrom : null,
+      answer && msg.repliedAt != null ? clockOf(msg.repliedAt) : null,
+      msg.state === "reject" && msg.message ? msg.message : null,
+    ].filter(Boolean).join(" \u00b7 ");
     return <ChatCard className="k-chat-actcard k-chat-ask" icon={end.icon} title={title} sub={sub} subMono={false} />;
   }
 

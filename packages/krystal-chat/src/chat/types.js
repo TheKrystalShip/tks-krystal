@@ -46,7 +46,7 @@ export {};
 /** @typedef {{ type: "tool.confirmation", seq?: number, callId?: string | number, tool?: string, confirmation: Confirmation }} ToolConfirmationFrame */
 /** @typedef {{ type: "question", seq?: number, callId?: string | number, questions: Question[] }} QuestionFrame */
 /** @typedef {{ type: "permission.asked", seq?: number, request: PermissionRequest, conversationId?: string, turnId?: string, notifyAfter?: string }} PermissionAskedFrame `notifyAfter` is when the person's notification of the ask is held until, for quiet hours; absent when it is sent now. */
-/** @typedef {{ type: "permission.replied", seq?: number, requestId: string, callId?: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string }} PermissionRepliedFrame */
+/** @typedef {{ type: "permission.replied", seq?: number, requestId: string, callId?: string, reply: "once" | "always" | "reject", message?: string, conversationId?: string, turnId?: string, source?: string, repliedAt?: string }} PermissionRepliedFrame `source` names the surface that answered as a person reads it ("Cinema", "a notification"); absent on an answer that carries none. */
 /** @typedef {{ type: "image.queued", seq?: number, imageId: string, conversationId: string, place: number }} ImageQueuedFrame */
 /** @typedef {{ type: "image.progress", seq?: number, imageId: string, conversationId: string, step: number, of: number }} ImageProgressFrame */
 /** @typedef {{ type: "image.ready", seq?: number, imageId: string, conversationId: string, image: ImageInfo }} ImageReadyFrame */
@@ -365,6 +365,8 @@ export {};
  * @property {PermissionRequest} request
  * @property {"once" | "always" | "reject" | "here"} reply `here` when the conversation's own rules let the call run and nobody was asked
  * @property {string} [message] what the person wrote with a rejection
+ * @property {string} [source] the surface that answered, named as a person reads it: a site's name, "a notification"; absent on an answer recorded without one
+ * @property {string} [repliedAt] when it was answered
  */
 
 /**
@@ -436,7 +438,8 @@ export {};
 /**
  * One entry of a conversation's history: a turn, a checkpoint, or a notice the harness tells the person.
  * @typedef {object} HistoryEntry
- * @property {"turn" | "checkpoint" | "notice" | "review"} [kind]
+ * @property {"turn" | "checkpoint" | "notice" | "review" | "rule"} [kind]
+ * @property {{ permission: string, title?: string, allowed: boolean }} [rule] the rule the person allowed or took back, on a rule; `createdAt` is when
  * @property {string} [notice] the line told, on a notice
  * @property {{ remembered: ReviewedLine[], forgotten: ReviewedLine[] }} [review] what a memory review of the conversation wrote, on a review
  * @property {TurnRecord} [turn]
@@ -891,7 +894,7 @@ export {};
  * - `commandHelp`, `commandTools`: the cards `/help` and `/tools` leave: `commands`, `tools`.
  *
  * @typedef {object} Message
- * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `ask`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `review`, `commandHelp`, `commandTools`, or a product's own
+ * @property {string} role which entry this is: `user`, `assistant`, `command`, `verify`, `question`, `ask`, `system`, `scope`, `checkpoint`, `toggle`, `day`, `review`, `rule`, `commandHelp`, `commandTools`, or a product's own
  * @property {string} [content] the entry's text
  * @property {number} [ts] epoch ms
  * @property {number | string} [at] epoch ms, or an ISO string as a stored entry carries it
@@ -916,6 +919,10 @@ export {};
  * @property {boolean} [silent] an unattended answer that had nothing to tell the person; the transcript folds it into a quiet line
  * @property {"stopped" | "cutoff" | "capHit" | "unfinished"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off (it can be continued), it stopped part-way (it can be resumed), or it stopped itself
  * @property {boolean} [continues] an answer that carries on a cut-off one: the person said nothing, so no message of theirs stands before it
+ * @property {boolean} [allowed] on a rule line, whether the rule was allowed or taken back
+ * @property {string} [permission] on a rule line, the permission it names; `*` for every ask
+ * @property {string} [answeredFrom] on an ask, the surface that answered it, named as a person reads it
+ * @property {number} [repliedAt] on an ask, epoch ms it was answered, when the assistant states it
  * @property {number} [heldUntil] epoch ms the notification of an unattended answer, or of an ask, is held until, for the person's quiet hours
  * @property {boolean} [reasked] an ask put again because what it will do changed since the person answered
  * @property {boolean} [signIn] the turn failed because the person's grant ended, which signing in again mends

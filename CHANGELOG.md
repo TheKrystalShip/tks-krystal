@@ -1,5 +1,19 @@
 # Changelog
 
+## [24.1.0]
+
+### Added
+- **The rule-change line.** A conversation's `rule` history entries are quiet lines among its turns, "Allowed here: …"
+  and "No longer allowed here: …", and a rule flipped in the drawer draws its line at once.
+- **Where an ask was answered.** The closed ask line reads "Allowed once · from Cinema · 8:20 PM" from the answer's
+  `source` and `repliedAt`.
+- **`openConversation(id)`** opens the assistant surface at a conversation without a page load.
+
+### Fixed
+- **Coming back catches up.** A tab that returns reopens a dead event stream and reads again what changed: the open
+  conversation, the list (a conversation that gained an answer is marked), the inbox and the pictures; a first
+  connection after a failed one does the same.
+
 ## [24.0.0]
 
 ### Changed

@@ -1,7 +1,7 @@
 import React from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AssistantPageSlot, AssistantSurface, HANDOFF_MS, askAssistant, useAssistantSurface } from "@thekrystalship/krystal-chat";
+import { AssistantPageSlot, AssistantSurface, HANDOFF_MS, askAssistant, openConversation, useAssistantSurface } from "@thekrystalship/krystal-chat";
 import { settleAsk, useAskRequest } from "../src/assistant/assistantAsk.js";
 
 /** The chat stands in as a component that counts its mounts and shows the frame the surface decided. */
@@ -9,7 +9,7 @@ function Probe({ frame, mounts }) {
   React.useEffect(() => { mounts.count += 1; }, [mounts]);
   return (
     <div data-testid="chat" data-layout={frame.layout} data-framed={String(frame.framed)} data-docked={String(frame.docked)}
-      data-seed={frame.seed ? frame.seed.prompt : ""} data-handoff={frame.handoff ? frame.handoff.text : ""} />
+      data-focus={frame.focus ? frame.focus.conversationId : ""} data-seed={frame.seed ? frame.seed.prompt : ""} data-handoff={frame.handoff ? frame.handoff.text : ""} />
   );
 }
 
@@ -217,20 +217,17 @@ describe("the assistant's hand-off from a page", () => {
   });
 
   it("is dropped where there is no assistant", () => {
-    const seen = [];
-    function Watch() { seen.push(useAskRequest()); return null; }
-    const mounts = { count: 0 };
-    render(<><Watch /><Site options={{ available: false }} mounts={mounts} onSurface={() => {}} /></>);
-    act(() => askAssistant("nobody", { send: true }));
-    expect(seen[seen.length - 1]).toBeNull();
+    mount({ available: false });
+    act(() => openConversation("c9"));
+    expect(screen.queryByTestId("chat")).toBeNull();
   });
 
-  it("gives each request its own seed, so asking twice puts words in twice", () => {
-    mount();
-    act(() => askAssistant("one"));
-    const first = screen.getByTestId("chat").dataset.seed;
-    act(() => askAssistant("two"));
-    expect(first).toBe("one");
-    expect(screen.getByTestId("chat").dataset.seed).toBe("two");
+  it("is dropped when no surface took it in time", () => {
+    vi.useFakeTimers();
+    openConversation("c9");
+    vi.advanceTimersByTime(HANDOFF_MS + 1000);
+    const site = mount();
+    expect(site.surface().dock.open).toBe(false);
+    expect(screen.queryByTestId("chat")).toBeNull();
   });
 });

@@ -7,6 +7,9 @@
 //
 // A request waits for an assistant to take it for `HANDOFF_MS`; one nobody took is dropped, so an
 // assistant opened later never sends words from long before.
+//
+// `openConversation(id)` is the same hand-off for a conversation: the assistant opens where this screen has it,
+// at the conversation, with no page load. It waits and is dropped the same way.
 
 import { createStore, useStore } from "@thekrystalship/krystal/lib/store";
 
@@ -21,7 +24,17 @@ const HANDOFF_MS = 15000;
  * @property {number} at When it was asked, in milliseconds.
  */
 
-const store = createStore({ request: /** @type {AssistantRequest | null} */ (null) });
+/**
+ * @typedef {object} ConversationRequest
+ * @property {string} conversationId The conversation to open.
+ * @property {number} nonce Told apart from every other request.
+ * @property {number} at When it was asked, in milliseconds.
+ */
+
+const store = createStore({
+  request: /** @type {AssistantRequest | null} */ (null),
+  conversation: /** @type {ConversationRequest | null} */ (null),
+});
 let counter = 0;
 
 /**
@@ -32,6 +45,25 @@ let counter = 0;
 function askAssistant(text, { send = false } = {}) {
   counter += 1;
   store.setState({ request: { text, send, nonce: counter, at: Date.now() } });
+}
+
+/**
+ * Opens the assistant at the conversation `id`, in the surface that holds it: the dock beside the page, or the
+ * assistant's page on a phone. Nothing loads.
+ * @param {string} id
+ */
+function openConversation(id) {
+  if (!id) return;
+  counter += 1;
+  store.setState({ conversation: { conversationId: id, nonce: counter, at: Date.now() } });
+}
+
+/**
+ * Marks a conversation request as taken.
+ * @param {ConversationRequest | null} request
+ */
+function settleConversation(request) {
+  if (request && store.getState().conversation === request) store.setState({ conversation: null });
 }
 
 /**
@@ -47,4 +79,9 @@ function useAskRequest() {
   return useStore(store, (s) => s.request);
 }
 
-export { HANDOFF_MS, askAssistant, settleAsk, useAskRequest };
+/** @returns {ConversationRequest | null} The conversation waiting to be opened. */
+function useConversationRequest() {
+  return useStore(store, (s) => s.conversation);
+}
+
+export { HANDOFF_MS, askAssistant, openConversation, settleAsk, settleConversation, useAskRequest, useConversationRequest };

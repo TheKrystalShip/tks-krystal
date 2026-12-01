@@ -525,6 +525,7 @@ function askMessage(ev, state = "open") {
     edits: Array.isArray(ev.edits) && ev.edits.length ? ev.edits : null,
     state,
     message: ev.message || null,
+    ...answeredBy(ev),
     // Put again because what the person was shown changed since they answered.
     ...(ev.reasked === true ? { reasked: true } : {}),
     // The ask of a turn nobody started, in the person's quiet hours: its notification waits until then.
@@ -533,18 +534,42 @@ function askMessage(ev, state = "open") {
 }
 
 /**
- * The messages with the ask `requestId` settled as `reply`; unchanged when no open ask has that id.
+ * Where an answer came from and when, as the wire states them: `source` is the surface's name as a person reads it,
+ * `repliedAt` an ISO moment. Only what the wire carries is returned.
+ * @param {{ source?: string | null, repliedAt?: string | null }} ev
+ * @returns {{ answeredFrom?: string, repliedAt?: number }}
+ */
+function answeredBy(ev) {
+  const at = ev.repliedAt ? Date.parse(ev.repliedAt) : NaN;
+  return {
+    ...(typeof ev.source === "string" && ev.source.trim() ? { answeredFrom: ev.source.trim() } : {}),
+    ...(Number.isFinite(at) ? { repliedAt: at } : {}),
+  };
+}
+
+/**
+ * The messages with the ask `requestId` settled as `reply`; unchanged when no open ask has that id. An ask this
+ * surface settled before the answer's frame arrived takes the frame's source and time.
  * @param {import("./types.js").Message[]} messages
  * @param {string} requestId
  * @param {string} reply `once`, `always` or `reject`; `elsewhere` when it was answered on another surface
  * @param {string | null} [message]
+ * @param {{ source?: string | null, repliedAt?: string | null }} [answer] where and when it was answered, from the frame
  * @returns {import("./types.js").Message[]}
  */
-function settleAsk(messages, requestId, reply, message = null) {
+function settleAsk(messages, requestId, reply, message = null, answer = {}) {
   const at = messages.findIndex(m => m.role === "ask" && m.requestId === requestId);
-  if (at < 0 || messages[at].state !== "open") return messages;
+  if (at < 0) return messages;
+  const was = messages[at];
+  const by = answeredBy(answer);
+  if (was.state !== "open") {
+    if (!by.answeredFrom || was.answeredFrom || was.state === "elsewhere" || was.state === "ended") return messages;
+    const out = messages.slice();
+    out[at] = { ...was, ...by };
+    return out;
+  }
   const out = messages.slice();
-  out[at] = { ...out[at], state: reply === "once" || reply === "always" || reply === "elsewhere" ? reply : "reject", message: message || out[at].message };
+  out[at] = { ...was, ...by, state: reply === "once" || reply === "always" || reply === "elsewhere" ? reply : "reject", message: message || was.message };
   return out;
 }
 
@@ -590,7 +615,7 @@ function answersText(answers) {
  */
 function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
   // An answer settles its ask wherever it stands, the turn it waited in over or not.
-  if (ev.type === "permission.replied") return settleAsk(messages, ev.requestId, ev.reply, ev.message);
+  if (ev.type === "permission.replied") return settleAsk(messages, ev.requestId, ev.reply, ev.message, ev);
   const msgs = messages.slice();
   const lastIdx = msgs.length - 1;
   const bubble = msgs[lastIdx];
@@ -967,6 +992,14 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       if (e.notice) out.push({ role: "notice", label: e.notice, at: e.createdAt });
       return;
     }
+    // A permission the person allowed in this conversation or took back, as a quiet line among the turns.
+    if (e.kind === "rule") {
+      const r = e.rule;
+      if (r && typeof r.permission === "string") {
+        out.push({ role: "rule", permission: r.permission, title: r.title || "", allowed: r.allowed === true, at: e.createdAt });
+      }
+      return;
+    }
     // What a memory review of the conversation remembered and forgot, as one line that opens the lines with their sources.
     if (e.kind === "review") {
       const review = e.review || { remembered: [], forgotten: [] };
@@ -1067,7 +1100,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     // run asked nobody: its row says so.
     used.forEach(tl => {
       const p = tl.permission;
-      if (p && p.request && p.reply !== "here") out.push(askMessage({ ...p.request, message: p.message }, p.reply || "ended"));
+      if (p && p.request && p.reply !== "here") out.push(askMessage({ ...p.request, message: p.message, source: p.source, repliedAt: p.repliedAt }, p.reply || "ended"));
     });
     used.forEach((tl, ti) => {
       const c = tl.confirmation;

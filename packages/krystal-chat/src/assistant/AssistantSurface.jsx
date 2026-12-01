@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { Dock, DockFab, Spinner, useDock } from "@thekrystalship/krystal";
-import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
+import { HANDOFF_MS, settleAsk, settleConversation, useAskRequest, useConversationRequest } from "./assistantAsk.js";
 
 // The assistant surface — where the one chat of a site stands.
 //
@@ -24,6 +24,8 @@ import { HANDOFF_MS, settleAsk, useAskRequest } from "./assistantAsk.js";
 // `renderChat` is given the frame props the surface decides (`docked`, `layout`, `framed`, `showPin`,
 // `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`, `handoff`, `onHandoff`, `focus`) to spread onto
 // the `Chat`, and adds what is the site's own.
+//
+// `openConversation(id)` (`assistantAsk.js`) opens a conversation by id in whichever surface holds the chat, from any page.
 //
 // A page opened at an address naming a conversation (`?conversation=<id>`, where the assistant's notifications
 // send a tap) opens the assistant there and the chat opens that conversation; the name leaves the address once taken.
@@ -126,6 +128,23 @@ function useAssistantSurface({
     setFocus({ conversationId: id, nonce: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the assistant first exists
   }, [available]);
+
+  // `openConversation(id)` from any page opens the assistant where this screen has it, at that conversation, once. A
+  // request made before there was an assistant, or too long ago to be meant, is dropped.
+  const asked = useConversationRequest();
+  const openedConversation = React.useRef(null);
+  React.useEffect(() => {
+    if (!asked || openedConversation.current === asked.nonce) return;
+    openedConversation.current = asked.nonce;
+    settleConversation(asked);
+    if (!available || Date.now() - asked.at > HANDOFF_MS) return;
+    if (!onPage) {
+      if (dock.desktop) setOpen(true);
+      else if (openPage) openPage();
+    }
+    setFocus({ conversationId: asked.conversationId, nonce: asked.nonce });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is opened for once, by its nonce
+  }, [asked, available]);
 
   // A request opens the assistant where this screen has it, then waits to be taken: words to be put in
   // the composer become the seed at once, words to be sent wait for the chat (`onHandoff`) and are

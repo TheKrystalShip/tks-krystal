@@ -124,6 +124,47 @@ describe("what ran without asking, and what nobody started", () => {
     expect(screen.getByRole("listitem").textContent).toContain("Updated terraria · 1.4.4.9 · allowed here");
   });
 
+  it("draws a rule switched in the drawer as a line among the turns, and its taking back", async () => {
+    const { c } = client(RULES);
+    draw(c);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Rules here" }));
+    const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("switch", { name: "Update servers" }));
+    expect(await screen.findByText("Allowed here: Update servers")).toBeTruthy();
+
+    fireEvent.click(within(sheet).getByRole("switch", { name: "Update servers" }));
+    expect(await screen.findByText("No longer allowed here: Update servers")).toBeTruthy();
+  });
+
+  it("draws no line for a rule the assistant refused to change", async () => {
+    const { c } = client(RULES, { setConversationRule: vi.fn(() => Promise.reject(Object.assign(new Error("x"), { userMessage: "No." }))) });
+    draw(c);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Rules here" }));
+    const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("switch", { name: "Update servers" }));
+    await screen.findByText("Not changed: No.");
+    expect(screen.queryByText(/Allowed here/)).toBeNull();
+  });
+
+  it("states a rule's change from the conversation's history, with its moment", () => {
+    const out = scaffoldHistory([
+      { kind: "turn", startedAt: "2026-12-01T10:00:00Z", createdAt: "2026-12-01T10:00:05Z", turn: { prompt: "p", final: "Up.", outcome: "ok", tools: [] } },
+      { kind: "rule", createdAt: "2026-12-01T20:20:00Z", rule: { permission: "server.lifecycle", title: "Start and stop servers", allowed: true } },
+      { kind: "rule", createdAt: "2026-12-01T20:30:00Z", rule: { permission: "server.lifecycle", title: "Start and stop servers", allowed: false } },
+      { kind: "rule", createdAt: "2026-12-01T20:40:00Z", rule: { permission: "*", title: "", allowed: true } },
+    ]);
+    expect(out.filter((m) => m.role === "rule").map((m) => [m.permission, m.allowed])).toEqual([
+      ["server.lifecycle", true], ["server.lifecycle", false], ["*", true]]);
+    render(<ChatThread messages={out} />);
+    expect(screen.getByText("Allowed here: Start and stop servers")).toBeTruthy();
+    expect(screen.getByText("No longer allowed here: Start and stop servers")).toBeTruthy();
+    expect(screen.getByText("Allowed here: every ask")).toBeTruthy();
+    const line = screen.getByText("Allowed here: Start and stop servers").closest(".k-chat-event");
+    expect(line.querySelector(".k-chat-event__time").textContent).toMatch(/^· \d/);
+  });
+
   it("reads an allowed-here call from the record, with no ask beside it", () => {
     const out = scaffoldHistory([{ kind: "turn", turn: {
       prompt: "p", final: "Updated.", outcome: "ok", unattended: true,

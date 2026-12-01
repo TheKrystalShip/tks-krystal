@@ -49,7 +49,7 @@ export { MarkdownTextarea } from "./chat/MarkdownTextarea.jsx";
 export { renderMarkdown } from "./chat/markdown.jsx";
 export { VoiceComposerBar, VoiceNoteBubble, useVoiceRecorder } from "./chat/VoiceNote.jsx";
 export { AssistantPageSlot, AssistantSurface, useAssistantSurface } from "./assistant/AssistantSurface.jsx";
-export { HANDOFF_MS, askAssistant } from "./assistant/assistantAsk.js";
+export { HANDOFF_MS, askAssistant, openConversation } from "./assistant/assistantAsk.js";
 export { createAssistantClient } from "./lib/assistantClient.js";
 export { HEALTH_INTERVAL_MS, assistantHealthOf, useAssistantStanding } from "./lib/assistantHealth.js";
 export { LIMITS as HANDS_FREE_LIMITS, createTriggerListener, matchTrigger, openMicrophone, parseTriggers, recoverRequest, triggerInScan, useHandsFree } from "./lib/handsFree.js";

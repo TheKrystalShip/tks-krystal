@@ -536,6 +536,8 @@ function Chat({
   const turnSettledRef = React.useRef(/** @type {(() => void)[]} */ ([]));
   // Read where a callback defined above `loadTurns` needs it, without rebuilding that callback.
   const loadTurnsRef = React.useRef(() => {});
+  // What re-reads everything a missed event could have changed; set where its readers are defined.
+  const resyncRef = React.useRef(() => {});
 
   // Reading answers aloud. Off until asked: a page that starts talking is a surprise in a room with
   // other people in it, and a browser refuses audio before a gesture anyway. Remembered per
@@ -748,7 +750,15 @@ function Chat({
     const reqId = ++histReqRef.current;
     setHistLoading(true);
     clientFor(assistantHost.id).conversations().then(
-      (list) => { if (histReqRef.current === reqId) setConvos(prev => mergeServerConversations(prev, list, assistantHost.id)); },
+      (list) => {
+        if (histReqRef.current !== reqId) return;
+        // A turn that started and ended while this surface heard nothing (a tab asleep, a stream down) announced itself
+        // to nobody here: the listing's turn count is what says another conversation has an answer waiting.
+        const grown = (Array.isArray(list) ? list : []).filter(s => s && s.id !== activeIdRef.current
+          && convosRef.current.some(c => c.id === s.id && typeof c.turns === "number" && typeof s.turnCount === "number" && s.turnCount > c.turns));
+        if (grown.length) setUnread(prev => ({ ...prev, ...Object.fromEntries(grown.map(s => [s.id, true])) }));
+        setConvos(prev => mergeServerConversations(prev, list, assistantHost.id));
+      },
       () => {})
       .finally(() => { if (histReqRef.current === reqId) setHistLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
@@ -781,8 +791,7 @@ function Chat({
     const refresh = () => {
       if (document.visibilityState !== "visible" || Date.now() - last < 1000) return;
       last = Date.now();
-      loadServerHistory();
-      loadTurnsRef.current();
+      resyncRef.current();
 
       // And let go of a turn POST that was open when this surface was backgrounded. A frozen page's
       // fetch is dead whether or not its promise ever settles, and while this code believes it is open
@@ -1255,6 +1264,7 @@ function Chat({
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
   }, [loadServerHistory, loadTurns]);
+  resyncRef.current = resyncAfterGap;
 
   useConversationStream({
     client: assistantHost ? clientFor(assistantHost.id) : null,
@@ -2289,10 +2299,22 @@ function Chat({
     const put = (to) => setRulesBy(prev => ({
       ...prev, [convId]: (prev[convId] || []).map(r => (r.permission === permission ? { ...r, allowed: to } : r)),
     }));
+    const was = (rulesBy[convId] || []).find(r => r.permission === permission);
     put(allowed);
     setRuleFailed(prev => { const { [permission]: _, ...rest } = prev; return rest; });
     liveClient.setConversationRule(convId, permission, allowed)
-      .then(rules => setRulesBy(prev => ({ ...prev, [convId]: rules })))
+      .then(rules => {
+        setRulesBy(prev => ({ ...prev, [convId]: rules }));
+        // The change stands among the turns as a quiet line, as the conversation's history will state it.
+        if (!was || was.allowed === allowed) return;
+        const line = { role: "rule", permission, title: was.title || "", allowed, at: Date.now() };
+        // A turn being drawn keeps the end of the transcript: the line goes before it.
+        setConvos(prev => prev.map(c => {
+          if (c.id !== convId) return c;
+          const live = c.messages.findIndex(m => m.live);
+          return { ...c, messages: live < 0 ? [...c.messages, line] : [...c.messages.slice(0, live), line, ...c.messages.slice(live)] };
+        }));
+      })
       .catch((e) => {
         put(!allowed);
         const why = e && e.userMessage ? e.userMessage : null;

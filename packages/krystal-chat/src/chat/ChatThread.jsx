@@ -74,7 +74,7 @@ function changesOnRows(messages) {
   return { byAnswer, placed };
 }
 
-const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"]);
+const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice", "rule"]);
 
 /**
  * @param {object} props

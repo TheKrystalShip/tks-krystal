@@ -13,9 +13,12 @@ import React from "react";
 //    dropped network) and the fix is always to open another. Backoff is exponential and capped, so an
 //    assistant that is down is retried patiently rather than hammered.
 //  - **The resync after a gap.** Nothing was buffered while the stream was down, so a reopened stream
-//    knows nothing about what it missed. `onResync` fires on every reconnection — never on the first
-//    connection, where the caller has just read the list anyway — and re-reading the listing is what
-//    closes the gap. This is why the events themselves need no delivery guarantee.
+//    knows nothing about what it missed. `onResync` fires on every opening that follows an earlier
+//    attempt, one that opened or one that failed — never on a first attempt that opens at once, where the
+//    caller has just read the list anyway — and re-reading the listing is what closes the gap. This is why
+//    the events themselves need no delivery guarantee.
+//  - **A tab that slept.** A stream held by a page that was frozen is dead whether or not its request ever
+//    settles, so when the page becomes visible again the stream is let go and opened afresh, at once.
 
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30000;
@@ -27,7 +30,7 @@ const MAX_RETRY_MS = 30000;
  * @param {string | null} options.clientKey names which assistant; changing it re-opens the stream
  * @param {boolean} options.enabled Whether the stream runs; false closes it.
  * @param {(event: import("./types.js").EventFrame) => void} options.onEvent Called with every frame the stream delivers.
- * @param {() => void} [options.onResync] fires on every reconnection after the first connection
+ * @param {() => void} [options.onResync] fires on every opening that follows an earlier attempt
  */
 function useConversationStream({ client, clientKey, enabled, onEvent, onResync }) {
   // Held in refs so a changed callback never tears the stream down and reconnects: the identity of
@@ -46,7 +49,9 @@ function useConversationStream({ client, clientKey, enabled, onEvent, onResync }
     let timer = null;
     let controller = null;
     let attempt = 0;
-    let connected = false;   // has a stream carried anything for this assistant yet?
+    let gap = false;         // has an attempt come and gone, so that the next opening may follow a gap?
+    let hurry = false;       // the page came back: reopen without waiting
+    let wake = null;         // ends the wait between attempts, while there is one
 
     const run = async () => {
       while (!stopped) {
@@ -61,8 +66,8 @@ function useConversationStream({ client, clientKey, enabled, onEvent, onResync }
               if (!opened) {
                 opened = true;
                 attempt = 0;                       // a stream that spoke is a stream that works
-                if (connected && resyncRef.current) resyncRef.current();
-                connected = true;
+                if (gap && resyncRef.current) resyncRef.current();
+                gap = false;
               }
               // The opening frame is the client's own report that the stream opened; it says nothing of a conversation.
               if (evt.type === "hello") return;
@@ -74,16 +79,28 @@ function useConversationStream({ client, clientKey, enabled, onEvent, onResync }
           // reach. Both end the same way — the loop below decides whether to try again.
         }
         if (stopped) return;
+        gap = true;
 
         // Ending is not a failure, so a stream that ran and stopped retries promptly; one that never
         // opened backs off, because the assistant is the thing that is not answering.
         const wait = opened ? FIRST_RETRY_MS : Math.min(FIRST_RETRY_MS * 2 ** attempt++, MAX_RETRY_MS);
-        await new Promise((resolve) => { timer = setTimeout(resolve, wait); });
+        if (hurry) { hurry = false; continue; }
+        await new Promise((resolve) => { wake = resolve; timer = setTimeout(resolve, wait); });
+        wake = null;
       }
     };
 
+    const returned = () => {
+      if (document.visibilityState !== "visible" || !controller) return;
+      if (wake) { wake(); return; }
+      hurry = true;
+      controller.abort();
+    };
+    document.addEventListener("visibilitychange", returned);
+
     run();
     return () => {
+      document.removeEventListener("visibilitychange", returned);
       stopped = true;
       if (timer) clearTimeout(timer);
       if (controller) controller.abort();

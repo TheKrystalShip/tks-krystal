@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat, ChatAsk } from "@thekrystalship/krystal-chat";
-import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { reduceTurnFrame, scaffoldHistory, settleAsk } from "../src/chat/conversation.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -141,5 +141,77 @@ describe("Chat answers an ask", () => {
     act(() => emit({ type: "permission.replied", requestId: "r1", reply: "once" }));
     expect(impl.turn).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Allowed once")).toBeTruthy();
+  });
+
+  it("names the surface an answer from another surface came from", async () => {
+    let emit;
+    const impl = {
+      health: () => Promise.resolve({ status: "ok", registered: true }),
+      conversations: vi.fn(() => Promise.resolve([])),
+      commands: vi.fn(() => Promise.resolve([])),
+      turn: vi.fn((_body, { onEvent }) => new Promise(() => {
+        emit = onEvent;
+        onEvent({ type: "turn.admitted", turnId: "t7", conversationId: "x" });
+        onEvent(asked());
+      })),
+    };
+    const c = new Proxy(impl, {
+      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    });
+    function Site() {
+      const [handoff, setHandoff] = React.useState({ text: "stop valheim" });
+      return <Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => c} authed
+        handoff={handoff} onHandoff={() => setHandoff(null)} />;
+    }
+    render(<Site />);
+    await screen.findByRole("button", { name: "Allow once" });
+    act(() => emit({ type: "permission.replied", requestId: "r1", reply: "always", conversationId: "x", source: "a notification" }));
+    expect(await screen.findByText("Always allowed \u00b7 from a notification")).toBeTruthy();
+  });
+});
+
+describe("where an answer came from", () => {
+  const ask = { role: "ask", requestId: "r1", tool: "stop_server", title: "Stop Valheim" };
+  const AT = Date.parse("2026-12-01T20:20:00");
+  const clock = new Date(AT).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  it("says the surface and the moment on a closed ask, whatever the answer", () => {
+    const { rerender } = render(<ChatAsk msg={{ ...ask, state: "once", answeredFrom: "Cinema", repliedAt: AT }} />);
+    expect(screen.getByText("Allowed once \u00b7 from Cinema \u00b7 " + clock)).toBeTruthy();
+    rerender(<ChatAsk msg={{ ...ask, state: "always", answeredFrom: "a notification" }} />);
+    expect(screen.getByText("Always allowed \u00b7 from a notification")).toBeTruthy();
+    rerender(<ChatAsk msg={{ ...ask, state: "reject", message: "not now", answeredFrom: "Cinema", repliedAt: AT }} />);
+    expect(screen.getByText("Rejected \u00b7 from Cinema \u00b7 " + clock + " \u00b7 not now")).toBeTruthy();
+  });
+
+  it("reads as before when the answer carries none", () => {
+    render(<ChatAsk msg={{ ...ask, state: "once" }} />);
+    expect(screen.getByText("Allowed once")).toBeTruthy();
+  });
+
+  it("names no surface on an ask that ended or was answered elsewhere", () => {
+    const { rerender } = render(<ChatAsk msg={{ ...ask, state: "ended", answeredFrom: "Cinema" }} />);
+    expect(screen.getByText("Ended before you answered")).toBeTruthy();
+    rerender(<ChatAsk msg={{ ...ask, state: "elsewhere", answeredFrom: "Cinema" }} />);
+    expect(screen.getByText("Answered on another device")).toBeTruthy();
+  });
+
+  it("is carried from the history's record of the answer", () => {
+    const request = { requestId: "r1", callId: "k1", tool: "stop_server", permission: "stop_server", patterns: [], always: [], title: "Stop Valheim" };
+    const out = scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "Stopped.", outcome: "ok",
+      tools: [{ tool: "stop_server", title: "Stopped valheim", summary: "done",
+        permission: { reply: "once", source: "a notification", repliedAt: "2026-12-01T20:20:00", request } }] } }]);
+    expect(out.find((m) => m.role === "ask")).toMatchObject({ state: "once", answeredFrom: "a notification", repliedAt: AT });
+  });
+
+  it("is carried from the frame that settles an open ask, and fills an ask this surface settled first", () => {
+    const open = [{ role: "assistant", content: "" }, { ...ask, state: "open" }];
+    const frame = { type: "permission.replied", requestId: "r1", reply: "once", source: "Cinema", repliedAt: "2026-12-01T20:20:00" };
+    expect(reduceTurnFrame(open, frame)[1]).toMatchObject({ state: "once", answeredFrom: "Cinema", repliedAt: AT });
+
+    const own = settleAsk(open, "r1", "once");
+    expect(own[1].answeredFrom).toBeUndefined();
+    expect(reduceTurnFrame(own, frame)[1]).toMatchObject({ state: "once", answeredFrom: "Cinema" });
+    expect(reduceTurnFrame(settleAsk(open, "r1", "elsewhere"), frame)[1].answeredFrom).toBeUndefined();
   });
 });
