@@ -16,7 +16,7 @@ const report = {
     { key: "tool-calls", tokens: 1529 },
     { key: "images", tokens: 0, count: 0 },
   ],
-  estimatedTokens: 12988, windowTokens: 34816, reserveTokens: 5222, freeTokens: 16606, running: false,
+  countAvailable: true, tokens: 12988, windowTokens: 34816, reserveTokens: 5222, freeTokens: 16606, running: false,
 };
 
 describe("formatTokens", () => {
@@ -43,9 +43,16 @@ describe("formatShare", () => {
 });
 
 describe("the total", () => {
-  it("carries the approximation mark once and the percent of the window", () => {
-    expect(totalWords(report)).toBe("≈ 13.0K / 34.8K");
+  it("reads the exact count against the window, with no approximation mark", () => {
+    expect(totalWords(report)).toBe("13.0K / 34.8K");
+    expect(totalWords(report)).not.toContain("≈");
     expect(usedPercent(report)).toBe(37);
+  });
+  it("names only the window when the model cannot count", () => {
+    const none = { lines: [], countAvailable: false, windowTokens: 34816, reserveTokens: 5222, running: false };
+    expect(totalWords(none)).toBe("34.8K window");
+    expect(usedPercent(none)).toBe(0);
+    expect(contextRows(none)).toEqual([]);
   });
 });
 
@@ -93,6 +100,11 @@ describe("isContextReport", () => {
     expect(isContextReport(report)).toBe(true);
     expect(isContextReport({ lines: [] })).toBe(false);
     expect(isContextReport(null)).toBe(false);
+    expect(isContextReport({ ...report, countAvailable: undefined })).toBe(false);
+    expect(isContextReport({ ...report, tokens: undefined })).toBe(false);
+  });
+  it("accepts an unavailable count, which carries no tokens or free space", () => {
+    expect(isContextReport({ lines: [], countAvailable: false, windowTokens: 34816, reserveTokens: 5222 })).toBe(true);
   });
 });
 

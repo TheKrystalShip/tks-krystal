@@ -564,6 +564,12 @@
   color: var(--fg-1);
 }
 
+.k-chat-ctx__none {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+}
+
 .k-chat-ctx__pct {
   margin-left: auto;
   font-size: var(--text-sm);

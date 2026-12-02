@@ -71,6 +71,16 @@ function ChatContextView({ client, conversationId, signal, unavailable }) {
       </div>
     );
   }
+  if (!report.countAvailable) {
+    return (
+      <div className="k-chat-ctx" aria-busy={report.running ? "true" : undefined}>
+        <div className="k-chat-ctx__head">
+          <span className="k-chat-ctx__total">{totalWords(report)}</span>
+        </div>
+        <p className="k-chat-ctx__none">This model can’t count its context</p>
+      </div>
+    );
+  }
   const rows = contextRows(report);
   const pct = usedPercent(report);
   return (

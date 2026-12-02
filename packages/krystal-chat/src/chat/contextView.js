@@ -10,10 +10,11 @@
 /**
  * @typedef {object} ContextReport
  * @property {ContextLine[]} lines
- * @property {number} estimatedTokens
+ * @property {boolean} countAvailable false when the model cannot count its context; `lines` is then empty
+ * @property {number} [tokens] the exact count of the context, absent when it is unavailable
  * @property {number} windowTokens
  * @property {number} reserveTokens
- * @property {number} freeTokens
+ * @property {number} [freeTokens] absent when the count is unavailable
  * @property {boolean} [running]
  */
 /**
@@ -68,22 +69,23 @@ function formatShare(tokens, windowTokens) {
 }
 
 /**
- * The total's words: `≈ 13.0K / 34.8K`. The approximation mark stands here alone.
+ * The total's words: `13.0K / 34.8K`, or the window alone (`34.8K window`) when the model cannot count.
  * @param {ContextReport} report
  * @returns {string}
  */
 function totalWords(report) {
-  return "≈ " + formatTokens(report.estimatedTokens) + " / " + formatTokens(report.windowTokens);
+  if (!report.countAvailable) return formatTokens(report.windowTokens) + " window";
+  return formatTokens(report.tokens) + " / " + formatTokens(report.windowTokens);
 }
 
 /**
- * The percent of the window the conversation occupies.
+ * The percent of the window the conversation occupies, 0 when the count is unavailable.
  * @param {ContextReport} report
  * @returns {number}
  */
 function usedPercent(report) {
-  if (!(report.windowTokens > 0)) return 0;
-  return Math.min(100, Math.round((report.estimatedTokens / report.windowTokens) * 100));
+  if (!report.countAvailable || !(report.windowTokens > 0)) return 0;
+  return Math.min(100, Math.round((report.tokens / report.windowTokens) * 100));
 }
 
 /**
@@ -93,6 +95,7 @@ function usedPercent(report) {
  * @returns {ContextRow[]}
  */
 function contextRows(report) {
+  if (!report.countAvailable) return [];
   const win = report.windowTokens;
   const width = (t) => (win > 0 ? Math.min(100, Math.max(0, (t / win) * 100)) : 0);
   /** @type {ContextRow[]} */
@@ -128,7 +131,8 @@ function contextRows(report) {
  * @returns {body is ContextReport}
  */
 function isContextReport(body) {
-  return !!body && Array.isArray(body.lines) && body.windowTokens > 0 && Number.isFinite(body.estimatedTokens);
+  return !!body && Array.isArray(body.lines) && body.windowTokens > 0 && typeof body.countAvailable === "boolean"
+    && (!body.countAvailable || (Number.isFinite(body.tokens) && Number.isFinite(body.freeTokens)));
 }
 
 /**

@@ -1,5 +1,13 @@
 # Changelog
 
+## [26.0.0]
+
+### Changed
+- **The Context view reads the harness's exact count.** `GET /conversations/{id}/context` answers `tokens`, an exact count,
+  with `countAvailable`; `estimatedTokens` is not read. The total reads `13.0K / 34.8K` with no approximation mark. When
+  `countAvailable` is false the view shows the window and "This model can't count its context", with no bar and no rows.
+  A body without `countAvailable` is not a report the view draws.
+
 ## [25.0.0]
 
 ### Changed

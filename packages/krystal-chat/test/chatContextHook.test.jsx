@@ -4,7 +4,7 @@ import { ChatContextView } from "../src/chat/ChatContextView.jsx";
 
 const body = (used) => ({
   lines: [{ key: "system-prompt", tokens: used }, { key: "deferred-tools", tokens: 0, count: 2 }],
-  estimatedTokens: used, windowTokens: 10000, reserveTokens: 1000, freeTokens: 10000 - used - 1000, running: false,
+  countAvailable: true, tokens: used, windowTokens: 10000, reserveTokens: 1000, freeTokens: 10000 - used - 1000, running: false,
 });
 
 describe("ChatContextView", () => {
@@ -18,17 +18,17 @@ describe("ChatContextView", () => {
       .mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
     const { rerender } = render(<ChatContextView client={{ context }} conversationId="c1" signal="a" />);
     await act(async () => {});
-    expect(screen.getByText("≈ 2.0K / 10.0K")).toBeTruthy();
+    expect(screen.getByText("2.0K / 10.0K")).toBeTruthy();
     expect(screen.getByText("System prompt")).toBeTruthy();
     expect(screen.getByText("2 deferred tools")).toBeTruthy();
-    expect(document.body.textContent.match(/≈/g)).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("≈");
 
     rerender(<ChatContextView client={{ context }} conversationId="c1" signal="b" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(context).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("≈ 2.0K / 10.0K")).toBeTruthy();
+    expect(screen.getByText("2.0K / 10.0K")).toBeTruthy();
     await act(async () => { resolve(body(3000)); });
-    expect(screen.getByText("≈ 3.0K / 10.0K")).toBeTruthy();
+    expect(screen.getByText("3.0K / 10.0K")).toBeTruthy();
   });
 
   it("holds one request in flight and reads again once after it when the signal moved meanwhile", async () => {
@@ -41,7 +41,7 @@ describe("ChatContextView", () => {
     await act(async () => { resolve(body(2000)); });
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(context).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("≈ 4.0K / 10.0K")).toBeTruthy();
+    expect(screen.getByText("4.0K / 10.0K")).toBeTruthy();
   });
 
   it("says so when the first read fails", async () => {
@@ -49,5 +49,16 @@ describe("ChatContextView", () => {
     render(<ChatContextView client={{ context }} conversationId="c1" signal="a" />);
     await act(async () => {});
     expect(screen.getByText(/can’t be read right now/)).toBeTruthy();
+  });
+
+  it("shows the window and a line, with no bar and no rows, when the model cannot count", async () => {
+    const context = vi.fn().mockResolvedValue({ lines: [], countAvailable: false, windowTokens: 10000, reserveTokens: 1000, running: false });
+    render(<ChatContextView client={{ context }} conversationId="c1" signal="a" />);
+    await act(async () => {});
+    expect(screen.getByText("10.0K window")).toBeTruthy();
+    expect(screen.getByText("This model can’t count its context")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText("Free space")).toBeNull();
+    expect(screen.queryByText(/% used/)).toBeNull();
   });
 });
