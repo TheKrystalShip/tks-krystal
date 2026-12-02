@@ -28,6 +28,7 @@ const GROUPS = [
   ["colour", "Sign-in providers", /^--(on-)?brand-/],
   ["colour", "Over artwork", /^--art-/],
   ["colour", "Scrollbar", /^--scrollbar-/],
+  ["colour", "Data series", /^--series-\d+$/],
   ["type", "Families", /^--font-/],
   ["type", "Sizes", /^--text-/],
   ["type", "Weights", /^--w-/],
