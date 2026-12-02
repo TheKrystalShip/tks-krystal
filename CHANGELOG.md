@@ -1,5 +1,12 @@
 # Changelog
 
+## [24.4.1]
+
+### Fixed
+- **The Context view's colours read apart on a light palette.** `--series-9` to `--series-11` are blends of two of the
+  palette's own hues in place of tints toward the text colour, which went dark beside each other on a light palette, and the
+  free space's swatch is the size of the others.
+
 ## [24.4.0]
 
 ### Added

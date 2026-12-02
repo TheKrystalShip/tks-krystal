@@ -614,6 +614,7 @@
 
 .k-chat-ctx__swatch {
   flex: 0 0 auto;
+  box-sizing: border-box;
   width: 10px;
   height: 10px;
   border-radius: var(--r-sm);
