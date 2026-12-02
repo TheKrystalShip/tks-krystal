@@ -282,6 +282,21 @@ export const BEHAVIOUR = {
       "A dot has no words, so it is named by its step's `label`.",
     ],
   },
+  story: {
+    keys: [
+      ["ArrowRight, ArrowLeft", "The next or the previous slide, wherever focus is in the story; a television's remote sends them. Back from the first slide starts its time over"],
+      ["Space", "Holds the story still or lets it move on; on a control inside the story, the control's own"],
+      ["Escape", "Calls `onClose`"],
+      ["Tap or click", "On the left third of the slide, the previous slide; anywhere else, the next. A press on a link, a button, a field, a label, `role=\"button\"` or anything marked `data-story-interactive` is that element's"],
+      ["Press and hold", "Holds the story still until it is let go; a hold is not a tap"],
+      ["Swipe down", "On a touch screen, calls `onClose`"],
+    ],
+    semantics: [
+      "The root is a region named by `label` with `aria-roledescription=\"story\"`; focus moves to it when it mounts, and back to it when the element focused in a slide goes away with the slide.",
+      "Each slide is a `group` named by its own `label` with `aria-roledescription=\"slide\"`; the segments are hidden from a screen reader, and a status (`role=\"status\"`) says \"Slide 2 of 5: <label>\" as the slide changes.",
+      "The pause button is named Pause or Play, the close button Close and the step buttons Previous slide and Next slide. Nothing moves on by itself under reduced motion or with `autoAdvance` false, and then no pause button is drawn.",
+    ],
+  },
   "search-field": {
     keys: [
       ["Enter", "In the input, submits: `onSubmit` receives the text"],

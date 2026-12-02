@@ -64,6 +64,7 @@ export const EXAMPLES = {
   "filter-drawer": fromSection("filter-drawer"),
   "tab-dock": fromSection("tab-dock"),
   steps: fromSection("steps"),
+  story: fromSection("story"),
   "form-dialog": fromSection("form-dialog"),
   drawer: fromSection("drawer"),
   popover: fromSection("popover"),

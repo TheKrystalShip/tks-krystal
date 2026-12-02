@@ -1,5 +1,23 @@
 # Changelog
 
+## [24.5.0]
+
+### Added
+- **`Story`.** Slides shown one at a time over the whole box a site gives it, a segment per slide across the top: the
+  ones before the shown slide full, the shown one filling over its `seconds` (7 by default), the ones after it empty. A
+  slide is `{ id, label, content, backdrop?, seconds?, footer? }`; its `backdrop` is drawn behind it under a scrim of
+  `--art-scrim`, and the progress, the top bar (`title` at the left, Pause and Close at the right) and the content take
+  the on-art ink over it, while the `footer` keeps the page's palette. In a narrow box the slide is the whole box; in a
+  wide one it is a 9:16 frame in the middle, the slide's backdrop blurred and dimmed behind it, Previous and Next
+  buttons beside it and the keys under it. A tap on the left third goes back and anywhere else forward, a held press
+  holds the story still, a swipe down on a touch screen closes it, and a press on a link, a button, a field, a label,
+  `role="button"` or anything marked `data-story-interactive` is that element's. ArrowRight and ArrowLeft move, Space
+  holds, Escape calls `onClose`. The last slide stays, calling `onEnd` once when its time runs out. It holds still on a
+  hidden page and while `paused` (`onPausedChange`), and nothing moves on by itself under reduced motion or with
+  `autoAdvance` false. `index` and `onIndex` let a site move it, `initialIndex` otherwise. The root is a region with
+  `aria-roledescription="story"`, each slide a group with `aria-roledescription="slide"`, a status says "Slide 2 of 5:
+  <label>" as the slide changes, and focus moves to the story when it mounts. `styles/story.css`.
+
 ## [24.4.1]
 
 ### Fixed

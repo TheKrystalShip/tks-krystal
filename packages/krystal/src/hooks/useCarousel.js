@@ -19,7 +19,10 @@ import React from "react";
 const SWIPE_PX = 48;
 const SWIPE_RATIO = 1.5;
 
-/** @returns {boolean} */
+/**
+ * Whether the person's system asks for reduced motion, following the setting as it changes.
+ * @returns {boolean}
+ */
 function useReducedMotion() {
   const [reduced, setReduced] = React.useState(() => matches("(prefers-reduced-motion: reduce)"));
   React.useEffect(() => {
@@ -141,4 +144,4 @@ function useCarousel({ count, interval = 8000, start = 0, pauseOnFocus = true, p
   };
 }
 
-export { useCarousel };
+export { useCarousel, useReducedMotion };

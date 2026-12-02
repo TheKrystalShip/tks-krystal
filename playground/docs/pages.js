@@ -139,6 +139,11 @@ export const PAGES = [
     id: "carousel", name: "useCarousel and CarouselPager", group: "Choices and navigation", exports: ["useCarousel", "CarouselPager"], examples: [],
     summary: "One of several slides at a time, turning by itself on an interval, and the marks under them.",
   },
+  {
+    id: "story", name: "Story", group: "Choices and navigation", exports: ["Story"], examples: ["story"],
+    summary: "Slides shown one at a time over the whole box, a segment per slide filling over its time: the whole box on a phone, a 9:16 frame over the blurred backdrop on a desktop or a television.",
+    versus: "useCarousel for slides that take a part of a page and turn round from the last to the first; Story is the page, read once from the first slide to the last.",
+  },
 
   // Labels and data
   {

@@ -77,6 +77,7 @@ export { AppShell, MobileNavToggle, NavItem, Sidebar, SidebarAccount, SidebarGro
 export { StatTile, StatTiles } from "./components/StatTile.jsx";
 export { SegmentBar } from "./components/SegmentBar.jsx";
 export { Steps } from "./components/Steps.jsx";
+export { Story } from "./components/Story.jsx";
 export { TaskList } from "./components/TaskList.jsx";
 export { SubTabs } from "./components/SubTabs.jsx";
 export { Table, sortRows } from "./components/Table.jsx";
