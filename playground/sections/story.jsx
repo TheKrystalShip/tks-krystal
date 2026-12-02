@@ -7,6 +7,8 @@ const BANDS = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg'
 
 const big = { margin: 0, color: "var(--fg-1)", fontSize: "var(--text-5xl)", fontWeight: "var(--w-bold)", lineHeight: 1 };
 const line = { margin: 0, fontSize: "var(--text-lg)", color: "var(--fg-2)" };
+// What stands on the right of a slide in the wide layout.
+const poster = { width: 180, aspectRatio: "2 / 3", objectFit: "cover", borderRadius: "var(--r-sm)", boxShadow: "var(--shadow-2)" };
 
 const SLIDES = [
   {
@@ -17,6 +19,7 @@ const SLIDES = [
     id: "hours", label: "128 hours together", backdrop: BANDS,
     content: <><p style={big}>128</p><p style={line}>hours together, across 42 evenings</p></>,
     footer: <Button variant="secondary" icon="share-2">Share</Button>,
+    aside: <img src={BANDS} alt="" style={poster} />,
   },
   {
     id: "longest", label: "Your longest day",

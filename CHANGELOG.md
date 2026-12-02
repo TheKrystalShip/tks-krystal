@@ -1,5 +1,18 @@
 # Changelog
 
+## [25.0.0]
+
+### Changed
+- **`Story` lays a slide on its side in a wide box.** In a box at least 720px wide and wider than it is tall (a desktop's
+  window, a television), the slide takes the whole box: its backdrop across all of it under a scrim darkest on the left,
+  at the top and at the foot, the content in a column of a reading width on the left with the footer under it, Previous
+  and Next at the box's edges and the keys along its foot. A narrow box (a phone held upright) is as it was. The 9:16
+  frame in the middle and its blurred backdrop are gone, and with them the classes `k-story__stage` and `k-story__blur`.
+
+### Added
+- **A `Story` slide's `aside`**: what stands on the right of the slide in the wide layout, such as a poster, in the on-art
+  ink over a backdrop; the narrow layout does not draw it.
+
 ## [24.5.0]
 
 ### Added

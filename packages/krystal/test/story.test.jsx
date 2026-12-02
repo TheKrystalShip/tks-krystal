@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Story } from "../src/components/Story.jsx";
 
 // The story's clock is the test's: every slide's time runs out only when the test moves the clock.
@@ -31,6 +31,12 @@ function press(el, type, { x = 0, y = 0, kind = "mouse" } = {}) {
 }
 
 describe("Story", () => {
+  it("draws a slide's aside beside its content, for the wide layout to place", () => {
+    const slides = [{ id: "a", label: "First", content: <p>One</p>, aside: <img alt="A poster" src="data:," /> }];
+    render(<Story label="The year" slides={slides} />);
+    expect(within(screen.getByRole("group", { name: "First" })).getByAltText("A poster")).toBeTruthy();
+  });
+
   it("names the story and its slide, takes focus when it mounts and says where it is", () => {
     render(<Story label="The year" slides={SLIDES} />);
     expect(story().getAttribute("aria-roledescription")).toBe("story");

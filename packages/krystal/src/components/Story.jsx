@@ -9,13 +9,15 @@ import { useReducedMotion } from "../hooks/useCarousel.js";
 // one stays, and `onEnd` is called once when its time runs out.
 //
 // The story fills its box: a site gives it a box with a height, such as a fixed layer over the whole
-// viewport. In a narrow box (a phone) the slide is the whole box. In a wide one (a desktop, a
-// television) the slide is a 9:16 frame in the middle, the shown slide's backdrop blurred and dimmed
-// behind it, a Previous and a Next button beside it and the keys under it (styles/story.css).
+// viewport. In a narrow box (a phone held upright) the slide is the whole box, its content one column.
+// In a wide one (a desktop, a television) the slide is the whole box laid out on its side: the backdrop
+// across all of it, the content in a column on the left with the footer under it, the slide's `aside`
+// on the right, a Previous and a Next button at the box's edges and the keys along its foot
+// (styles/story.css). The `aside` is drawn in the wide layout alone.
 //
 // A slide's `backdrop` is drawn behind it under a scrim; a slide without one is the palette's surface.
-// Over a backdrop the progress, the top bar and the content read in the on-art ink, light in every
-// palette; the footer keeps the page's palette, so a control there brings its own surface (a
+// Over a backdrop the progress, the top bar, the content and the aside read in the on-art ink, light in
+// every palette; the footer keeps the page's palette, so a control there brings its own surface (a
 // secondary or primary Button).
 //
 // Moving through it:
@@ -59,6 +61,7 @@ const TYPING = 'input, select, textarea, [contenteditable="true"]';
  * @property {string} [backdrop] An image URL drawn behind the slide under a scrim; without one the slide is the palette's surface.
  * @property {number} [seconds] How long the slide is shown before the story moves on; 7 by default.
  * @property {import("react").ReactNode} [footer] A node at the slide's foot, such as a Share button; it keeps the page's palette over a backdrop.
+ * @property {import("react").ReactNode} [aside] What stands on the right of the slide in the wide layout, such as a poster; not drawn in the narrow one.
  */
 /**
  * @typedef {object} StoryOwnProps
@@ -260,11 +263,6 @@ function Story({
   return (
     <section {...rest} ref={root} className={cls} aria-label={label} aria-roledescription="story" tabIndex={-1}
       onKeyDown={onKeyDown} data-theme={undefined}>
-      {art && (
-        <div className="k-story__stage" aria-hidden="true">
-          <img className="k-story__blur" src={slide.backdrop} alt="" decoding="async" />
-        </div>
-      )}
       <div className="k-story__view">
         <IconButton className="k-story__control k-story__step k-story__step--prev" variant="ghost" size="lg"
           icon="chevron-left" label="Previous slide" disabled={current === 0} onClick={() => go(current - 1)} />
@@ -291,6 +289,7 @@ function Story({
           <div key={slide.id} className="k-story__slide" role="group" aria-roledescription="slide" aria-label={slide.label}>
             <div className="k-story__content">{slide.content}</div>
             {slide.footer && <div className="k-story__footer">{slide.footer}</div>}
+            {slide.aside && <div className="k-story__aside">{slide.aside}</div>}
           </div>
         </div>
         <IconButton className="k-story__control k-story__step k-story__step--next" variant="ghost" size="lg"
