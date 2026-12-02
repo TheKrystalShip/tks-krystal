@@ -435,11 +435,12 @@ function createAssistantClient({ baseUrl, session, agent }) {
   };
 
   // POST /speech/say — a line in the assistant's voice, as a Blob of `format` (`wav` by default, or
-  // `pcm`). Saying a line twice says nothing new, so it is renewed and sent again like a read.
+  // `pcm`). With `markdown: true` the text is a reply as a person reads it, and the harness leaves out
+  // its markup and code. Saying a line twice says nothing new, so it is renewed and sent again like a read.
   const say = async (text, opts) => {
     const res = await call("POST", "/speech/say", {
       headers: { "Content-Type": "application/json", Accept: "audio/*" },
-      body: JSON.stringify({ text, format: (opts && opts.format) || "wav" }),
+      body: JSON.stringify({ text, format: (opts && opts.format) || "wav", ...(opts && opts.markdown ? { markdown: true } : {}) }),
       signal: opts && opts.signal,
     });
     if (!res.ok) throw failure(res.status, await payloadOf(res));

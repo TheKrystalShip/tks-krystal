@@ -10,6 +10,7 @@ import { createNotificationInbox, createNotificationsClient, createStore, useSto
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { VoiceComposerBar, useVoiceRecorder } from "./VoiceNote.jsx";
 import { createSpokenReply, armAudio } from "./spokenReply.js";
+import { useReadAloud } from "./readAloud.js";
 import { useHandsFree } from "../lib/handsFree.js";
 import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
@@ -569,6 +570,9 @@ function Chat({
   const [handsFree, setHandsFree] = React.useState(false);
   // Whether an answer is still being read aloud, after its turn may already have ended.
   const [saying, setSaying] = React.useState(false);
+  // Reading one finished answer aloud from its row. Offered where the assistant can speak, one answer at a time.
+  const canReadAloud = !!(hostSpeech && hostSpeech.speak);
+  const readAloud = useReadAloud({ client: canReadAloud ? hostClient : null, scope: activeId });
   const canHandsFree = !!(hostSpeech && hostSpeech.scan && hostSpeech.hear);
   const handsFreeSendRef = React.useRef((/** @type {string} */ _text) => {});
   const handsFreeClient = React.useMemo(
@@ -1957,6 +1961,10 @@ function Chat({
     if (!editing || !canSend) return;
     askRewind(editing.ordinal, input.trim(), readyAttached.map(a => ({ ...a.info, localUrl: a.previewUrl || undefined })), false);
   };
+  const readAnswerAloud = (index) => {
+    const msg = active && active.messages[index];
+    if (msg && msg.content) readAloud.toggle(index, msg.content);
+  };
   const retry = (answerIndex) => {
     const at = askedBy(active.messages, answerIndex);
     const asked = at >= 0 ? active.messages[at] : null;
@@ -3025,6 +3033,8 @@ function Chat({
               subagents={subagentHandle} review={memoryReview}
               rows={rowsShown}
               onFork={canFork ? fork : undefined} onEdit={canRewind ? startEdit : undefined} onRetry={canRewind ? retry : undefined}
+              onReadAloud={canReadAloud ? readAnswerAloud : undefined}
+              readingIndex={readAloud.reading} readFailedIndex={readAloud.failed}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} onSignIn={onSignIn}

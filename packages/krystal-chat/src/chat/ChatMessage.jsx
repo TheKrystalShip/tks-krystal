@@ -5,7 +5,7 @@
 // answer is text in the column: its Activity line, what the person steered into it while it ran (as their own
 // bubbles), the answer,
 // whatever cards the product draws under it (`renderCards(msg)`, given the message when it carries
-// `cards`), and once it is finished a row of Fork, Retry and Copy, then its rating and time, on a tap of the
+// `cards`), and once it is finished a row of Fork, Retry, Copy and Read aloud, then its rating and time, on a tap of the
 // answer on a touch screen. `rows` false draws neither row.
 //
 // `lead` marks the first assistant entry of a run — consecutive assistant-side entries with no message
@@ -64,6 +64,14 @@ function CopyButton({ text, what }) {
       icon={copied === true ? "check" : "copy"}
       label={copied === true ? "Copied" : copied === false ? "Couldn’t copy" : "Copy " + what}
       onClick={() => copyText(text).then(setCopied)} />
+  );
+}
+
+// Reads the answer aloud, and is the Stop for it while it plays. A reading that failed says so on the button.
+function ReadAloudButton({ reading, failed, onClick }) {
+  return (
+    <IconButton variant="ghost" size="xs" className="k-chat-turn__read" icon={reading ? "square" : "volume-2"}
+      label={reading ? "Stop" : failed ? "Couldn’t read aloud" : "Read aloud"} aria-pressed={reading} onClick={onClick} />
   );
 }
 
@@ -163,7 +171,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -239,6 +247,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
               label="Retry" title="Try this answer again" onClick={onRetry} />
           )}
           <CopyButton text={answer} what="answer" />
+          {onReadAloud && <ReadAloudButton reading={!!reading} failed={!!readFailed} onClick={onReadAloud} />}
           {/* Only an answer the assistant recorded as a turn can be rated; a command's reply has none. */}
           {(onRate || readOnlyFeedback) && msg.turnId != null && (
             <ChatFeedback
@@ -272,6 +281,9 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again with the conversation taken back to it; without it the message has no Edit.
  * @param {boolean} [props.editing] Outlines a person's message that the composer is editing.
  * @param {() => void} [props.onRetry] Sends the message an answer replied to again, with the conversation taken back to it; without it the answer has no Retry.
+ * @param {() => void} [props.onReadAloud] Reads the answer aloud, or stops it while it is being read; without it the answer has no Read aloud.
+ * @param {boolean} [props.reading] The answer is being read aloud now: its button reads Stop.
+ * @param {boolean} [props.readFailed] The last reading of the answer could not be played: the button says so.
  * @param {boolean} [props.rows] Draws the row of actions under a message and under a finished answer; `true` by default.
  * @param {() => void} [props.onContinue] Continues an answer that was cut off, as a turn with no prompt; without it the closing line offers nothing.
  * @param {() => void} [props.onResume] Resumes an answer that stopped part-way, as the same turn; without it the closing line offers nothing.
@@ -280,7 +292,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
@@ -288,6 +300,7 @@ function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = tru
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
       renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
+      onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange} />
   );
 }

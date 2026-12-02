@@ -96,6 +96,9 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(index: number) => void} [props.onFork] Called with the place of a person's message, or of a recorded answer, when they press its Fork; without it neither has one.
  * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
+ * @param {(index: number) => void} [props.onReadAloud] Called with the place of a finished answer when they press its Read aloud, or its Stop while it is read; without it answers have none.
+ * @param {number | null} [props.readingIndex] The place of the answer being read aloud, whose button reads Stop.
+ * @param {number | null} [props.readFailedIndex] The place of the answer whose reading could not be played.
  * @param {number | null} [props.editingIndex] The place of the message being edited, outlined, with what follows it faded.
  * @param {boolean} [props.rows] Draws each message's row of actions; `true` by default.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a fork marker names; without it the marker is only read.
@@ -117,7 +120,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
-  onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
+  onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, subagents, review, notes,
 }) {
   const onRows = changesOnRows(messages);
@@ -166,6 +169,8 @@ function ChatThread({
         editing={editingIndex === i}
         changes={onRows.byAnswer.get(i)} onOpenChange={onOpenChange}
         onRetry={onRetry && m.role === "assistant" && m.turnId != null && !m.continues && askedBy(messages, i) >= 0 ? () => onRetry(i) : undefined}
+        onReadAloud={onReadAloud && m.role === "assistant" && !m.live ? () => onReadAloud(i) : undefined}
+        reading={readingIndex === i} readFailed={readFailedIndex === i}
         onContinue={onContinue && i === lastAnswer && i > lastUser && m.ended === "cutoff" ? onContinue : undefined}
         onResume={onResume && i === lastAnswer && i > lastUser && m.ended === "unfinished" ? onResume : undefined}
         onCarryOn={onCarryOn && i === lastAnswer && i > lastUser && m.ended === "capHit" ? onCarryOn : undefined}

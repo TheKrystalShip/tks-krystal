@@ -1191,7 +1191,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<ScanResult>} scan a window of at most ten seconds of the same audio, read for what it holds
- * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm" }) => Promise<Blob>} say a line in the assistant's voice
+ * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm", markdown?: boolean }) => Promise<Blob>} say a line in the assistant's voice; `markdown` says the text is a reply as written, which the assistant reduces to speech
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} deleteConversation

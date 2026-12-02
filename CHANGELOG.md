@@ -1,5 +1,15 @@
 # Changelog
 
+## [24.2.0]
+
+### Added
+- **Read aloud.** A finished answer's row reads Fork, Retry, Copy, Read aloud, then the rating. Pressing it speaks the
+  answer in the assistant's voice (`say` with `markdown: true`, the answer sent in pieces cut between paragraphs and
+  outside fences); while it plays the button reads Stop. One answer plays at a time, and leaving the conversation stops
+  it. The action is offered only where `GET /speech` says the assistant speaks. `ChatMessage` takes `onReadAloud`,
+  `reading` and `readFailed`, `ChatThread` `onReadAloud`, `readingIndex` and `readFailedIndex`, and
+  `client.say(text, { markdown })` says a reply as written.
+
 ## [24.1.0]
 
 ### Added

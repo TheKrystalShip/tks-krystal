@@ -318,6 +318,9 @@ describe("assistant client: speech", () => {
     const blob = await client.say("Your potatoes are done.");
     expect(blob.size).toBe(3);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ text: "Your potatoes are done.", format: "wav" });
+    fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1]), { status: 200, headers: { "Content-Type": "audio/wav" } }));
+    await client.say("It is **done**.", { markdown: true });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ text: "It is **done**.", format: "wav", markdown: true });
     fetchMock.mockResolvedValueOnce(json(503, { error: "Nothing can speak.", code: "speech-unavailable" }));
     await expect(client.say("Hello")).rejects.toMatchObject({ status: 503, envCode: "speech-unavailable" });
   });
