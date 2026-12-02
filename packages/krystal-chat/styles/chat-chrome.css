@@ -529,4 +529,162 @@
 .k-chat-head__tag {
   flex-shrink: 0;
 }
+
+/* ---- the Context view: the window's total, one stacked bar, a row per line ---- */
+
+.k-chat-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--s-4);
+  box-sizing: border-box;
+}
+
+.k-chat-ctx__wait {
+  display: flex;
+  justify-content: center;
+  padding: var(--s-6) 0;
+  color: var(--fg-3);
+}
+
+.k-chat-ctx__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+
+.k-chat-ctx__total {
+  font-size: var(--text-md);
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-1);
+}
+
+.k-chat-ctx__pct {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+
+.k-chat-ctx__bar {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.k-chat-ctx__seg {
+  flex: 0 0 auto;
+  min-width: 2px;
+  transition: width var(--d-base) var(--ease-out);
+}
+
+.k-chat-ctx__seg--free {
+  flex: 1 1 0;
+  background: transparent;
+}
+
+.k-chat-ctx__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-chat-ctx__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: var(--edge);
+  font-size: var(--text-sm);
+}
+
+.k-chat-ctx__row:last-child {
+  border-bottom: 0;
+}
+
+.k-chat-ctx__swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-sm);
+}
+
+.k-chat-ctx__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-1);
+}
+
+.k-chat-ctx__tokens,
+.k-chat-ctx__share {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--fg-2);
+}
+
+.k-chat-ctx__tokens {
+  min-width: 52px;
+}
+
+.k-chat-ctx__share {
+  min-width: 40px;
+  color: var(--fg-3);
+}
+
+.k-chat-ctx__swatch--deferred {
+  visibility: hidden;
+}
+
+.k-chat-ctx__swatch--free {
+  border: var(--edge-strong);
+  background: transparent;
+}
+
+.k-chat-ctx__seg--reserve,
+.k-chat-ctx__swatch--reserve {
+  background: var(--border-strong);
+}
+
+.k-chat-ctx__seg--series-1, .k-chat-ctx__swatch--series-1 { background: var(--series-1); }
+.k-chat-ctx__seg--series-2, .k-chat-ctx__swatch--series-2 { background: var(--series-2); }
+.k-chat-ctx__seg--series-3, .k-chat-ctx__swatch--series-3 { background: var(--series-3); }
+.k-chat-ctx__seg--series-4, .k-chat-ctx__swatch--series-4 { background: var(--series-4); }
+.k-chat-ctx__seg--series-5, .k-chat-ctx__swatch--series-5 { background: var(--series-5); }
+.k-chat-ctx__seg--series-6, .k-chat-ctx__swatch--series-6 { background: var(--series-6); }
+.k-chat-ctx__seg--series-7, .k-chat-ctx__swatch--series-7 { background: var(--series-7); }
+.k-chat-ctx__seg--series-8, .k-chat-ctx__swatch--series-8 { background: var(--series-8); }
+.k-chat-ctx__seg--series-9, .k-chat-ctx__swatch--series-9 { background: var(--series-9); }
+.k-chat-ctx__seg--series-10, .k-chat-ctx__swatch--series-10 { background: var(--series-10); }
+.k-chat-ctx__seg--series-11, .k-chat-ctx__swatch--series-11 { background: var(--series-11); }
+
+@media (prefers-reduced-motion: reduce) {
+  .k-chat-ctx__seg {
+    transition: none;
+  }
+}
+
+.k-chat-menu__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 }

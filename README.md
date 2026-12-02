@@ -1132,7 +1132,10 @@ options menu's Permissions page (`AssistantPermissions`) lists and removes, besi
 asks about. Switches, scope changes, compaction and the assistant coming and going
 are event rows (`ChatEvent`), with a day row where the date changes. The conversation's switches
 (Thinking, Read aloud, Hands-free), how full its context window is and Compact stand behind the
-composer's one options button, at every width.
+composer's one options button, at every width. The context row opens the Context view in the conversation's place:
+the window's total (`≈ 13.0K / 34.8K`) and its percent, one stacked bar and a row per line (system prompt, product
+instructions, tools, skills, memory, summary, the person's messages, replies, tool calls, images, the reply reserve and the
+free space) read from `client.context(id)`, kept current while a turn runs; its colours are the `--series-*` tokens.
 
 `profile` is how the product reads what the assistant sends: `adaptCard(result)` turns a tool's
 structured result into a card for `renderCards`, `proposal(msg)` names a proposed action and says

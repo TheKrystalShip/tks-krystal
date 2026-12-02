@@ -505,6 +505,9 @@ function createAssistantClient({ baseUrl, session, agent }) {
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     deleteConversation: (id) => json("DELETE", "/conversations/" + enc(id)),
     compact: (id) => json("POST", "/conversations/" + enc(id) + "/compact"),
+    // What a conversation's context window holds, line by line, as the harness measures it now: the running turn's
+    // live request while one runs, else what the next request would carry.
+    context: (id, opts) => json("GET", "/conversations/" + enc(id) + "/context", null, opts),
     // A conversation's inbox: the messages it holds for the running turn or the turns after it. Switching one between
     // steer and queue, or cancelling it, changes nothing once it is delivered, so both may be sent twice.
     inbox: (id, opts) => json("GET", "/conversations/" + enc(id) + "/inbox", null, opts).then(listOf("inputs")),

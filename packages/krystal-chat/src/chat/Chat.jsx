@@ -29,6 +29,8 @@ import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
 import { resolveCommand, suggestFor } from "./chatCommands.js";
 import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
+import { ChatContextView } from "./ChatContextView.jsx";
+import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
@@ -2618,6 +2620,8 @@ function Chat({
   const openSkills = offers("skills") ? () => setPanel({ view: "skills" }) : null;
   const openTools = offers("tools") ? () => setPanel({ view: "tools" }) : null;
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
+  const openContext = (panelClient && activeId && active && active.messages.length > 0 && typeof panelClient.context === "function")
+    ? () => setPanel({ view: "context" }) : null;
   const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
   const openEvents = offersEventList ? () => setPanel({ view: "events" }) : null;
 
@@ -2659,6 +2663,7 @@ function Chat({
     : panel.view === "about" ? "About you"
     : panel.view === "skills" ? "Skills"
     : panel.view === "tools" ? "Tools"
+    : panel.view === "context" ? "Context"
     : panel.view === "permissions" ? "Permissions"
     : panel.view === "schedules" ? "Schedules"
     : panel.view === "events" ? "Events"
@@ -2990,6 +2995,9 @@ function Chat({
             ) : panel.view === "tools" ? (
               <AssistantTools client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it can use can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "context" ? (
+              <ChatContextView client={panelClient} conversationId={activeId} signal={contextSignal(active && active.messages, turnRunning)}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so the context can’t be read until it’s back.</Notice>} />
             ) : panel.view === "permissions" ? (
               <AssistantPermissions client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it may do can’t be read until it’s back.</Notice>} />
@@ -3227,10 +3235,21 @@ function Chat({
               <>
                 <div className="k-chat-menu__sep" role="separator" />
                 <div className={"k-chat-menu__row" + (ctxUsage && ctxUsage.warn ? " k-chat-menu__row--ctxwarn" : "")}>
-                  {ctxUsage
-                    ? <ContextRing pct={ctxUsage.pct} />
-                    : <Icon name="rotate-ccw" size={14} className="k-chat-menu__icon" />}
-                  <span className="k-chat-menu__label">{ctxUsage ? `Context ${ctxUsage.pct}% used` : "Context"}</span>
+                  {(() => {
+                    const mark = ctxUsage
+                      ? <ContextRing pct={ctxUsage.pct} />
+                      : <Icon name="rotate-ccw" size={14} className="k-chat-menu__icon" />;
+                    const words = ctxUsage ? `Context ${ctxUsage.pct}% used` : "Context";
+                    return openContext
+                      ? (
+                        <button type="button" className="k-chat-menu__open" onClick={() => { setOptsOpen(false); openContext(); }}>
+                          {mark}
+                          <span className="k-chat-menu__label">{words}</span>
+                          <Icon name="chevron-right" size={14} className="k-chat-menu__icon" />
+                        </button>
+                      )
+                      : <>{mark}<span className="k-chat-menu__label">{words}</span></>;
+                  })()}
                   <Button variant="outline" size="xs" busy={optsCompact.compacting} disabled={!compactHere}
                     onClick={optsCompact.run}>
                     Compact

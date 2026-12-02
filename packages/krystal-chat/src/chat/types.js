@@ -1197,6 +1197,7 @@ export {};
  * @property {(id: string) => Promise<null>} deleteConversation
  * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a fork of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Fork
  * @property {(id: string) => Promise<CompactResult>} compact
+ * @property {(id: string, opts?: RequestOptions) => Promise<import("./contextView.js").ContextReport>} context what the conversation's context window holds, line by line
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
  * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} changeInput switches a held message between steering the running turn and waiting for a turn of its own
  * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is

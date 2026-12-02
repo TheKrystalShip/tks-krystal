@@ -1,5 +1,18 @@
 # Changelog
 
+## [24.4.0]
+
+### Added
+- **The Context view.** The chat options menu's context row opens, in the conversation's place, what the window holds:
+  the total as `≈ 13.0K / 34.8K` with its percent, one stacked bar (a segment per line, then the reply reserve, then the
+  free space) and a row each for System prompt, Product instructions, Base tools, Product tools, Skills, Memory,
+  Summary, Your messages, Replies, Tool calls and Images, the reserve and the free space, with deferred tools as a count
+  and an em dash. Empty lines are left out. It is read from `GET /conversations/{id}/context` (`client.context(id)`) when it
+  opens, and again after each settled tool call and at the end of a turn, at most once a second with one request in
+  flight, the last figures standing while the next are read. Only the total carries the approximation mark.
+- **`--series-1` to `--series-11`**, eleven categorical colours drawn from each palette's own accent and semantic colours,
+  in `theme-contract.json`'s invariant list.
+
 ## [24.3.0]
 
 ### Added
