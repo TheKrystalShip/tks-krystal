@@ -176,21 +176,26 @@ const INLINE = new RegExp([
 
 const SAFE_HREF = /^https?:\/\//i;
 
+// The painter drawing the last block of a fading answer; null everywhere else. renderMarkdown sets it for the span of
+// one block's render, which is synchronous.
+let painter = null;
+const paint = (str) => (painter ? painter.text(str) : str);
+
 function renderInline(text, keyBase = "i") {
   const out = [];
   const re = new RegExp(INLINE.source, "g");
   let last = 0, m, k = 0;
   while ((m = re.exec(text)) !== null) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m.index > last) out.push(paint(text.slice(last, m.index)));
     const key = keyBase + "." + k++;
     if (m[1] != null) {
-      out.push(<code key={key} className="k-chat-md__code">{m[1]}</code>);
+      out.push(<code key={key} className="k-chat-md__code">{paint(m[1])}</code>);
     } else if (m[2] != null) {
       out.push(SAFE_HREF.test(m[3])
         ? <a key={key} className="k-chat-md__link" href={m[3]} target="_blank" rel="noopener noreferrer">{renderInline(m[2], key)}</a>
         : <React.Fragment key={key}>{renderInline(m[2], key)}</React.Fragment>);
     } else if (m[4] != null) {
-      out.push(<a key={key} className="k-chat-md__link" href={m[4]} target="_blank" rel="noopener noreferrer">{m[4]}</a>);
+      out.push(<a key={key} className="k-chat-md__link" href={m[4]} target="_blank" rel="noopener noreferrer">{paint(m[4])}</a>);
     } else if (m[5] != null || m[6] != null) {
       out.push(<strong key={key}>{renderInline(m[5] ?? m[6], key)}</strong>);
     } else {
@@ -198,7 +203,7 @@ function renderInline(text, keyBase = "i") {
     }
     last = re.lastIndex;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(paint(text.slice(last)));
   return out;
 }
 
@@ -297,13 +302,25 @@ function renderBlock(b, key) {
 }
 
 /**
- * A message's Markdown as React nodes.
+ * A message's Markdown as React nodes. With `fade` (from `useArrivalFade`) the last block, unless it is code, draws
+ * the characters that have just arrived as fading spans.
  * @param {string} text
+ * @param {{ measure: (block: number, count: (painter: any) => void) => any } | null} [fade]
  * @returns {import("react").ReactNode}
  */
-function renderMarkdown(text) {
+function renderMarkdown(text, fade) {
   if (!text) return null;
-  return parseBlocks(String(text)).map((b, i) => renderBlock(b, String(i)));
+  const blocks = parseBlocks(String(text));
+  const last = blocks.length - 1;
+  return blocks.map((b, i) => {
+    if (!fade || i !== last || b.type === "code" || b.type === "rule") return renderBlock(b, String(i));
+    try {
+      painter = fade.measure(i, (counter) => { painter = counter; renderBlock(b, String(i)); });
+      return renderBlock(b, String(i));
+    } finally {
+      painter = null;
+    }
+  });
 }
 
 export { renderMarkdown };

@@ -506,7 +506,7 @@ const editButtons = () => screen.getAllByRole("button", { name: "Edit message" }
 const STRIP = "Editing a message · what follows it is rewound when you send";
 
 async function loaded() {
-  await screen.findByText("DeepCave is starting");
+  await screen.findByText((_, el) => !!el && el.classList.contains("k-chat-turn__answer") && el.textContent === "DeepCave is starting");
 }
 
 /** The turn request stays open, as an answer being written does, so what the chat shows meanwhile can be read. */

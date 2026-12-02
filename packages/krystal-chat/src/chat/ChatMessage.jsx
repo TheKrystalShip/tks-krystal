@@ -28,6 +28,7 @@ import { VoiceNoteBubble } from "./VoiceNote.jsx";
 import { ChatMessageAttachments } from "./ChatAttachments.jsx";
 import { ChatPictureCard, ChatPictureTile } from "./ChatPictures.jsx";
 import { renderMarkdown } from "./markdown.jsx";
+import { useArrivalFade } from "./arrivalFade.jsx";
 import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
@@ -119,7 +120,7 @@ function SteerBubble({ steer }) {
 
 // The answer's text with what the person sent while it was written standing where it reached it: a steer with
 // `replyAt` stands after that much of the reply, and the rest of the reply answers it.
-function AnswerWithSteers({ answer, steers, onTap }) {
+function AnswerWithSteers({ answer, steers, onTap, fade }) {
   const parts = [];
   let from = 0;
   const late = steers.filter((st) => typeof st.replyAt === "number" && st.replyAt > 0 && st.replyAt <= answer.length);
@@ -130,7 +131,7 @@ function AnswerWithSteers({ answer, steers, onTap }) {
     from = Math.max(from, st.replyAt);
   });
   const rest = answer.slice(from).trim();
-  if (rest) parts.push(<div key="rest" className="k-chat-turn__answer" onClick={onTap}>{renderMarkdown(rest)}</div>);
+  if (rest) parts.push(<div key="rest" className="k-chat-turn__answer" onClick={onTap}>{renderMarkdown(rest, fade)}</div>);
   return <>{parts}</>;
 }
 
@@ -183,6 +184,8 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
   // On a touch screen the row opens on a tap of the answer; a mouse finds it by hover and focus.
   const [tapped, setTapped] = React.useState(false);
   const tap = () => setTapped((t) => !t);
+  // What has just arrived of a live answer fades in; a recorded answer draws as it is.
+  const fade = useArrivalFade(answer, !!msg.live);
 
   return (
     <div className={"k-chat-turn k-chat-turn--assistant" + (lead ? " k-chat-turn--lead" : "") + (msg.error ? " k-chat-turn--error" : "") + (tapped ? " k-is-tapped" : "")}>
@@ -209,8 +212,8 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
       {answer && (early.length === steers.length
-        ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer)}</div>
-        : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} />)}
+        ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer, fade)}</div>
+        : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} fade={fade} />)}
       {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} />}
       {msg.heldUntil != null && !msg.live && (
         <div className="k-chat-turn__end">

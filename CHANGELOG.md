@@ -1,5 +1,15 @@
 # Changelog
 
+## [24.3.0]
+
+### Added
+- **A streaming answer fades in.** What arrives in the answer being written goes from transparent to full over `--d-slow`,
+  the words of one render starting up to 0.4 of it apart, so the leading edge is soft. Only the live answer's last block
+  fades, only opacity animates, and a run's spans are replaced by plain text once it has settled, so a still answer holds
+  no spans and runs no animation. Text present when an answer first draws, and the live answer becoming the recorded one,
+  do not fade. `prefers-reduced-motion: reduce` draws the text at once. `renderMarkdown(text, fade)` takes the fade state
+  `useArrivalFade` makes.
+
 ## [24.2.0]
 
 ### Added

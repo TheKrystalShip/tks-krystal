@@ -125,6 +125,23 @@
   overflow-wrap: break-word;
 }
 
+/* A run of characters that has just arrived in a live answer: opacity only, played once and then drawn as plain
+   text (the chat's script replaces the span when its run has settled). */
+.k-chat-fade {
+  animation: k-chat-fade-in var(--d-slow) var(--ease-in-out) backwards;
+}
+
+@keyframes k-chat-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-chat-fade {
+    animation: none;
+  }
+}
+
 .k-chat-turn__answer > * + * {
   margin-top: 10px;
 }

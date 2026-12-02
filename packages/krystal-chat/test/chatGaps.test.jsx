@@ -391,7 +391,8 @@ describe("a silent run while it is written", () => {
 
   it("draws a live answer that merely begins with a bracket once it is more than the marker", () => {
     render(<ChatThread messages={[{ role: "user", content: "hi" }, { role: "assistant", content: "[SILENTLY it went", live: true }]} />);
-    expect(screen.getByText(/SILENTLY it went/)).toBeTruthy();
+    // A live answer draws its arriving text as fading spans, so the words are read from the answer.
+    expect(document.querySelector(".k-chat-turn__answer").textContent).toBe("[SILENTLY it went");
   });
 
   it("never draws it after the turn ended either, before turn.ended arrives", () => {

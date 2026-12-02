@@ -1120,7 +1120,8 @@ send or answer, `grant-ended`, a paused schedule or event subscription), the cha
 given `onSignIn`, which takes the person through the site's own sign-in; without it those only say so. Each
 `todowrite` call is a single row in the Activity list with its outcome ("2 of 4 done"),
 opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
-answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button.
+answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button. The answer being written fades in as it arrives (its last block, opacity only, settled text drawn
+as plain text again; reduced motion shows it at once).
 A proposed action is one card that changes in place, from proposed through the confirm step to
 verified, not verified or failed; a `write_file` proposal shows a line diff when the proposal carries
 the file's current content. An action a running call asks the person to allow (`permission.asked`) is a
