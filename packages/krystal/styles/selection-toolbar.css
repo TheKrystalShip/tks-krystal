@@ -1,0 +1,28 @@
+/* ============================================================================
+   selection-toolbar.css — SelectionToolbar: the small bar of commands over selected text. It sits
+   with the other floating panels (popover, tooltip, menu) and wears a popover's surface, edge and
+   shadow, at the height of the small buttons it holds.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-selection-toolbar {
+  z-index: 80;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: var(--edge-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
+  animation: k-fade var(--d-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-selection-toolbar {
+    animation: none;
+  }
+}
+}

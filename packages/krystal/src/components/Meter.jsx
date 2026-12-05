@@ -9,13 +9,18 @@
 // and its spoken value is each part's label and share unless `valueText` gives one. A part above
 // zero is always drawn at least a sliver wide, so a small one stays visible beside a large one.
 //
+// `legend` lists the segments under the bar, one line each: a swatch in the part's tone, its label, and its
+// `figure` (the part's amount in words, "544 MiB") or else its share. The bar says how the whole divides;
+// the legend says what each part is.
+//
 // `stale` dims the fills: the figure is the last one measured, not live. `label` is the bar's accessible name. `start` and `end` are the caption's two ends, in monospace;
 // either alone is a one-sided caption.
 /**
  * @typedef {object} MeterSegment
  * @property {number} value The part's size, in the same units as the other parts.
  * @property {"neutral" | "accent" | "success" | "warn" | "danger"} [tone] The part's fill; neutral by default.
- * @property {string} [label] The part's name in the spoken value.
+ * @property {string} [label] The part's name in the spoken value and the legend.
+ * @property {import("react").ReactNode} [figure] The part's amount in words, at the end of its legend line; its share when left out.
  */
 /**
  * @typedef {object} MeterOwnProps
@@ -27,12 +32,13 @@
  * @property {string} [role] The track's ARIA role; `progressbar` for a value and `meter` for segments by default.
  * @property {import("react").ReactNode} [start] Caption's left end.
  * @property {import("react").ReactNode} [end] Caption's right end.
+ * @property {boolean} [legend] Lists the segments under the bar: a swatch, the label and the figure of each.
  * @property {boolean} [stale] Dims the fills, for a figure that is the last one measured.
  * @property {string} [className] Class name added to the root element.
  * @typedef {MeterOwnProps & Omit<import("react").ComponentPropsWithoutRef<"div">, keyof MeterOwnProps>} MeterProps
  */
 /** @param {MeterProps} props */
-function Meter({ value, segments, max = 100, label, valueText, role, start, end, stale = false, className, ...rest }) {
+function Meter({ value, segments, max = 100, label, valueText, role, start, end, legend = false, stale = false, className, ...rest }) {
   const parts = segments || [{ value: value || 0, tone: "accent" }];
   const total = parts.reduce((sum, p) => sum + (p.value || 0), 0);
   const pct = (v) => Math.max(0, Math.min(100, (100 * (v || 0)) / (max || 1)));
@@ -56,6 +62,17 @@ function Meter({ value, segments, max = 100, label, valueText, role, start, end,
   return (
     <div className={"k-meter" + (stale ? " k-is-stale" : "") + (className ? " " + className : "")} {...rest}>
       {bar}
+      {legend && segments && (
+        <ul className="k-meter__legend">
+          {parts.map((p, i) => (
+            <li key={i} className="k-meter__key">
+              <span className={"k-meter__swatch k-meter__fill--" + (p.tone || "neutral")} aria-hidden="true" />
+              <span className="k-meter__key-label">{p.label}</span>
+              <span className="k-meter__figure">{p.figure != null ? p.figure : Math.round(pct(p.value)) + "%"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {(start != null || end != null) && (
         <div className="k-meter__caption">
           <span>{start}</span>

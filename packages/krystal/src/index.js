@@ -92,6 +92,7 @@ export { Toasts } from "./components/Toasts.jsx";
 export { Toggle } from "./components/Toggle.jsx";
 export { Verdict } from "./components/Verdict.jsx";
 export { Tooltip } from "./components/Tooltip.jsx";
+export { SelectionToolbar } from "./components/SelectionToolbar.jsx";
 export { TvBackdrop, TvBar, TvBarButton, TvCard, TvHeading, TvRow, TvSpotlight, TvTile } from "./components/Tv.jsx";
 export {
   Toolbar, ToolbarButton, ToolbarCount, ToolbarFilters, ToolbarSearch, ToolbarSort, ToolbarSpacer, useFilters,

@@ -70,7 +70,8 @@
   color: var(--danger-fg);
 }
 
-.k-pill__icon {
+.k-pill__icon,
+.k-pill__spinner {
   flex: none;
 }
 

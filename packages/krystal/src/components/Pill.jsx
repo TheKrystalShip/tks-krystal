@@ -1,4 +1,5 @@
 import { Icon } from "./Icon.jsx";
+import { Spinner } from "./Spinner.jsx";
 
 // Pill — the one small non-interactive label every surface draws: a count after a nav link or a tab,
 // a state on a card, a kind on a list row.
@@ -10,6 +11,7 @@ import { Icon } from "./Icon.jsx";
 //   dot    a leading status dot instead of an icon; `"live"` colours it as a running thing,
 //          `true` leaves it the pill's own ink
 //   dotClassName   a class on the dot, for a component that keeps its own name for it
+//   busy   a spinner in the icon's place: the state is work under way ("Reading"), with no measure of how far
 //
 // A site's own class beside `k-pill` (`className`) restyles one placement: position, a scrim behind
 // artwork, a solid fill on a corner pip. Anything else spreads onto the span.
@@ -18,6 +20,7 @@ import { Icon } from "./Icon.jsx";
  * @property {"neutral" | "accent" | "info" | "ok" | "warn" | "danger" | "muted"} [tone] The colour family; neutral by default.
  * @property {string} [icon] A Lucide name drawn before the text.
  * @property {boolean | "live"} [dot] A leading status dot instead of an icon; "live" colours it as a running thing.
+ * @property {boolean} [busy] A spinner in the icon's place, for a state that is work under way.
  * @property {"sm" | "md"} [size] `sm` or `md`; md by default.
  * @property {string} [className] Class name added to the root element.
  * @property {string} [dotClassName] A class on the dot.
@@ -25,10 +28,11 @@ import { Icon } from "./Icon.jsx";
  * @typedef {PillOwnProps & Omit<import("react").ComponentPropsWithoutRef<"span">, keyof PillOwnProps>} PillProps
  */
 /** @param {PillProps} props */
-function Pill({ tone = "neutral", icon, dot, size = "md", className, dotClassName, children, ...rest }) {
+function Pill({ tone = "neutral", icon, dot, busy = false, size = "md", className, dotClassName, children, ...rest }) {
   return (
     <span {...rest} className={"k-pill k-pill--" + tone + " k-pill--" + size + (className ? " " + className : "")}>
-      {dot ? <span className={"k-pill__dot" + (dot === "live" ? " k-is-live" : "") + (dotClassName ? " " + dotClassName : "")} aria-hidden="true"></span>
+      {busy ? <Spinner size={size === "sm" ? 9 : 10} className="k-pill__spinner" />
+        : dot ? <span className={"k-pill__dot" + (dot === "live" ? " k-is-live" : "") + (dotClassName ? " " + dotClassName : "")} aria-hidden="true"></span>
         : icon ? <Icon name={icon} size={size === "sm" ? 10 : 12} className="k-pill__icon" /> : null}
       {children}
     </span>

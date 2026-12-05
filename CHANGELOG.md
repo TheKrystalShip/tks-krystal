@@ -1,5 +1,18 @@
 # Changelog
 
+## [26.1.0]
+
+### Added
+- **`SelectionToolbar`**: a small bar of commands that floats above the text a person has selected inside an element
+  (`within`), placed by Floating UI above the selection and flipped below it when there is no room. Its `children` is a
+  function of the selection (`{ text, range, container }`), so a command acts on the words it was shown for; a press on
+  the bar keeps the selection, and Escape hides it and clears the selection. A WAI-ARIA toolbar named by `label`.
+- **`List` takes a `title`**, with a quieter `note` and a heading `level` (3 by default): one titled group of a page of
+  several, the heading above the frame and naming the list. A titled List with no rows draws nothing, heading included.
+- **`Pill` takes `busy`**: a spinner in the icon's place, for a state that is work under way ("Reading").
+- **`Meter` takes `legend`**: the segments listed under the bar, each a dot in its tone, its label and its `figure` (a
+  new `MeterSegment` field, the part's amount in words) or else its share.
+
 ## [26.0.0]
 
 ### Changed

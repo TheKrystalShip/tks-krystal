@@ -886,6 +886,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+.k-meter__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-meter__key {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--fg-2);
+}
+
+.k-meter__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+}
+
+.k-meter__key-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-meter__figure {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .k-meter__fill {
     transition: none;

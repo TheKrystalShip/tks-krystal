@@ -324,6 +324,11 @@ export const PAGES = [
     summary: "A short label for a control that has no words, shown on hover and keyboard focus.",
   },
   {
+    id: "selection-toolbar", name: "SelectionToolbar", group: "Overlays", exports: ["SelectionToolbar"], examples: ["selection-toolbar"],
+    summary: "Commands that float above the text a person has selected inside an element.",
+    versus: "Menu for commands opened from a button; Tooltip for a label.",
+  },
+  {
     id: "menu", name: "Menu", group: "Overlays", exports: ["Menu", "MenuItem", "MenuCheckboxItem", "MenuRadioGroup", "MenuRadioItem", "MenuGroup", "MenuSeparator"], examples: ["menu"],
     summary: "A list of commands opened from a button: the WAI-ARIA menu button pattern.",
     versus: "Popover when the panel holds anything but commands.",

@@ -1,9 +1,14 @@
+import { Children, useId } from "react";
+
 // List and ListRow — a framed list of rows, each a person, a rule, a service or a grant: a `lead`
 // (an avatar, an icon in a tile), a title with a quieter line under it, a strip of Pills, a
 // monospace aside, and the row's own actions.
 //
 // List is the `ul`: the surface, the edge and a hairline between rows. A List with no rows draws
-// nothing, so a caller shows an EmptyState in its place.
+// nothing, so a caller shows an EmptyState in its place. A `title` makes it one titled group of a page
+// of several (what an assistant reads every turn, what it reads when needed): the title as a heading
+// above the frame, with a quieter `note` after it, naming the list. A titled List with no rows draws
+// nothing either, its heading included.
 //
 // ListRow is the `li`, or a `div` with `as="div"` for a row that stands in a container of the site's
 // own (a timeline that is not a List):
@@ -27,12 +32,28 @@
 // title and `actions` stay at the end.
 /**
  * @param {object} props
- * @param {string} [props.label] The list's accessible name.
+ * @param {string} [props.label] The list's accessible name; a `title` names it instead.
+ * @param {import("react").ReactNode} [props.title] A heading above the frame, for one titled group among several.
+ * @param {import("react").ReactNode} [props.note] A quieter line after the title, saying what the group is.
+ * @param {2 | 3 | 4 | 5 | 6} [props.level] The title's heading level; 3 by default.
  * @param {string} [props.className] Class name added to the root element.
  * @param {import("react").ReactNode} [props.children] The rows.
  */
-function List({ label, children, className }) {
-  return <ul className={"k-list" + (className ? " " + className : "")} aria-label={label}>{children}</ul>;
+function List({ label, title, note, level = 3, children, className }) {
+  const titleId = useId();
+  if (title == null)
+    return <ul className={"k-list" + (className ? " " + className : "")} aria-label={label}>{children}</ul>;
+  if (Children.toArray(children).length === 0) return null;
+  const Heading = /** @type {"h3"} */ ("h" + level);
+  return (
+    <section className={"k-list-group" + (className ? " " + className : "")}>
+      <Heading className="k-list-group__head">
+        <span id={titleId} className="k-list-group__title">{title}</span>
+        {note != null && <span className="k-list-group__note">{note}</span>}
+      </Heading>
+      <ul className="k-list" aria-labelledby={titleId}>{children}</ul>
+    </section>
+  );
 }
 
 /**

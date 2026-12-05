@@ -241,6 +241,10 @@ export function MeterExamples() {
             { value: 5, tone: "warn", label: "Warn" }, { value: 2, tone: "danger", label: "Danger" },
             { value: 8, tone: "success", label: "Success" },
           ]} />
+          <Meter label="Card memory" legend max={11960} end="1,152 MiB free" segments={[
+            { value: 10136, tone: "neutral", label: "Language model, always held", figure: "10,136 MiB" },
+            { value: 544, tone: "accent", label: "Embedding model, yields first", figure: "544 MiB" },
+          ]} />
         </div>
         <div style={{ ...row, marginTop: 14 }}>
           <Spinner size={12} /><Spinner /><Spinner size={28} /><Spinner label="Loading" />
@@ -256,7 +260,7 @@ export function MeterExamples() {
 export function PillExamples() {
   return (
     <>
-      <Sub title="Pill tones (md, sm), with icon, with dot">
+      <Sub title="Pill tones (md, sm), with icon, with dot, busy">
         {["md", "sm"].map((size) => (
           <div key={size} style={row}>
             {["neutral", "accent", "info", "ok", "warn", "danger", "muted"].map((t) => (
@@ -269,6 +273,7 @@ export function PillExamples() {
               <Pill key={"d" + t} tone={t} size={size} dot>{t}</Pill>
             ))}
             <Pill tone="ok" size={size} dot="live">live</Pill>
+            <Pill tone="muted" size={size} busy>Reading</Pill>
             <Pill size={size}>7</Pill>
           </div>
         ))}
@@ -637,6 +642,21 @@ export function ListExamples() {
   );
   return (
     <>
+      <Sub title="Titled groups: a heading and a note above each frame; a titled List with no rows draws nothing">
+        <div style={{ display: "grid", gap: 16, maxWidth: 560 }}>
+          <List title="For now" note="· read every turn until its last day">
+            <ListRow lead={tile("calendar")} title="You're off work for the holidays" sub="Saved by the assistant from your message, 4 Dec"
+              meta={<Pill size="sm" tone="accent">Until Sun 5 Jan</Pill>} onOpen={() => {}} />
+          </List>
+          <List title="You shared" note="· read when a message needs it">
+            <ListRow lead={tile("image")} title="Cinema ticket: Dune Part Three" sub="Picture you shared, 5 Dec"
+              meta={<Pill size="sm" tone="warn">Keep until Sat 14 Dec?</Pill>} onOpen={() => {}} />
+            <ListRow lead={tile("image")} title="Screenshots of a watchlist" sub="Pictures you shared, 5 Dec"
+              meta={<Pill size="sm" tone="muted" busy>Reading</Pill>} onOpen={() => {}} />
+          </List>
+          <List title="Notes" note="· this one has no rows, so nothing is drawn">{[]}</List>
+        </div>
+      </Sub>
       <Sub title="actionsBelow: at phone width the actions take their own line, their children sharing it">
         <List label="Below">
           <ListRow actionsBelow title="Catalogue entry" sub="Resize to phone width"

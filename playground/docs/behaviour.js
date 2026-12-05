@@ -376,6 +376,15 @@ export const BEHAVIOUR = {
     ],
     semantics: ["`role=\"tooltip\"`, tied to its trigger by `aria-describedby` while it shows. A touch never shows it."],
   },
+  "selection-toolbar": {
+    keys: [
+      ["Escape", "Hides the bar and clears the selection"],
+      ["Tab", "Reaches the bar's buttons from the page, as a toolbar after the selection"],
+    ],
+    semantics: [
+      "`role=\"toolbar\"` named by `label`. A press on the bar takes no focus, so the words stay selected while their command runs.",
+    ],
+  },
   menu: {
     keys: [
       ["Enter, Space, ArrowDown", "On the trigger: open with the first item focused"],
