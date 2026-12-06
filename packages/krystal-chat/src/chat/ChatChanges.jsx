@@ -16,11 +16,16 @@
 // one for every ask in the conversation, each applied as it is switched. Closed, the bar counts the ones allowed; the
 // dock stands while any is allowed, or while the composer's Rules here button holds it open.
 //
+// The questions a reading of something the person shared asks (keep it until the day it found, with a reminder the day
+// before) stand in the same dock, first, under Memory: each with the day as its primary answer, full width, and Another
+// day and No last day beside each other under it. A Remember's confirmation takes the bar for the six seconds it stands
+// ("Remembered", with Edit and Undo), and gives it back.
+//
 // The chat's words for a change are its own; what a change is called comes from the caller as
 // `title`, with `marks`, the argument values in it (the subject, the target) drawn in bold.
 
 import React from "react";
-import { Button, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
+import { Button, DatePicker, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
 import { canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
 import { sourceWords } from "./schedules.js";
 import { heldText } from "./subagents.js";
@@ -30,6 +35,7 @@ import { PictureThumb } from "./ChatPictures.jsx";
 import { sizeWords } from "./pictures.js";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
+import { dayWords } from "./memories.js";
 
 const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
 
@@ -250,23 +256,113 @@ function RuleRow({ rule, rules }) {
  * @param {DockHeld} [props.held] The conversation's held messages and what may be done with them.
  * @param {import("./types.js").TodoItem[] | null} [props.todos] The assistant's todo list, its newest `todowrite`; null or absent when it has none.
  * @param {DockRules} [props.rules] The conversation's own rules; absent where the assistant offers none.
+ * @param {DockNotice | null} [props.notice] A Remember's confirmation, which holds the bar while it stands.
+ * @param {DockMemory | null} [props.memory] The questions about the person's memory, which stand first.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
+  const asks = memory ? memory.asks : [];
   const undecided = items.filter((c) => c.standing === "undecided");
   const drawn = pictures ? pictures.undecided : [];
   const inputs = held ? held.inputs : [];
   const list = todos && todos.length ? todos : null;
   const ruled = !!rules && (rules.asked || !!rulesWords(rules.rules));
   const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0
-    || inputs.length > 0 || !!list || ruled;
+    || inputs.length > 0 || !!list || ruled || asks.length > 0 || !!notice;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
     open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list}
-    rules={ruled ? rules : null} />;
+    rules={ruled ? rules : null} notice={notice || null} memory={asks.length > 0 ? memory : null} />;
+}
+
+/**
+ * The questions about the person's memory the dock holds, and answering them.
+ * @typedef {object} DockMemory
+ * @property {import("./types.js").Memory[]} asks The entries whose reading proposed a day, waiting on the person.
+ * @property {(key: string, answer: { accept: boolean, day?: string }) => Promise<unknown>} onAnswer Answers one: the day found, another day, or no last day.
+ * @property {(key: string) => void} [onOpen] Opens the entry.
+ */
+
+/**
+ * A Remember's confirmation, which holds the bar while it stands.
+ * @typedef {object} DockNotice
+ * @property {"kept" | "held" | "failed"} kind
+ * @property {string} label
+ * @property {string} text
+ * @property {{ label: string, onClick: () => void }[]} actions
+ */
+
+// What the entry is, as the question names it: the summary up to its first separator.
+const askTitle = (entry) => {
+  const s = String(entry.summary || entry.key);
+  const cut = s.search(/[:,.]| - /);
+  return (cut > 0 ? s.slice(0, cut) : s).trim();
+};
+
+// Where the entry came from, as the question's first line says it.
+const askSource = (entry) => {
+  const files = entry.files || [];
+  const pictures = files.filter((f) => f.kind === "image").length;
+  return pictures > 1 ? "From the pictures you shared" : pictures === 1 ? "From the picture you shared" : files.length ? "From the file you shared" : "From what you kept";
+};
+
+const tomorrowOf = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+};
+
+// One question about an entry: keep it until the day a reading found, until another, or with no last day.
+function MemoryAsk({ entry, memory }) {
+  const [choosing, setChoosing] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const day = dayWords(entry.proposedDay);
+  const reply = (answer) => {
+    setBusy(true);
+    setError("");
+    Promise.resolve(memory.onAnswer(entry.key, answer)).catch((e) => {
+      setError((e && e.userMessage) || "Couldn\u2019t answer that just now.");
+      setBusy(false);
+    });
+  };
+  return (
+    <div className="k-chat-changes__item k-chat-changes__ask" data-ask={entry.key} tabIndex={-1} role="group" aria-label={"Keep " + askTitle(entry) + " until " + day + "?"}>
+      <div className="k-chat-changes__row">
+        <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="calendar-clock" size={14} strokeWidth={2} /></span>
+        <span className="k-chat-changes__titles">
+          <span className="k-chat-change__path">
+            {askSource(entry) + " \u00b7 "}
+            {memory.onOpen
+              ? <button type="button" className="k-chat-changes__link" onClick={() => memory.onOpen(entry.key)}>{askTitle(entry)}</button>
+              : askTitle(entry)}
+          </span>
+          <span className="k-chat-change__title k-chat-changes__question">
+            Keep it until <b>{day}</b>, and remind you the day before?
+          </span>
+        </span>
+      </div>
+      {error && <p className="k-chat-changes__outcome k-chat-changes__outcome--failed" role="alert">{error}</p>}
+      <div className="k-chat-changes__answers">
+        <Button variant="primary" size="sm" wide busy={busy} onClick={() => reply({ accept: true })}>
+          {"Keep until " + day}
+        </Button>
+        {choosing ? (
+          <DatePicker size="sm" wide title="Keep it until" placeholder="Choose a day" min={tomorrowOf()}
+            className="k-chat-changes__day" disabled={busy}
+            onChange={(picked) => { if (picked) reply({ accept: true, day: picked }); }} />
+        ) : (
+          <>
+            <Button variant="outline" size="sm" grow disabled={busy} onClick={() => setChoosing(true)}>Another day</Button>
+            <Button variant="outline" size="sm" grow disabled={busy} onClick={() => reply({ accept: false })}>No last day</Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -344,8 +440,10 @@ function PictureRow({ image, pictures, decided }) {
  * @param {DockHeld} [props.held]
  * @param {import("./types.js").TodoItem[] | null} [props.todos]
  * @param {DockRules | null} [props.rules] The rules, when the dock shows them.
+ * @param {DockNotice | null} [props.notice] A Remember's confirmation.
+ * @param {DockMemory | null} [props.memory] The questions about the person's memory.
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -420,7 +518,8 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     if (!shown || !sheet) return;
     const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
       || (atRules && sheet.querySelector("[data-rules]"))
-      || sheet.querySelector("[data-input]") || sheet.querySelector("[data-change]") || sheet.querySelector("[data-picture]");
+      || sheet.querySelector("[data-ask]") || sheet.querySelector("[data-input]") || sheet.querySelector("[data-change]")
+      || sheet.querySelector("[data-picture]");
     if (!item) return;
     // Only the sheet's body scrolls to it; the page stays where it is.
     const body = drag.body.current;
@@ -477,9 +576,10 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const hasChanges = count > 0 || items.some((c) => c.standing === "deciding");
   const hasPictures = pictureCount > 0;
   const ruleWords = rules ? rulesWords(rules.rules) : null;
+  const asks = memory ? memory.asks : [];
   // The kinds the drawer holds now, in the sheet's order.
-  const kinds = [inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes", hasPictures && "Pictures",
-    !!rules && "Rules here"].filter(Boolean);
+  const kinds = [asks.length > 0 && "Questions", inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes",
+    hasPictures && "Pictures", !!rules && "Rules here"].filter(Boolean);
   const heading = kinds.length === 0 ? "Changes" : kinds.length === 1 ? kinds[0]
     : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1].toLowerCase();
   // Labels over the sections once the sheet holds more than one kind.
@@ -487,7 +587,9 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   // With one message alone in the drawer, the bar names it and sends it now.
   const lone = inputs.length === 1 && kinds.length === 1 ? inputs[0] : null;
   const current = todos ? todos.find((t) => t.status === "in_progress") || todos.find((t) => t.status === "pending") : null;
+  const questions = asks.length + (asks.length === 1 ? " question" : " questions");
   const tallies = [
+    asks.length > 0 && asks.length + " about your memory",
     inputs.length > 0 && inputs.length + " waiting",
     todos && todoOutcome(todos),
     waits > 0 && waits + " undecided",
@@ -504,7 +606,24 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     <div className="k-chat-changes">
       <div ref={bar} className="k-chat-changes__bar" {...drag.grip}>
         <DockHandle className="k-chat-changes__handle" label={"Open " + heading.toLowerCase()} tabIndex={-1} aria-hidden="true" onClick={toggle} />
+        {notice ? (
+          <span className={"k-chat-changes__summary k-chat-changes__summary--notice" + (notice.kind === "failed" ? " k-chat-changes__summary--failed" : "")} role="status">
+            <span className="k-chat-change__pen"><Icon name={notice.kind === "failed" ? "triangle-alert" : "bookmark"} size={14} strokeWidth={2} /></span>
+            <span className="k-chat-changes__count">{notice.label}</span>
+            <span className="k-chat-changes__lone">{notice.text}</span>
+          </span>
+        ) : (
         <button ref={summary} type="button" className="k-chat-changes__summary" aria-expanded={open} aria-controls={sheetId} onClick={toggle}>
+          {asks.length > 0 && (
+            <>
+              <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="calendar-clock" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{questions}</span>
+              {kinds.length === 1 && asks.length === 1 && (
+                <span className="k-chat-changes__lone">{"Keep " + askTitle(asks[0]) + " until " + dayWords(asks[0].proposedDay) + "?"}</span>
+              )}
+            </>
+          )}
+          {asks.length > 0 && kinds.length > 1 && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
           {inputs.length > 0 && (
             <>
               <span className="k-chat-change__pen"><Icon name="clock" size={14} strokeWidth={2} /></span>
@@ -553,10 +672,12 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             </>
           )}
         </button>
+        )}
         <span className="k-chat-changes__actions">
-          {waits > 0 ? both : lone && lone.delivery !== "steer" && canSteer(lone) && held
-            ? <Button variant="ghost" size="xs" onClick={() => held.onSendNow(lone.inputId)}>Send now</Button>
-            : null}
+          {notice ? notice.actions.map((a) => <Button key={a.label} variant="ghost" size="xs" onClick={a.onClick}>{a.label}</Button>)
+            : waits > 0 ? both : lone && lone.delivery !== "steer" && canSteer(lone) && held
+              ? <Button variant="ghost" size="xs" onClick={() => held.onSendNow(lone.inputId)}>Send now</Button>
+              : null}
         </span>
       </div>
       <div ref={drag.panel} id={sheetId} role={drag.live ? "dialog" : undefined} aria-labelledby={drag.live ? titleId : undefined}
@@ -575,6 +696,12 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             </div>
             <div ref={drag.body} className="k-chat-changes__body">
               <div ref={content} className="k-chat-changes__content">
+              {asks.length > 0 && (
+                <>
+                  <p className="k-chat-changes__section">Memory</p>
+                  {asks.map((entry) => <MemoryAsk key={entry.key} entry={entry} memory={memory} />)}
+                </>
+              )}
               {inputs.length > 0 && (
                 <>
                   {sections && <p className="k-chat-changes__section">Messages</p>}

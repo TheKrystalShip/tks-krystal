@@ -80,6 +80,7 @@ export {};
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
 /** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
 /** @typedef {{ type: "turn.resumed", seq?: number, after: number }} TurnResumedFrame The turn picks up where a restart of the assistant left it. */
+/** @typedef {{ type: "memory.used", seq?: number, entries: MemoryUse[] }} MemoryUsedFrame The saved entries the harness put beside the person's message, best match first, sent once before the answer. */
 /** @typedef {{ gate: "todo", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
 /** @typedef {{ after: number }} ResumeNote The answer picking up after a restart of the assistant, after `after` of its calls. */
 
@@ -89,7 +90,7 @@ export {};
  *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
- *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame
+ *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | MemoryUsedFrame
  *   | InputHeldFrame | InputDeliveredFrame | TurnGatedFrame | TurnResumedFrame} Frame
  */
 
@@ -178,6 +179,7 @@ export {};
  * @property {"success"} [tone]
  * @property {boolean} [alert]
  * @property {string} text
+ * @property {{ label: string, onClick: () => void }} [action] one press the line offers, after its words
  */
 /**
  * What the chat may do with the schedules its answers drew: read a schedule as it stands now, and remove it.
@@ -429,6 +431,7 @@ export {};
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {{ gate: "todo", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
+ * @property {MemoryUse[]} [memories] the saved entries the harness put beside the message
  * @property {boolean} [unattended] a turn nobody started: a schedule's wake or an event
  * @property {boolean} [silent] an unattended turn that replied `[SILENT]`: it had nothing to tell the person
  * @property {number} [continues] the record id of the turn a continuation carries on from; the continuation's own prompt is empty
@@ -548,25 +551,67 @@ export {};
 // ---------- memory, commands, tools, push, speech ----------
 
 /**
- * One memory of the person's.
+ * One memory of the person's: a line the assistant saved, or what the person wrote or kept.
  * @typedef {object} Memory
  * @property {string} key
- * @property {string} summary
- * @property {string} [body]
+ * @property {string} summary the entry's one line
+ * @property {string} [body] the whole of what was kept: a note's detail, or the text read from what was shared
+ * @property {string} [until] the last day it holds, `yyyy-MM-dd`; absent when it holds until it is forgotten
+ * @property {boolean} [expired] whether `until` has passed
+ * @property {boolean} [always] whether every turn reads it; otherwise it is read when a message needs it
+ * @property {MemoryFileInfo[]} [files] the files kept with it
+ * @property {boolean} [read] whether its pictures are read; true for an entry with none
+ * @property {string} [proposedDay] the day a reading found something happens on, proposed as `until`, `yyyy-MM-dd`
  * @property {string} [writtenAt]
- * @property {"person" | "conversation" | "you"} [source] `you` is read as `person`
+ * @property {"person" | "conversation" | "you"} [source] `person` for one the person wrote or kept, `conversation` for one the assistant saved; `you` is read as `person`
  * @property {string} [plugin]
- * @property {MemorySource} [from] the message or result that showed a line the assistant saved; absent on one written by hand
+ * @property {MemorySource} [from] the message, answer or result it came from; absent on one written by hand
+ * @property {string} [conversation] the conversation it came from; absent on one written by hand
+ * @property {boolean} [private] sealed by the device that wrote it
+ */
+
+/**
+ * A file kept with a memory entry.
+ * @typedef {object} MemoryFileInfo
+ * @property {string} id
+ * @property {"image" | "text" | "document"} kind
+ * @property {string} name
+ * @property {string} mimeType
+ * @property {number} size
  */
 
 /**
  * Where a memory line came from.
  * @typedef {object} MemorySource
- * @property {"message" | "result"} kind a message of the person, or the result of a call
+ * @property {"message" | "answer" | "result"} kind a message of the person, the assistant's answer the person kept, or the result of a call
  * @property {string} at when it was sent or written, an ISO string
  * @property {number} [recordId] the history entry that holds it
  * @property {string} [messageId] the id the message was sent with
  * @property {string} [title] the call a result is of
+ */
+
+/**
+ * Where in a conversation the person kept an entry from, with Remember.
+ * @typedef {object} MemoryShare
+ * @property {string} conversation the conversation's id
+ * @property {number} [recordId] the history entry of the turn whose message or answer it is; absent while that turn runs
+ * @property {"message" | "answer"} kind
+ */
+
+/**
+ * One saved entry the harness put beside a message (`memory.used`), and how it was found.
+ * @typedef {object} MemoryUse
+ * @property {string} key
+ * @property {string} summary
+ * @property {"words" | "meaning" | "both"} match
+ */
+
+/**
+ * What a message may do with Remember: whether a message (or one of its pictures) is kept, and keeping it, a picture of
+ * it or words selected in it; pressing it once kept opens the entry.
+ * @typedef {object} RememberHandle
+ * @property {(msg: Message, attachment?: AttachmentInfo) => boolean} kept whether the whole message, or the picture, is in the person's memory
+ * @property {(msg: Message, part?: { attachment?: AttachmentInfo, text?: string }) => void} onRemember keeps the message, one picture of it or the selected words; opens the entry when it is already kept
  */
 
 /**
@@ -583,9 +628,52 @@ export {};
  * @property {(line: ReviewedLine) => Promise<unknown>} [onForget] removes the memory the line wrote, through the memory route; rejects with a sentence
  * @property {() => void} [onOpenMemories] opens the memory page
 
-/** @typedef {{ maxPerPerson: number, maxSummaryLength: number, maxBodyLength: number }} MemoryLimits */
+/** @typedef {{ maxSummaryLength: number }} MemoryLimits */
 
-/** @typedef {{ summary: string, body?: string }} MemoryWrite */
+/**
+ * The body of a memory write.
+ * @typedef {object} MemoryWrite
+ * @property {string} summary
+ * @property {string} [body]
+ * @property {string | null} [until] the last day, `yyyy-MM-dd`; absent or null for none
+ * @property {boolean} [always] whether every turn reads it; absent means it does
+ * @property {string[]} [attachments] the ids of the person's uploads to keep with it, in place of its files; absent keeps them
+ * @property {MemoryShare} [from] where a Remember kept it from
+ */
+
+/**
+ * The host's models by their job (`GET /models`), for the people who run the host.
+ * @typedef {object} ModelJobList
+ * @property {ModelJobStatus[]} jobs
+ * @property {ModelCard} [card] how the card is shared, as the broker reports it; absent when no broker answers
+ */
+
+/**
+ * One job and what fills it.
+ * @typedef {object} ModelJobStatus
+ * @property {string} job `language`, `embedding`, `image-reader`, `image-generator`, `speech-recognition`, `voice` or `music-generator`
+ * @property {string} plugin what fills it (`llama.cpp`, `tks-voice`, `none`, ...)
+ * @property {string} [model] the model, when one is named
+ * @property {boolean} [available] whether it can run now, as last measured; absent when never asked
+ * @property {string} [reason] why it cannot, when it cannot
+ */
+
+/**
+ * The card's memory as the broker divides it, in MiB.
+ * @typedef {object} ModelCard
+ * @property {number} [capacityMiB] the card's total; absent when the broker cannot read it
+ * @property {number} headroomMiB
+ * @property {ModelCardTenant[]} tenants
+ */
+
+/**
+ * One tenant of the card.
+ * @typedef {object} ModelCardTenant
+ * @property {string} id
+ * @property {"resident" | "queued"} policy resident tenants hold their budget always; queued ones while they run or stay loaded
+ * @property {number} budgetMiB
+ * @property {number} heldMiB what it holds now
+ */
 
 /**
  * One field of what a person set about themselves, as `GET /profile` lists the fields the agent reads. `type` is
@@ -909,6 +997,7 @@ export {};
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
  * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
+ * @property {MemoryUse[]} [memoryUses] the saved entries the harness put beside the message the answer is to
  * @property {boolean} [unattended] an answer nobody started: a schedule's wake or an event
  * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
  * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
@@ -1218,6 +1307,11 @@ export {};
  * @property {(opts?: CallOptions) => Promise<MemoryLimits>} memoryLimits
  * @property {(key: string, memory: MemoryWrite) => Promise<Memory>} writeMemory
  * @property {(key: string) => Promise<null>} deleteMemory
+ * @property {(key: string, fileId: string, opts?: CallOptions) => Promise<Blob>} [memoryFile] a file kept with an entry
+ * @property {(key: string) => Promise<Memory>} [readMemory] reads an entry's pictures now
+ * @property {(key: string, answer: { accept: boolean, day?: string }) => Promise<Memory>} [answerMemoryProposal] answers the day a reading proposed
+ * @property {(key: string) => Promise<Memory>} [endMemory] ends an entry today
+ * @property {(opts?: CallOptions) => Promise<ModelJobList>} [models] the host's models; refused 403 for a person who does not run the host
  * @property {(opts?: CallOptions) => Promise<PersonProfile>} [profile] what the person set about themselves that this agent reads; a client without it offers no About you page
  * @property {(key: string, write: PersonFieldWrite) => Promise<PersonFact>} [writeProfileField] sets one field, answered with the fact as stored
  * @property {(key: string) => Promise<null>} [clearProfileField] clears one field

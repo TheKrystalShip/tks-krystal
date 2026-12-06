@@ -33,6 +33,9 @@ import { ChatContextView } from "./ChatContextView.jsx";
 import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
+import { AssistantModels } from "../assistant/AssistantModels.jsx";
+import { memoryTitle } from "./memories.js";
+import { useChatMemory } from "./useChatMemory.js";
 import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
@@ -206,6 +209,8 @@ function ChatMenu({ open, setOpen, anchorRef, role = "menu", label, align, class
 // The assistant's notifications, kept fresh for as long as the chat stands: a hook that tolerates
 // having no inbox (a client without the routes), which `inbox.useInbox` could not.
 const NO_INBOX = createStore({ unread: 0, items: null, more: false, kinds: [], error: null });
+// The transcript of no conversation, one array for every render.
+const NO_MESSAGES = [];
 function useWatchedInbox(inbox) {
   React.useEffect(() => (inbox ? inbox.watch() : undefined), [inbox]);
   return useStore(inbox ? inbox.store : NO_INBOX);
@@ -215,12 +220,12 @@ function useWatchedInbox(inbox) {
 // told the person (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onEvents, onNotifications, unread = 0, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onEvents, onNotifications, unread = 0, onModels, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onEvents && !onNotifications && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onEvents && !onNotifications && !onModels && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -278,7 +283,16 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSc
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {/* The host's models come last, after a divider: they are about the host rather than the person. */}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications) && onModels && <div className="k-chat-menu__sep" role="separator" />}
+        {onModels && (
+          <Button variant="ghost" size="sm" wide icon="cpu" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onModels(); }}>
+            Models
+            <Pill size="sm" className="k-chat-menu__tag">Operators</Pill>
+          </Button>
+        )}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications || onModels) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -318,7 +332,7 @@ function connectionOf(standing, labels) {
  * @param {{ text: string }} [props.handoff] words to send at once as the first message of a new conversation, once the assistant answers (`AssistantSurface` hands one over from `askAssistant`); the open conversation is set aside for a new one when it has anything in it
  * @param {(handoff: any) => void} [props.onHandoff] Called with the `handoff` when the chat takes it, so nothing sends it twice.
  * @param {{ prompt?: string, nonce?: number | string }} [props.seed] words put in the composer once per `nonce`
- * @param {{ conversationId: string, nonce: number | string } | null} [props.focus] a conversation to open once per `nonce` (`AssistantSurface` hands one over from an address naming it)
+ * @param {{ conversationId?: string, memoryKey?: string, nonce: number | string } | null} [props.focus] a conversation, or a memory entry on the Memory page, to open once per `nonce` (`AssistantSurface` hands one over from an address naming it)
  * @param {() => void} [props.onClose] Called by a docked chat's hide button; absent, a docked chat has none.
  * @param {import("./types.js").AssistantHost} [props.assistantHost] the assistant addressed
  * @param {import("./types.js").AssistantHost[]} [props.assistantHosts] every assistant a picker offers
@@ -356,7 +370,6 @@ function connectionOf(standing, labels) {
  * @param {() => Record<string, any> | null} [props.turnExtras] extra fields the next turn carries (a draft open for review)
  * @param {string | string[]} [props.triggers] what a person says to address the assistant hands-free; several, comma-separated or a list, all equal
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
- * @param {string} [props.memoryKeyPlaceholder] The placeholder in the name field of a memory being written.
  * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether a conversation's messages have their row of actions (Fork, Edit, Retry, Copy); every conversation has them, and a site excludes the ones keyed to a room. Fork also needs a client that can fork (`branchConversation`).
  */
 function Chat({
@@ -416,7 +429,7 @@ function Chat({
   renderEntry, renderCards, turnExtras,
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
-  MemoryBodyEditor, memoryKeyPlaceholder,
+  MemoryBodyEditor,
   // `branchable` narrows the row of actions under the messages to the conversations they belong in.
   branchable,
 }) {
@@ -2604,13 +2617,20 @@ function Chat({
     pickChat(id);
   };
   // A conversation the site asks to open, from an address a notification sent the person to.
+  // A memory entry is opened once the assistant can be asked for it.
   const focusOnce = React.useRef(null);
   React.useEffect(() => {
     if (!focus || focusOnce.current === focus.nonce) return;
+    if (focus.memoryKey) {
+      if (!panelClient) return;
+      focusOnce.current = focus.nonce;
+      setPanel({ view: "memory", editing: { key: focus.memoryKey } });
+      return;
+    }
     focusOnce.current = focus.nonce;
     openConversationFromInbox(focus.conversationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
-  }, [focus && focus.nonce]);
+  }, [focus && focus.nonce, panelClient]);
   const openMemory = assistantAuthed ? () => setPanel({ view: "memory", editing: null }) : null;
   const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
   const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
@@ -2624,6 +2644,54 @@ function Chat({
     ? () => setPanel({ view: "context" }) : null;
   const openSchedules = offersSchedules ? () => setPanel({ view: "schedules" }) : null;
   const openEvents = offersEventList ? () => setPanel({ view: "events" }) : null;
+
+  // The host's models are offered to whoever the assistant answers `GET /models` for: the people who run the host. A
+  // refusal (403 for everyone else) or a client without the call offers nothing.
+  const [offersModels, setOffersModels] = React.useState(false);
+  React.useEffect(() => {
+    if (!panelClient || typeof panelClient.models !== "function") { setOffersModels(false); return undefined; }
+    let live = true;
+    panelClient.models().then(() => { if (live) setOffersModels(true); }, () => { if (live) setOffersModels(false); });
+    return () => { live = false; };
+  }, [panelClient]);
+  const openModels = offersModels ? () => setPanel({ view: "models" }) : null;
+
+  // The person's memory as the chat itself uses it: Remember on a message, a picture or selected words, the drawer's
+  // confirmation of it, and the questions a reading of what they shared asks.
+  const openMemoryAt = React.useCallback((key) => setPanel({ view: "memory", editing: { key } }), []);
+  const chatMemory = useChatMemory({
+    client: panelClient, conversationId: activeId, messages: active ? active.messages : NO_MESSAGES, onOpen: openMemoryAt,
+  });
+  const { clearNotice: clearMemoryNotice, refresh: refreshMemory } = chatMemory;
+  // The confirmation stands until the next message; a turn that ends may have changed the memory.
+  const sentCount = active ? active.messages.filter((m) => m.role === "user").length : 0;
+  React.useEffect(() => { clearMemoryNotice(); }, [sentCount, activeId, clearMemoryNotice]);
+  React.useEffect(() => { if (!turnRunning) refreshMemory(); }, [turnRunning, refreshMemory]);
+  // Leaving the Memory page reads the entries again: it may have changed them.
+  const onMemoryPage = !!panel && panel.view === "memory";
+  React.useEffect(() => { if (!onMemoryPage) refreshMemory(); }, [onMemoryPage, refreshMemory]);
+  const dockMemory = chatMemory.asks.length > 0
+    ? { asks: chatMemory.asks, onAnswer: chatMemory.answer, onOpen: openMemoryAt } : null;
+
+  // A reminder the assistant sent of an entry kept from this conversation stands in it as an event line, when it was
+  // sent, as the notifications record it.
+  const reminderNotes = React.useMemo(() => {
+    const items = (inboxState && inboxState.items) || [];
+    const entries = new Map((chatMemory.list || []).map((m) => [m.key, m]));
+    if (!activeId || entries.size === 0) return [];
+    return items.flatMap((item) => {
+      if (item.kind !== "reminder" || !item.url) return [];
+      const key = new URL(item.url, "http://reminder.invalid").searchParams.get("memory");
+      const entry = key ? entries.get(key) : null;
+      const at = Date.parse(item.createdAt);
+      if (!entry || entry.conversation !== activeId || !Number.isFinite(at)) return [];
+      return [{
+        key: "reminder:" + item.id, at, time: at, icon: "calendar-clock",
+        text: "Reminder: " + String(entry.summary).replace(/\.$/, "") + " is tomorrow",
+        action: { label: "Open", onClick: () => openMemoryAt(entry.key) },
+      }];
+    });
+  }, [inboxState, chatMemory.list, activeId, openMemoryAt]);
 
   // The sub-agents of the open conversation, and what its cards and asks may do. On a sub-agent's own conversation the
   // handle also names the conversation that started it, and the header, the composer and the thread's last lines say so.
@@ -2651,8 +2719,8 @@ function Chat({
     onStop: subClient && typeof subClient.stopTurn === "function" ? (s) => subClient.stopTurn(s.turnId) : undefined,
     onReply: subClient ? replySubagentAsk : undefined,
   };
-  const notesWithSubagent = childOf && parentTitle
-    ? notesHere.concat(subagentNotes(childOf, parentTitle)).sort((a, b) => a.at - b.at) : notesHere;
+  const notesWithSubagent = (childOf && parentTitle ? notesHere.concat(subagentNotes(childOf, parentTitle)) : notesHere)
+    .concat(reminderNotes).sort((a, b) => a.at - b.at);
 
   // What a memory review of the conversation remembered may be forgotten from its lines, by the key each names, through
   // the memory route. Without the call, a transcript under review and an assistant that cannot be reached leave the
@@ -2668,8 +2736,9 @@ function Chat({
     : panel.view === "schedules" ? "Schedules"
     : panel.view === "events" ? "Events"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
+    : panel.view === "models" ? "Models"
       : !panel.editing ? "Memory"
-        : panel.editing.memory === null ? "Write a memory" : "Edit memory";
+        : memoryTitle(panel.editing.memory || null);
 
   // The composer's switches, gathered into one menu where the composer is too narrow to label them.
   const [optsOpen, setOptsOpen] = React.useState(false);
@@ -2965,7 +3034,7 @@ function Chat({
             {!panel && (
               <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
                 onSchedules={openSchedules} onEvents={openEvents}
-                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0}
+                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
             {docked && !asPage && showPin && (
@@ -3011,6 +3080,9 @@ function Chat({
                 titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
                 onOpenConversation={openConversationFromInbox}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so the events you follow can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "models" ? (
+              <AssistantModels client={panelClient}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so its models can’t be read until it’s back.</Notice>} />
             ) : panel.view === "notifications" ? (
               <AssistantInbox inbox={notificationsInbox} settings={!!panel.settings}
                 onSettings={() => setPanel({ view: "notifications", settings: true })}
@@ -3023,7 +3095,9 @@ function Chat({
                 editing={panel.editing}
                 onEdit={editMemory}
                 BodyEditor={MemoryBodyEditor}
-                keyPlaceholder={memoryKeyPlaceholder} />
+                onOpenProfile={openAbout || undefined}
+                onOpenConversation={openConversationFromInbox}
+                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }} />
             )}
           </div>
         )}
@@ -3047,7 +3121,7 @@ function Chat({
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
-              unattended={runUnattended} />
+              unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} />
           )}
         </div>
 
@@ -3067,10 +3141,11 @@ function Chat({
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
           {/* The drawer is the one thing over the composer, joined to the box's top edge: the conversation's held messages,
               the todo list, and the changes and pictures that wait on the person. */}
-          {active && (
-            <ChatChangesDock changes={active.messages.filter(isChange).map(changeView)}
+          {(active || dockMemory || chatMemory.notice) && (
+            <ChatChangesDock changes={active ? active.messages.filter(isChange).map(changeView) : []}
               onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={onDockOpenChange} at={changesAt}
-              pictures={dockPictures} todos={todoList} held={heldInbox} rules={dockRules} />
+              pictures={dockPictures} todos={todoList} held={heldInbox} rules={dockRules}
+              notice={chatMemory.notice} memory={dockMemory} />
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">
@@ -3205,6 +3280,16 @@ function Chat({
                 disabled={!drawsPictures} onClick={() => { setAttachOpen(false); openImageForm(); }}>
                 Generate image
               </Button>
+            )}
+            {/* A drawing that cannot run says so where it is used, in plain words; whoever runs the host is one press
+                from the Models page that says why. */}
+            {offersPictures && !drawsPictures && (
+              <div className="k-chat-menu__why">
+                <span>Drawing isn’t available here right now</span>
+                {openModels && (
+                  <Button variant="link" size="xs" onClick={() => { setAttachOpen(false); openModels(); }}>Models</Button>
+                )}
+              </div>
             )}
           </ChatMenu>
           <ChatImageForm open={imageForm.open} onClose={closeImageForm} anchorRef={composerRef} presets={imagePresets}

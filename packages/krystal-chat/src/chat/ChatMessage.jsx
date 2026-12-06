@@ -21,6 +21,7 @@
 import React from "react";
 
 import { Button, Pill } from "@thekrystalship/krystal";
+import { SelectionToolbar } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
@@ -68,6 +69,31 @@ function CopyButton({ text, what }) {
   );
 }
 
+// Remember, first in a message's row: keeps the whole message (with its pictures), and once kept is filled and opens
+// the entry instead of keeping a second copy.
+function RememberButton({ msg, remember, what }) {
+  const kept = remember.kept(msg);
+  return (
+    <IconButton variant="ghost" size="xs" icon="bookmark" className={"k-chat-turn__remember" + (kept ? " k-is-kept" : "")}
+      label={kept ? "Remembered: open it in Memory" : "Remember this " + what} title={kept ? "Open in Memory" : "Remember"}
+      onClick={() => remember.onRemember(msg)} />
+  );
+}
+
+// Copy and Remember over words selected in a message: Remember keeps only the selection, with the message as its source.
+function SelectedWords({ within, msg, remember }) {
+  return (
+    <SelectionToolbar within={within} label="Selected text">
+      {(sel) => (
+        <>
+          <Button variant="ghost" size="sm" icon="copy" onClick={() => copyText(sel.text)}>Copy</Button>
+          <Button variant="ghost" size="sm" icon="bookmark" onClick={() => remember.onRemember(msg, { text: sel.text })}>Remember</Button>
+        </>
+      )}
+    </SelectionToolbar>
+  );
+}
+
 // Reads the answer aloud, and is the Stop for it while it plays. A reading that failed says so on the button.
 function ReadAloudButton({ reading, failed, onClick }) {
   return (
@@ -76,24 +102,28 @@ function ReadAloudButton({ reading, failed, onClick }) {
   );
 }
 
-function UserTurn({ msg, loadAttachment, pictures, onFork, onEdit, editing, rows }) {
+function UserTurn({ msg, loadAttachment, pictures, onFork, onEdit, editing, rows, remember }) {
   // On a touch screen the row opens on a tap of the bubble; a mouse finds it by hover and focus.
   const [tapped, setTapped] = React.useState(false);
-  const hasMeta = rows && (!!msg.ts || !!msg.content || !!onFork || !!onEdit);
+  const said = React.useRef(null);
+  const hasMeta = rows && (!!msg.ts || !!msg.content || !!onFork || !!onEdit || !!remember);
   return (
     <div className={"k-chat-turn k-chat-turn--user" + (tapped ? " k-is-tapped" : "") + (editing ? " k-is-editing" : "")}>
-      <ChatMessageAttachments attachments={msg.attachments} load={loadAttachment} />
+      <ChatMessageAttachments attachments={msg.attachments} load={loadAttachment}
+        remember={remember && { kept: (a) => remember.kept(msg, a), onRemember: (a) => remember.onRemember(msg, { attachment: a }) }} />
       {(msg.voice || msg.content) && (
         <div className={"k-chat-turn__bubble" + (msg.voice ? " k-chat-turn__bubble--voice" : "")}
           onClick={() => setTapped((t) => !t)}>
           {msg.voice && <VoiceNoteBubble voice={msg.voice} />}
-          {msg.content && <div className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>}
+          {msg.content && <div ref={said} className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>}
         </div>
       )}
+      {remember && msg.content && <SelectedWords within={said} msg={msg} remember={remember} />}
       {msg.picture && <div className="k-chat-turn__attachments"><ChatPictureTile picture={msg.picture} pictures={pictures} /></div>}
       {hasMeta && (
         <div className="k-chat-turn__meta">
           <TurnTime ts={msg.ts} edited={msg.edited} />
+          {remember && <RememberButton msg={msg} remember={remember} what="message" />}
           {onFork && (
             <IconButton variant="ghost" size="xs" className="k-chat-turn__fork" icon="git-branch"
               label="Fork" title="Fork from here" onClick={onFork} />
@@ -172,7 +202,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -186,6 +216,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
   const tap = () => setTapped((t) => !t);
   // What has just arrived of a live answer fades in; a recorded answer draws as it is.
   const fade = useArrivalFade(answer, !!msg.live);
+  const words = React.useRef(null);
 
   return (
     <div className={"k-chat-turn k-chat-turn--assistant" + (lead ? " k-chat-turn--lead" : "") + (msg.error ? " k-chat-turn--error" : "") + (tapped ? " k-is-tapped" : "")}>
@@ -203,7 +234,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
           )}
         </div>
       )}
-      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} />
+      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />
       {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
       {msg.subagents && msg.subagents.map((s) => (
         <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
@@ -211,9 +242,14 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
       ))}
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
-      {answer && (early.length === steers.length
-        ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer, fade)}</div>
-        : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} fade={fade} />)}
+      {answer && (
+        <div ref={words} className="k-chat-turn__words">
+          {early.length === steers.length
+            ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer, fade)}</div>
+            : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} fade={fade} />}
+        </div>
+      )}
+      {finished && remember && <SelectedWords within={words} msg={msg} remember={remember} />}
       {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} />}
       {msg.heldUntil != null && !msg.live && (
         <div className="k-chat-turn__end">
@@ -241,6 +277,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
         <div className="k-chat-turn__meta">
+          {remember && <RememberButton msg={msg} remember={remember} what="answer" />}
           {onFork && (
             <IconButton variant="ghost" size="xs" className="k-chat-turn__fork" icon="git-branch"
               label="Fork" title="Fork from here" onClick={onFork} />
@@ -294,17 +331,20 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on an answer that failed because their grant ended; without it the failure offers nothing.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
+ * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
+ * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
-  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} />;
+  if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} remember={remember} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
       renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
-      onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange} />
+      onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
+      onOpenMemory={onOpenMemory} remember={remember} />
   );
 }
 

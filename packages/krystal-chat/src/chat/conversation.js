@@ -605,6 +605,17 @@ function answersText(answers) {
   return parts.length ? "Answers: " + parts.join("; ") : "";
 }
 
+/**
+ * The entries a turn's message was answered beside, as the `memory.used` frame and the history's turn carry them.
+ * @param {unknown} entries
+ * @returns {import("./types.js").MemoryUse[]}
+ */
+function memoryUses(entries) {
+  return (Array.isArray(entries) ? entries : [])
+    .filter(e => e && typeof e.key === "string" && e.key)
+    .map(e => ({ key: e.key, summary: e.summary || e.key, match: e.match === "meaning" || e.match === "both" ? e.match : "words" }));
+}
+
 // ---------- the turn stream ----------
 /**
  * What one frame of a turn stream does to the transcript: applied to the last entry, the live assistant bubble.
@@ -654,6 +665,10 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "turn.resumed":
       // The turn picks up where a restart of the assistant left it.
       msgs[lastIdx] = { ...bubble, resumes: (bubble.resumes || []).concat({ after: (bubble.tools || []).length }) };
+      break;
+    case "memory.used":
+      // The saved entries the harness put beside the person's message, before the answer: a step of the answer's work.
+      msgs[lastIdx] = { ...bubble, memoryUses: memoryUses(ev.entries) };
       break;
     case "context.compacting":
       // The context is being reduced to fit the window; `summarizing` is the stage that can take
@@ -1056,6 +1071,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const gates = Array.isArray(t.gates) ? t.gates.filter(g => g.gate === "todo") : [];
     if (gates.length) bubble.gates = gates.map(g => ({ gate: g.gate, open: g.open || [], after: g.after || 0 }));
     if (Array.isArray(t.resumes) && t.resumes.length) bubble.resumes = t.resumes.map(r => ({ after: r.after || 0 }));
+    const beside = memoryUses(t.memories);
+    if (beside.length) bubble.memoryUses = beside;
     if (t.outcome === "capHit") bubble.ended = "capHit";
     else if (t.outcome === "cancelled") bubble.ended = "stopped";
     else if (t.outcome === "interrupted") bubble.ended = "cutoff";

@@ -1,91 +1,122 @@
 import React from "react";
-import { Button } from "@thekrystalship/krystal";
-import { Notice } from "@thekrystalship/krystal";
-import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
-import { Skeleton } from "@thekrystalship/krystal";
-import { fmtRelative } from "@thekrystalship/krystal";
-import { AssistantMemoryEditor } from "./AssistantMemoryEditor.jsx";
-import { memorySourceWords } from "../chat/memories.js";
+import { Button, EmptyState, Icon, List, ListRow, Notice, Pill, SearchField, Skeleton, Tab, TabList, Tabs } from "@thekrystalship/krystal";
+import { AssistantMemoryEditor, MemoryThumb } from "./AssistantMemoryEditor.jsx";
+import {
+  groupMemories, memoryInFilter, memoryKeyFrom, memoryMatches, memoryTags, memoryWho, profileRows,
+} from "../chat/memories.js";
 
-// AssistantMemory — what the assistant has written down about you, and the one place to correct it,
-// drawn by the chat in its own panel: the list, written by the assistant or by you, each opened in
-// AssistantMemoryEditor in the list's place and forgettable from either.
+// AssistantMemory — what the assistant keeps about the person, and the one place to correct it, drawn by the chat in
+// its own panel: the list, and each entry opened in AssistantMemoryEditor in the list's place.
 //
-// `client` is the assistant client (`createAssistantClient`), stable across renders. The assistant,
-// not this view, decides what "yours" means, so this can only ever list, write or forget the caller's
-// own memory. With no client there is nothing to read, and the view shows `unavailable`.
+// The list is grouped by how the assistant reads an entry. "About you" holds the profile's facts, read every turn, and a
+// row opens the About you panel (`onOpenProfile`). "For now" is read every turn until its last day, "Notes" every turn,
+// and "You shared" only when a message needs it. An entry past its last day sinks to the end of its group, dimmed.
+// Private entries belong to the device that sealed them and are not listed.
 //
-// Which memory is open is the chat's to hold, because the chat's header names it and its back button
-// leaves it: `editing` is null for the list and `{ memory }` for the editor, a null memory being a new
-// one, and `onEdit` is called with the next value. `{ key }` opens the memory under that key once the
-// list has been read (a line in the conversation names a memory by key), or the list when there is
-// none any more.
+// `client` is the assistant client (`createAssistantClient`), stable across renders. The assistant, not this view,
+// decides what "yours" means, so this can only list, write or forget the caller's own memory. With no client there is
+// nothing to read, and the view shows `unavailable`.
 //
-// Forgetting asks twice: the first press arms the button, which then says what the second does.
+// Which entry is open is the chat's to hold, because the chat's header names it and its back button leaves it:
+// `editing` is null for the list, `{ memory }` for the editor, a null memory being a new entry, and `onEdit` is called
+// with the next value. `{ key }` opens the entry under that key once the list has been read (a line in the conversation
+// names an entry by key), or the list when there is none any more.
+//
+// A new entry's key is made from its summary, with a number after it when the list holds that key already.
 
-/** @type {Intl.DateTimeFormatOptions} */
-const WHEN = { hour: "2-digit", minute: "2-digit", hour12: false };
+/** @type {{ id: "all" | "shared" | "saved" | "waiting", label: string }[]} */
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "shared", label: "You shared" },
+  { id: "saved", label: "Saved by the assistant" },
+  { id: "waiting", label: "Waiting on you" },
+];
 
-// A memory the person wrote or rewrote by hand is `person` on the wire contract and `you` on an
-// assistant that predates it.
-const byPerson = (m) => m.source === "person" || m.source === "you";
+const GROUPS = [
+  { id: "now", title: "For now", note: "· read every turn until its last day", icon: "calendar-clock" },
+  { id: "notes", title: "Notes", note: "· read every turn", icon: "notebook-pen" },
+  { id: "shared", title: "You shared", note: "· read when a message needs it", icon: "file-text" },
+];
 
-function written(ts) {
-  const d = ts ? new Date(String(ts).replace(" ", "T")) : null;
-  if (!d || isNaN(d.getTime())) return "— (—)";
-  return fmtRelative(d) + " (" + d.toLocaleTimeString([], WHEN) + ")";
-}
-
-// Most recently written first, which is the order the assistant lists them in. A memory just written
-// IS the most recent, so replacing-then-prepending reproduces that order exactly and saves a re-read
-// whose failure would read as a failed save.
+// A memory just written is the most recent, so replacing-then-prepending reproduces the order the assistant lists them
+// in and saves a re-read whose failure would read as a failed save.
 function withWritten(rows, memory) {
   return [memory, ...rows.filter((m) => m.key !== memory.key)];
 }
 
+// A memory the assistant changed in place keeps its place in the list.
+function replaced(rows, memory) {
+  return rows.map((m) => (m.key === memory.key ? memory : m));
+}
+
+const sentence = (e, fallback) => (e && (e.userMessage || e.message)) || fallback;
+
+/** @param {{ icon: string, tone?: "accent" }} props */
+function Tile({ icon, tone }) {
+  return (
+    <span className={"k-assistant-memory__tile" + (tone ? " k-assistant-memory__tile--" + tone : "")}>
+      <Icon name={icon} size={18} />
+    </span>
+  );
+}
+
 /**
  * @param {object} props
- * @param {import("../chat/types.js").AssistantClient | null} props.client The assistant's client; its memory calls read, write and delete the rows. Null shows `unavailable`.
+ * @param {import("../chat/types.js").AssistantClient | null} props.client The assistant's client; its memory calls read, write and delete the entries. Null shows `unavailable`.
  * @param {import("react").ReactNode} [props.unavailable] why there is nothing to show
- * @param {{ memory?: import("../chat/types.js").Memory | null, key?: string } | null} props.editing the memory open in the editor (a null memory is a new one, a `key` the one under it), or null for the list
- * @param {(editing: { memory: import("../chat/types.js").Memory | null } | null) => void} props.onEdit Called with the memory to open, or null to go back to the list.
- * @param {import("react").ComponentType<import("../chat/types.js").MemoryBodyEditorProps>} [props.BodyEditor] A component that edits a memory's body in place of the plain textarea, given `MemoryBodyEditorProps`.
- * @param {string} [props.keyPlaceholder] The placeholder in the editor's key field.
+ * @param {{ memory?: import("../chat/types.js").Memory | null, key?: string } | null} props.editing the entry open in the editor (a null memory is a new one, a `key` the one under it), or null for the list
+ * @param {(editing: { memory: import("../chat/types.js").Memory | null } | null) => void} props.onEdit Called with the entry to open, or null to go back to the list.
+ * @param {import("react").ComponentType<import("../chat/types.js").MemoryBodyEditorProps>} [props.BodyEditor] A component that edits an entry's body in place of the plain textarea, given `MemoryBodyEditorProps`.
+ * @param {() => void} [props.onOpenProfile] Opens the About you panel; absent, the profile's rows are not openable.
+ * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation an entry came from.
+ * @param {(conversationId: string) => string} [props.titleOf] The title of the conversation an entry came from.
  */
-function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEditor, keyPlaceholder }) {
-  const [memories, setMemories] = React.useState([]);
+function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEditor, onOpenProfile, onOpenConversation, titleOf }) {
+  const [memories, setMemories] = React.useState(/** @type {import("../chat/types.js").Memory[]} */ ([]));
   const [limits, setLimits] = React.useState(null);
+  const [profile, setProfile] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [err, setErr] = React.useState(null);
-  const [busy, setBusy] = React.useState(null);   // the key being forgotten, or null
-  const [armed, setArmed] = React.useState(null); // the key whose Forget was pressed once, or null
+  const [reading, setReading] = React.useState(/** @type {string[]} */ ([]));   // the keys this page asked to be read
+  const [filter, setFilter] = React.useState(/** @type {"all" | "shared" | "saved" | "waiting"} */ ("all"));
+  const [query, setQuery] = React.useState("");
 
   React.useEffect(() => {
     if (!client) { setLoading(false); return undefined; }
     let live = true;
     setLoading(true);
     setErr(null);
-    // The limits describe the assistant and the list describes you; neither waits on the other. One
-    // that cannot answer for its limits still lists and forgets — the editor is what needs them.
+    // The limit describes the assistant and the list the entries; neither waits on the other. One that cannot answer for
+    // its limit still lists and forgets: the editor is what needs it.
     Promise.all([
       client.memories(),
       client.memoryLimits().catch(() => null),
     ]).then(
-      ([rows, caps]) => { if (live) { setMemories(rows || []); setLimits(caps); setLoading(false); } },
+      ([rows, caps]) => {
+        if (!live) return;
+        setMemories(rows || []);
+        setLimits(caps);
+        setLoading(false);
+      },
       (e) => {
         if (!live) return;
-        setErr((e && e.userMessage) || "Couldn't load what the assistant remembers.");
+        setErr(sentence(e, "Couldn't load what the assistant remembers."));
         setLoading(false);
       },
     );
     return () => { live = false; };
   }, [client]);
 
-  // Opening or leaving the editor disarms whatever was armed, so a Forget seen armed is always the
-  // press just made.
-  React.useEffect(() => { setArmed(null); }, [editing]);
+  // The profile's facts are the About you rows; a list without them is still a list.
+  React.useEffect(() => {
+    setProfile(null);
+    if (!client || typeof client.profile !== "function") return undefined;
+    let live = true;
+    Promise.resolve(client.profile()).then((read) => { if (live) setProfile(read); }, () => {});
+    return () => { live = false; };
+  }, [client]);
 
-  // A memory asked for by key is opened from the list as read.
+  // An entry asked for by key is opened from the list as read.
   const wantedKey = editing && editing.memory === undefined ? editing.key : null;
   React.useEffect(() => {
     if (!wantedKey || loading) return;
@@ -93,34 +124,38 @@ function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEdit
     onEdit(found ? { memory: found } : null);
   }, [wantedKey, loading, memories, onEdit]);
 
-  // Resolves once the memory is gone and rejects with the assistant's sentence, which the list shows
-  // and the editor shows against the memory still open.
-  const forgetNow = (key) => {
-    setBusy(key);
-    setErr(null);
-    return Promise.resolve(client.deleteMemory(key)).then(
-      () => { setMemories((prev) => prev.filter((m) => m.key !== key)); setBusy(null); setArmed(null); },
-      (e) => {
-        setBusy(null);
-        setArmed(null);
-        throw new Error((e && e.userMessage) || "Couldn't forget that.");
-      },
+  // Resolves once the entry is gone and rejects with the assistant's sentence, which the editor shows against the entry
+  // still open.
+  const forgetNow = (key) =>
+    Promise.resolve(client.deleteMemory(key)).then(
+      () => { setMemories((prev) => prev.filter((m) => m.key !== key)); },
+      (e) => { throw new Error(sentence(e, "Couldn't forget that.")); },
     );
-  };
 
-  const forget = (key) => {
-    if (armed !== key) { setArmed(key); return; }
-    forgetNow(key).catch((e) => setErr(e.message));
-  };
-
-  // Resolves to nothing on success and REJECTS with the assistant's own sentence otherwise, because
-  // the editor keeps what was typed on the screen and renders the refusal against it — a cap or a
-  // length is something to correct in place, not a reason to lose the note.
-  const save = (key, memory) =>
-    client.writeMemory(key, memory).then((row) => {
+  // Resolves to nothing on success and REJECTS with the assistant's own sentence otherwise, because the editor keeps what
+  // was typed on the screen and renders the refusal against it: a cap or a length is something to correct in place.
+  const save = (key, write) =>
+    client.writeMemory(key || memoryKeyFrom(write.summary, memories.map((m) => m.key)), write).then((row) => {
       setMemories((prev) => withWritten(prev, row));
       onEdit(null);
     });
+
+  const read = (key) => {
+    setReading((prev) => [...prev, key]);
+    return Promise.resolve(client.readMemory(key)).then(
+      (row) => { setMemories((prev) => replaced(prev, row)); },
+      (e) => { throw new Error(sentence(e, "Couldn't read that.")); },
+    ).finally(() => setReading((prev) => prev.filter((k) => k !== key)));
+  };
+
+  const answer = (key, body) =>
+    Promise.resolve(client.answerMemoryProposal(key, body)).then(
+      (row) => { setMemories((prev) => replaced(prev, row)); },
+      (e) => { throw new Error(sentence(e, "Couldn't answer that.")); },
+    );
+
+  const shown = React.useMemo(() => memories.filter((m) => !m.private), [memories]);
+  const facts = React.useMemo(() => profileRows(profile), [profile]);
 
   if (!client) {
     return <div className="k-assistant-panel">{unavailable}</div>;
@@ -129,80 +164,116 @@ function AssistantMemory({ client, unavailable = null, editing, onEdit, BodyEdit
   if (wantedKey) {
     return (
       <div className="k-assistant-panel">
-        <SettingsRow icon="brain" title={<Skeleton w={160} />} sub={<Skeleton w="70%" h={10} />} />
+        <List label="Memory"><ListRow title={<Skeleton w={160} />} sub={<Skeleton w="70%" h={10} />} /></List>
       </div>
     );
   }
 
   if (editing) {
+    const open = editing.memory ? memories.find((m) => m.key === editing.memory.key) || editing.memory : null;
     return (
       <div className="k-assistant-panel">
         <AssistantMemoryEditor
-          key={editing.memory ? editing.memory.key : ""}
-          memory={editing.memory}
+          key={open ? open.key : ""}
+          memory={open}
+          client={client}
           limits={limits}
           onSave={save}
-          onForget={editing.memory ? () => forgetNow(editing.memory.key).then(() => onEdit(null)) : undefined}
+          onForget={open ? () => forgetNow(open.key).then(() => onEdit(null)) : undefined}
           onClose={() => onEdit(null)}
+          onRead={open && typeof client.readMemory === "function" ? () => read(open.key) : undefined}
+          reading={!!open && reading.includes(open.key)}
+          onAnswer={open && typeof client.answerMemoryProposal === "function" ? (body) => answer(open.key, body) : undefined}
           BodyEditor={BodyEditor}
-          keyPlaceholder={keyPlaceholder}
+          titleOf={titleOf}
+          onOpenConversation={onOpenConversation}
         />
       </div>
     );
   }
 
-  const cap = limits ? (limits.maxPerPerson ?? limits.maxPerOwner) : null;
-  const full = cap != null && memories.length >= cap;
-  const lead = "What this assistant has written down about you, across your conversations with it.";
-  const meta = cap != null && !loading ? `${lead} ${memories.length} of ${cap} kept.` : lead;
+  const counts = {
+    all: shown.length + facts.length,
+    shared: shown.filter((m) => memoryInFilter(m, "shared")).length,
+    saved: shown.filter((m) => memoryInFilter(m, "saved")).length,
+    waiting: shown.filter((m) => memoryInFilter(m, "waiting")).length,
+  };
+  const wanted = shown.filter((m) => memoryInFilter(m, filter) && memoryMatches(m, query));
+  const groups = groupMemories(wanted);
+  const factsShown = filter === "all" ? facts.filter((f) => memoryMatches({ summary: f.text + " " + f.label }, query)) : [];
+  const nothing = !loading && !err && wanted.length === 0 && factsShown.length === 0;
+  const searching = query.trim() !== "";
+
+  const row = (m) => {
+    const tags = memoryTags(m, reading.includes(m.key));
+    const files = m.files || [];
+    return (
+      <ListRow key={m.key}
+        className={m.expired ? "k-assistant-memory__row k-assistant-memory__row--ended" : "k-assistant-memory__row"}
+        lead={files.length
+          ? <MemoryThumb client={client} memory={m} />
+          : <Tile icon={m.until && !m.expired ? "calendar-clock" : m.from && m.from.kind === "answer" ? "quote" : "notebook-pen"}
+              tone={m.until && !m.expired ? "accent" : undefined} />}
+        title={m.summary || m.key}
+        sub={memoryWho(m)}
+        meta={tags.length ? tags.map((t) => (
+          <Pill key={t.id} size="sm" tone={t.tone} dot={t.dot} busy={t.busy}>{t.text}</Pill>
+        )) : undefined}
+        onOpen={() => onEdit({ memory: m })} />
+    );
+  };
 
   return (
-    <div className="k-assistant-panel">
-      <SettingsSection icon="brain" title="Written down" meta={meta}
-        action={(
-          <Button variant="outline" icon="plus" disabled={loading || !!err || full}
-            title={full ? "You're at the limit — forget one first." : undefined}
-            onClick={() => onEdit({ memory: null })}>
-            Write one
-          </Button>
-        )}>
-        {err && <Notice tone="danger">{err}</Notice>}
-        {loading && [0, 1].map((i) => (
-          <SettingsRow key={i} icon="brain" title={<Skeleton w={160} />} sub={<Skeleton w="70%" h={10} />} />
-        ))}
-        {!loading && !err && memories.length === 0 && (
-          <Notice>
-            The assistant hasn't written anything down yet. It writes things down as they come up in a
-            conversation, and you can write one yourself.
-          </Notice>
-        )}
-        {!loading && memories.map((m) => (
-          <SettingsRow
-            key={m.key}
-            controlsBelow
-            icon={byPerson(m) ? "user-pen" : "brain"}
-            title={m.summary || m.key}
-            sub={(
-              <>
-                <span className="k-settings-value k-settings-value--mono">{m.key}</span>
-                {" · " + (byPerson(m) ? "Written by you" : "Learned in a conversation")}
-                {" · " + written(m.writtenAt)}
-                {memorySourceWords(m.from) ? " · " + memorySourceWords(m.from) : ""}
-                {m.body ? " · has a longer note" : ""}
-              </>
-            )}
-          >
-            <Button variant="outline" size="sm" icon="pencil" onClick={() => onEdit({ memory: m })}
-              disabled={busy != null}>
-              Edit
-            </Button>
-            <Button variant="outline" size="sm" icon="trash-2" armed={armed === m.key}
-              onClick={() => forget(m.key)} disabled={busy != null} busy={busy === m.key}>
-              {busy === m.key ? "Forgetting…" : armed === m.key ? "Forget for good" : "Forget"}
-            </Button>
-          </SettingsRow>
-        ))}
-      </SettingsSection>
+    <div className="k-assistant-panel k-assistant-memory">
+      <div className="k-assistant-memory__bar">
+        <SearchField label="Search your memory" placeholder="Search your memory" submit={false} value={query} onChange={setQuery} />
+        <Button variant="outline" icon="plus" disabled={loading || !!err} onClick={() => onEdit({ memory: null })}>
+          Remember something
+        </Button>
+      </div>
+      <Tabs variant="segmented" size="sm" value={filter} onChange={setFilter}>
+        <TabList label="Show">
+          {FILTERS.map((f) => <Tab key={f.id} value={f.id} count={counts[f.id]}>{f.label}</Tab>)}
+        </TabList>
+      </Tabs>
+
+      {err && <Notice tone="danger">{err}</Notice>}
+      {loading && (
+        <List label="Loading">
+          {[0, 1].map((i) => <ListRow key={i} title={<Skeleton w={160} />} sub={<Skeleton w="70%" h={10} />} />)}
+        </List>
+      )}
+
+      {nothing && !searching && filter === "all" && (
+        <EmptyState icon="brain" tone="accent" title="Nothing remembered yet"
+          actions={<Button variant="outline" icon="plus" onClick={() => onEdit({ memory: null })}>Remember something</Button>}>
+          Tell the assistant something to keep, or use Remember on a message or a picture in the chat. It finds what it needs
+          here when you ask, in other words or another language.
+        </EmptyState>
+      )}
+      {nothing && !searching && filter !== "all" && (
+        <EmptyState icon="brain" title={filter === "waiting" ? "Nothing is waiting on you" : "Nothing here"} />
+      )}
+      {nothing && searching && (
+        <EmptyState icon="search" title={"Nothing in your memory mentions \"" + query.trim() + "\"."}>
+          Search reads the words you typed. The assistant itself also finds entries by meaning, so asking it can still find
+          what you mean.
+        </EmptyState>
+      )}
+
+      {!loading && factsShown.length > 0 && (
+        <List title="About you" note="· read every turn · from your profile">
+          {factsShown.map((f) => (
+            <ListRow key={f.key} className="k-assistant-memory__row" lead={<Tile icon="user" />}
+              title={f.text} sub={f.label + " · your profile"} onOpen={onOpenProfile} />
+          ))}
+        </List>
+      )}
+      {!loading && GROUPS.map((g) => (
+        <List key={g.id} title={g.title} note={g.note}>
+          {groups[g.id].map(row)}
+        </List>
+      ))}
     </div>
   );
 }

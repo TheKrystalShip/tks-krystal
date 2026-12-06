@@ -551,6 +551,19 @@ function createAssistantClient({ baseUrl, session, agent }) {
     memoryLimits: (opts) => json("GET", "/memories/limits", null, opts),
     writeMemory: (key, memory) => json("PUT", "/memories/" + enc(key), memory),
     deleteMemory: (key) => json("DELETE", "/memories/" + enc(key)),
+    // A file kept with an entry, as a Blob of its type.
+    memoryFile: (key, fileId, opts) => blobAt("/memories/" + enc(key) + "/files/" + enc(fileId), opts),
+    // Reading an entry's pictures now, ahead of the host's idle time; answers the entry, read. A second send reads
+    // them again, which is what Read again asks for.
+    readMemory: (key) => json("POST", "/memories/" + enc(key) + "/read"),
+    // The person's answer to the day a reading proposed: `{ accept, day? }`. Answers the entry; a proposal answered
+    // stands no more, so a second send changes nothing.
+    answerMemoryProposal: (key, answer) => json("POST", "/memories/" + enc(key) + "/proposal", answer),
+    // Ends an entry today ("Done with it"); answers the entry.
+    endMemory: (key) => json("POST", "/memories/" + enc(key) + "/end"),
+    // The host's models by their job, and how the card is shared (`{ jobs, card? }`), for the people who run the
+    // host. Everyone else is refused 403, which a surface reads as "not offered".
+    models: (opts) => json("GET", "/models", null, opts),
     // What the person set about themselves, as this agent reads it: `{ fields, facts }`, the fields the
     // agent reads with their types and the facts that hold something. Setting a field answers the fact as
     // stored; setting one to where it stands, or clearing one that holds nothing, changes nothing, so the

@@ -388,6 +388,32 @@
   color: var(--krystal-teal);
 }
 
+/* An entry of the person's memory the message was answered beside: theirs, so teal, and it opens the entry. */
+.k-chat-activity__row--memory .k-chat-activity__mark {
+  background: var(--krystal-teal-dim);
+  color: var(--krystal-teal);
+}
+
+.k-chat-activity__memory {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--krystal-teal);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.k-chat-activity__memory:hover {
+  text-decoration: underline;
+}
+
+.k-chat-activity__memory:focus-visible {
+  outline: none;
+  border-radius: var(--r-sm);
+  box-shadow: var(--ring-focus);
+}
+
 .k-chat-activity__row.k-is-failed .k-chat-activity__mark {
   background: var(--danger-bg);
   color: var(--danger-fg);
@@ -742,6 +768,10 @@ button.k-chat-activity__count:focus-visible {
 
 /* ---- touch and narrow ---- */
 @media (hover: none) {
+  .k-chat-turn__picture-actions {
+    opacity: 1;
+  }
+
   .k-chat-turn__meta > .k-iconbtn,
   .k-chat-turn__meta > .k-chat-turn__time,
   .k-chat-turn .k-chat-turn__meta .k-chat-fb__thumb {
@@ -801,7 +831,8 @@ button.k-chat-activity__count:focus-visible {
 }
 
 /* One picture alone is shown as it is shaped, within a bound. */
-.k-chat-turn__pictures > .k-chat-turn__picture:only-child {
+.k-chat-turn__pictures > .k-chat-turn__picture:only-child,
+.k-chat-turn__pictures > .k-chat-turn__picture-frame:only-child > .k-chat-turn__picture {
   width: auto;
   height: auto;
   max-width: 280px;
@@ -815,7 +846,8 @@ button.k-chat-activity__count:focus-visible {
   object-fit: cover;
 }
 
-.k-chat-turn__pictures > .k-chat-turn__picture:only-child img {
+.k-chat-turn__pictures > .k-chat-turn__picture:only-child img,
+.k-chat-turn__pictures > .k-chat-turn__picture-frame:only-child img {
   width: auto;
   height: auto;
   max-width: 280px;
@@ -827,6 +859,47 @@ button.k-chat-activity__count:focus-visible {
   display: block;
   width: 132px;
   height: 132px;
+}
+
+/* A picture the person sent, with Remember on its corner while the pointer is on it, and always on touch. */
+.k-chat-turn__picture-frame {
+  position: relative;
+  display: block;
+}
+
+.k-chat-turn__picture-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-1);
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+
+.k-chat-turn__picture-frame:hover .k-chat-turn__picture-actions,
+.k-chat-turn__picture-actions:focus-within,
+.k-chat-turn__picture-actions:has(.k-is-kept) {
+  opacity: 1;
+}
+
+/* Kept: the bookmark fills, in the person's teal, and stays shown. */
+.k-chat-turn__remember.k-is-kept,
+.k-chat-turn__picture-remember.k-is-kept {
+  color: var(--krystal-teal);
+}
+
+.k-chat-turn__remember.k-is-kept svg,
+.k-chat-turn__picture-remember.k-is-kept svg {
+  fill: currentColor;
+}
+
+.k-chat-turn__meta > .k-chat-turn__remember.k-is-kept {
+  opacity: 1;
 }
 
 .k-chat-turn__files {

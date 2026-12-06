@@ -115,7 +115,8 @@ function ChatSchedulesButton({ schedules, onRemove, onSignIn }) {
  */
 function ChatScheduleNote({ note }) {
   return (
-    <ChatEventRow icon={note.icon} tone={note.tone} alert={note.alert} at={note.time} className="k-chat-event--schedule">
+    <ChatEventRow icon={note.icon} tone={note.tone} alert={note.alert} at={note.time} className="k-chat-event--schedule"
+      action={note.action && <Button variant="ghost" size="xs" onClick={note.action.onClick}>{note.action.label}</Button>}>
       {note.text}
     </ChatEventRow>
   );

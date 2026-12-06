@@ -28,7 +28,9 @@ import { HANDOFF_MS, settleAsk, settleConversation, useAskRequest, useConversati
 // `openConversation(id)` (`assistantAsk.js`) opens a conversation by id in whichever surface holds the chat, from any page.
 //
 // A page opened at an address naming a conversation (`?conversation=<id>`, where the assistant's notifications
-// send a tap) opens the assistant there and the chat opens that conversation; the name leaves the address once taken.
+// send a tap) opens the assistant there and the chat opens that conversation; one naming a memory entry
+// (`?memory=<key>`, where a reminder sends a tap) opens the chat's Memory page at that entry. The name leaves the
+// address once taken.
 
 /**
  * @typedef {object} AssistantSurfaceOptions
@@ -44,6 +46,7 @@ import { HANDOFF_MS, settleAsk, settleConversation, useAskRequest, useConversati
 
 /** The address parameter naming a conversation to open, as the assistant's notifications send a tap. */
 const CONVERSATION_PARAM = "conversation";
+const MEMORY_PARAM = "memory";
 
 /**
  * The frame props the surface decides for the `Chat` it draws.
@@ -59,7 +62,7 @@ const CONVERSATION_PARAM = "conversation";
  * @property {{ prompt: string, nonce: number } | null} seed
  * @property {import("./assistantAsk.js").AssistantRequest | null} handoff
  * @property {(request: import("./assistantAsk.js").AssistantRequest) => void} onHandoff
- * @property {{ conversationId: string, nonce: number } | null} focus a conversation to open, once per `nonce`
+ * @property {{ conversationId?: string, memoryKey?: string, nonce: number } | null} focus a conversation, or a memory entry, to open, once per `nonce`
  */
 
 /**
@@ -94,7 +97,7 @@ function useAssistantSurface({
   const dock = useDock({ storageKey, ...(contentFloor != null ? { contentFloor } : {}) });
   const request = useAskRequest();
   const [seed, setSeed] = React.useState(/** @type {{ prompt: string, nonce: number } | null} */ (null));
-  const [focus, setFocus] = React.useState(/** @type {{ conversationId: string, nonce: number } | null} */ (null));
+  const [focus, setFocus] = React.useState(/** @type {{ conversationId?: string, memoryKey?: string, nonce: number } | null} */ (null));
   const [dockSlot, setDockSlot] = React.useState(/** @type {HTMLElement | null} */ (null));
   const [pageSlot, setPageSlot] = React.useState(/** @type {HTMLElement | null} */ (null));
 
@@ -112,20 +115,21 @@ function useAssistantSurface({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the assistant first exists
   }, [available]);
 
-  // An address that names a conversation opens the assistant at it, once there is an assistant; the name is taken out
-  // of the address so a reload or a shared link does not open it again.
+  // An address that names a conversation or a memory entry opens the assistant at it, once there is an assistant; the
+  // name is taken out of the address so a reload or a shared link does not open it again.
   React.useEffect(() => {
     if (!available || typeof window === "undefined") return;
     const url = new URL(window.location.href);
     const id = url.searchParams.get(CONVERSATION_PARAM);
-    if (!id) return;
-    url.searchParams.delete(CONVERSATION_PARAM);
+    const key = id ? null : url.searchParams.get(MEMORY_PARAM);
+    if (!id && !key) return;
+    url.searchParams.delete(id ? CONVERSATION_PARAM : MEMORY_PARAM);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (!onPage) {
       if (dock.desktop) setOpen(true);
       else if (openPage) openPage();
     }
-    setFocus({ conversationId: id, nonce: Date.now() });
+    setFocus(id ? { conversationId: id, nonce: Date.now() } : { memoryKey: key, nonce: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the assistant first exists
   }, [available]);
 

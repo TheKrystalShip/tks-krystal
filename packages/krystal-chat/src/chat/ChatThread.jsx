@@ -117,11 +117,13 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answers' sub-agent cards read and may do, and the sub-agents whose asks wait on the person.
  * @param {import("./types.js").ReviewHandle} [props.review] What the lines of a memory review may do.
  * @param {import("./types.js").ScheduleNote[]} [props.notes] What the conversation's schedules did without waking the model, oldest first, each placed by its time between turns.
+ * @param {import("./types.js").RememberHandle} [props.remember] Remember under every message, on the pictures the person sent and on selected words; absent, none is offered.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, subagents, review, notes,
+  remember,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -164,6 +166,7 @@ function ChatThread({
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         pictures={pictures} schedules={schedules} events={events} subagents={subagents}
+        remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}

@@ -262,6 +262,21 @@
   font-weight: 400;
 }
 
+/* What the bar counts never wraps: "1 question" stays one line, and the words beside it give way. */
+.k-chat-changes__count {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* A Remember's confirmation holds the bar: it is read, not pressed. */
+.k-chat-changes__summary--notice {
+  cursor: default;
+}
+
+.k-chat-changes__summary--failed .k-chat-change__pen {
+  color: var(--danger-fg);
+}
+
 .k-chat-changes__lone {
   display: inline-flex;
   align-items: center;
@@ -440,6 +455,49 @@
 
 .k-chat-changes__note--error {
   color: var(--danger-fg);
+}
+
+/* ---- a question about the person's memory: amber like everything waiting on them ---- */
+.k-chat-change__pen--ask {
+  color: var(--warning-fg);
+}
+
+.k-chat-changes__question {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.k-chat-changes__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--krystal-teal);
+  font: inherit;
+  cursor: pointer;
+}
+
+.k-chat-changes__link:hover {
+  text-decoration: underline;
+}
+
+.k-chat-changes__link:focus-visible {
+  outline: none;
+  border-radius: var(--r-sm);
+  box-shadow: var(--ring-focus);
+}
+
+/* The answers: the day found across the row, then the other two halves of the row under it, every button one height. */
+.k-chat-changes__answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-changes__answers > :first-child,
+.k-chat-changes__answers > .k-chat-changes__day {
+  grid-column: 1 / -1;
 }
 
 /* ---- the conversation's own rules: one row per rule, a switch at its end ---- */

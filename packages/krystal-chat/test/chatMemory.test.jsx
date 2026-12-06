@@ -14,7 +14,7 @@ function fakeClient() {
   const impl = {
     health: () => Promise.resolve({ status: "ok", registered: true }),
     memories: vi.fn(() => Promise.resolve(MEMORIES.slice())),
-    memoryLimits: vi.fn(() => Promise.resolve({ maxPerPerson: 50, maxSummaryLength: 160, maxBodyLength: 4000 })),
+    memoryLimits: vi.fn(() => Promise.resolve({ maxSummaryLength: 160 })),
     writeMemory: vi.fn((key, m) => Promise.resolve({ key, ...m, writtenAt: "2026-10-23T10:00:00Z", source: "person", plugin: "kgsm" })),
     deleteMemory: vi.fn(() => Promise.resolve(null)),
     tools: vi.fn(() => Promise.resolve([
@@ -49,49 +49,85 @@ describe("Chat's memory", () => {
     expect(screen.queryByRole("menuitem", { name: "Compact" })).toBeNull();
     await openMemory();
     expect(screen.getByText("Memory")).toBeTruthy();
-    expect(screen.getByText(/2 of 50 kept/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Notes/ })).toBeTruthy();
     expect(document.querySelector(".k-chat-composer").hidden).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByText("Vegetarian; eats fish occasionally")).toBeNull();
     expect(document.querySelector(".k-chat-composer").hidden).toBe(false);
   });
 
-  it("forgets only on the second press", async () => {
-    const client = fakeClient();
-    renderChat(client);
+  it("filters by who put it there and by what is typed", async () => {
+    renderChat(fakeClient());
     await openMemory();
-    fireEvent.click(screen.getAllByRole("button", { name: "Forget" })[0]);
-    expect(client.deleteMemory).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Forget for good" }));
-    expect(client.deleteMemory).toHaveBeenCalledWith("diet");
-    await waitFor(() => expect(screen.queryByText("Vegetarian; eats fish occasionally")).toBeNull());
+    fireEvent.click(screen.getByRole("tab", { name: /You shared/ }));
+    expect(screen.queryByText("Vegetarian; eats fish occasionally")).toBeNull();
+    expect(screen.getByText("Does not like horror films")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /^All/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search your memory" }), { target: { value: "weekend" } });
+    expect(screen.getByText(/Nothing in your memory mentions "weekend"/)).toBeTruthy();
   });
 
-  it("edits a memory in the list's place and saves it", async () => {
+  it("opens an entry, corrects it and saves it", async () => {
     const client = fakeClient();
     renderChat(client);
     await openMemory();
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
-    expect(screen.getByText("Edit memory")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Does not like horror films" }));
     const summary = screen.getByDisplayValue("Does not like horror films");
     fireEvent.change(summary, { target: { value: "Does not like horror or gore" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Does not like horror or gore");
-    expect(client.writeMemory).toHaveBeenCalledWith("no-horror", { summary: "Does not like horror or gore", body: "" });
-    expect(screen.getByText("Memory")).toBeTruthy();
+    expect(client.writeMemory).toHaveBeenCalledWith("no-horror", { summary: "Does not like horror or gore", body: "", always: true });
   });
 
-  it("forgets from the editor on the second press, back in the list", async () => {
+  it("makes a key from the summary of a new entry", async () => {
     const client = fakeClient();
     renderChat(client);
     await openMemory();
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Remember something" }));
+    fireEvent.change(screen.getByPlaceholderText(/States the fact itself/), { target: { value: "Diet" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(client.writeMemory).toHaveBeenCalled());
+    expect(client.writeMemory.mock.calls[0][0]).toBe("diet-2");
+  });
+
+  it("forgets from the entry on the second press, back in the list", async () => {
+    const client = fakeClient();
+    renderChat(client);
+    await openMemory();
+    fireEvent.click(screen.getByRole("button", { name: "Vegetarian; eats fish occasionally" }));
     fireEvent.click(screen.getByRole("button", { name: "Forget" }));
     expect(client.deleteMemory).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Forget for good" }));
     await screen.findByText("Does not like horror films");
     expect(client.deleteMemory).toHaveBeenCalledWith("diet");
     expect(screen.queryByText("Vegetarian; eats fish occasionally")).toBeNull();
+  });
+
+  it("shows a saved line alone, with room for detail only when asked", async () => {
+    renderChat(fakeClient());
+    await openMemory();
+    fireEvent.click(screen.getByRole("button", { name: /Vegetarian; eats fish occasionally/ }));
+    await screen.findByDisplayValue("Vegetarian; eats fish occasionally");
+    expect(screen.queryByText("Details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add details" }));
+    expect(screen.getByText("Details")).toBeTruthy();
+  });
+
+  it("asks the question a reading left and answers it", async () => {
+    const client = fakeClient();
+    client.memories.mockResolvedValue([{
+      key: "ticket", summary: "Cinema ticket: Dune", body: "DUNE", always: false, read: true, proposedDay: "2026-12-14",
+      source: "person", writtenAt: "2026-12-05T10:00:00Z", files: [{ id: "f1", kind: "image", name: "t.png", mimeType: "image/png", size: 1 }],
+    }]);
+    client.answerMemoryProposal = vi.fn((key) => Promise.resolve({ key, summary: "Cinema ticket: Dune", until: "2026-12-14", always: false, read: true, files: [] }));
+    renderChat(client);
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Memory" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cinema ticket: Dune" }));
+    expect(screen.getByRole("group", { name: "A question about this entry" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Keep until/ }));
+    expect(client.answerMemoryProposal).toHaveBeenCalledWith("ticket", { accept: true });
+    await waitFor(() => expect(screen.queryByRole("group", { name: "A question about this entry" })).toBeNull());
   });
 });
 
@@ -121,7 +157,8 @@ describe("What the assistant wrote down, in the conversation", () => {
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(await screen.findByDisplayValue("Vegetarian; eats fish occasionally")).toBeTruthy();
-    expect(screen.getByText("Edit memory")).toBeTruthy();
+    // The header names the entry by what it is: a line the assistant saved is a note.
+    expect(document.querySelector(".k-chat-head__title").textContent).toBe("Note");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByText("Does not like horror films");
   });

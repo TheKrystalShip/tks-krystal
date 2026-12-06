@@ -86,8 +86,10 @@ function formatCallTime(ms) {
 
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
 // kind, how many failed, and the edits it made with their lines.
-function summarize(thought, tools, changes) {
+function summarize(thought, tools, changes, memories) {
   const parts = [];
+  // The entries put beside the message came before anything the model did.
+  if (memories.length) parts.push("Used your memory");
   const skills = tools.filter((t) => t.skill);
   if (skills.length) parts.push(skillTitle(skills[skills.length - 1].skill.name));
   if (thought) parts.push(parts.length ? "thought" : "Thought");
@@ -113,7 +115,9 @@ function summarize(thought, tools, changes) {
   if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
-  return { words: parts.join(" · "), failed, edits: made };
+  // Memory alone says how many entries it was.
+  if (parts.length === 1 && memories.length && !made) parts.push(plural(memories.length, "entry", "entries"));
+  return { words: parts.map((p, i) => (i > 0 && p === "Used your memory" ? "used your memory" : p)).join(" · "), failed, edits: made };
 }
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
@@ -335,14 +339,32 @@ function marksOf(msg) {
   ];
 }
 
-function ActivityList({ id, msg, now, changes, onOpenChange }) {
+// How an entry beside the message was found, as the harness ran its two searches.
+const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning" };
+
+function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
+  const memories = msg.memoryUses || [];
   const marks = marksOf(msg);
   const marksAt = (i) => marks.filter((m) => (i < tools.length ? m.after === i : m.after >= i))
     .map((m, n) => <MarkRow key={"mark:" + i + ":" + n} mark={m} />);
   return (
     <ol className="k-chat-activity__list" id={id}>
+      {memories.map((m) => (
+        <li key={"memory:" + m.key} className="k-chat-activity__row k-chat-activity__row--memory">
+          <span className="k-chat-activity__mark"><Icon name="bookmark" size={11} strokeWidth={2} /></span>
+          <div className="k-chat-activity__row-body">
+            <span className="k-chat-activity__label">
+              {"Found in your memory: "}
+              {onOpenMemory
+                ? <button type="button" className="k-chat-activity__memory" onClick={() => onOpenMemory(m.key)}>{m.summary}</button>
+                : <b>{m.summary}</b>}
+            </span>
+            <span className="k-chat-activity__detail">{" · " + (MATCH_WORDS[m.match] || MATCH_WORDS.words)}</span>
+          </div>
+        </li>
+      ))}
       {msg.thinking && (
         <li className="k-chat-activity__row">
           <span className="k-chat-activity__mark"><Icon name="brain" size={11} strokeWidth={2} /></span>
@@ -381,15 +403,17 @@ function ActivityList({ id, msg, now, changes, onOpenChange }) {
  * @param {import("./types.js").Message} props.msg The assistant message whose thinking, tool rows, steps and compaction state the line summarizes.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the turn's calls made, by the id of the row of the call that made each.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
+ * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside; absent, its summary is only read.
  */
-function ChatActivity({ msg, changes, onOpenChange }) {
+function ChatActivity({ msg, changes, onOpenChange, onOpenMemory }) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
 
   const tools = msg.tools || [];
   const steps = msg.steps || [];
+  const memories = msg.memoryUses || [];
   const thought = !!msg.thinking;
-  const hasList = thought || tools.length > 0 || steps.length > 0 || marksOf(msg).length > 0;
+  const hasList = thought || tools.length > 0 || steps.length > 0 || memories.length > 0 || marksOf(msg).length > 0;
   const work = currentWork(msg);
   useTick(!!work && tools.some((t) => t.state === "pending"));
   const now = Date.now();
@@ -398,7 +422,7 @@ function ChatActivity({ msg, changes, onOpenChange }) {
 
   const duration = !work && msg.startedAt && msg.endedAt && msg.endedAt >= msg.startedAt
     ? formatDuration(msg.endedAt - msg.startedAt) : null;
-  const done = work ? null : summarize(thought, tools, changes);
+  const done = work ? null : summarize(thought, tools, changes, memories);
 
   const lead = work
     ? <Spinner size={12} />
@@ -432,7 +456,7 @@ function ChatActivity({ msg, changes, onOpenChange }) {
       ) : (
         <div className="k-chat-activity__toggle k-chat-activity__toggle--static">{lead}{words}</div>
       )}
-      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} />}
+      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />}
     </div>
   );
 }

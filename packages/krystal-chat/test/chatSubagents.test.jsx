@@ -173,9 +173,12 @@ describe("a memory review in the transcript", () => {
     draw(c, [{ id: "c1", title: "Server health", hostId: "a", loaded: true, messages: [REVIEW] }]);
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
     const name = "Forget: Ketchup runs on jessie.";
+    // The chat reads the memory for itself as it opens; forgetting a line reads nothing more.
+    await waitFor(() => expect(c.memories).toHaveBeenCalled());
+    const read = c.memories.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: name }));
     fireEvent.click(screen.getByRole("button", { name: name }));
     await waitFor(() => expect(c.deleteMemory).toHaveBeenCalledWith("ketchup-host"));
-    expect(c.memories).not.toHaveBeenCalled();
+    expect(c.memories).toHaveBeenCalledTimes(read);
   });
 });

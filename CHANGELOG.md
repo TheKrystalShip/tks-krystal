@@ -1,5 +1,46 @@
 # Changelog
 
+## [27.0.0]
+
+The hosted chats' memory and the host's models, in the chat package.
+
+### Changed
+- **The Memory page** lists what the assistant reads in the groups it reads them in: About you (the profile's facts,
+  each opening About you), For now (read every turn until its last day), Notes (read every turn) and You shared (read
+  when a message needs it). Each row says who put it there and when, with a tag only for what changes things: a last
+  day, a question waiting on the person, a reading not yet done, an entry ended (sunk to the end of its group, dimmed).
+  Tabs filter by All, You shared, Saved by the assistant and Waiting on you, with counts, and a search reads the
+  summary and the text read from pictures. Private entries are not listed. Remember something opens an empty entry.
+- **One entry** opens with its question first (keep until the day found, another day, or no last day), then what it is,
+  its pictures (Add), what the assistant read from them (editable; Read now, Read again), when the assistant reads it
+  (On every message or When a message needs it), its last day, and where it came from, linking the conversation. An
+  entry has no name field: its key is made from its summary. Forget asks twice.
+- **`AssistantMemory`** takes `onOpenProfile`, `onOpenConversation` and `titleOf`; `keyPlaceholder` is removed.
+  **`Chat`'s `memoryKeyPlaceholder` is removed.** `MemoryLimits` is `{ maxSummaryLength }`.
+- **The drawer's bar never wraps its count**: "1 question", "1 waiting" stay one line and the words beside give way.
+
+### Added
+- **Remember** under every message, the person's and the assistant's, first in its row; on the corner of a picture the
+  person sent; and on words selected in a message, beside Copy (`SelectionToolbar`). It keeps at once, with where it came
+  from (`MemoryWrite.from`: the conversation, the turn, `message` or `answer`). Kept, the bookmark fills in teal and
+  opens the entry. The drawer confirms it for six seconds or until the next message: Remembered, with Edit and Undo;
+  Already in your memory, with Open, when the same thing was kept before. `ChatMessage`, `ChatThread` and
+  `ChatMessageAttachments` take `remember` (`RememberHandle`).
+- **Questions in the drawer**: an entry whose reading proposed a day waits in the drawer's Memory section, first, with
+  "Keep until <day>" across the row and Another day (a date picker) and No last day under it, every button one height.
+  `ChatChangesDock` takes `memory` and `notice`.
+- **Used your memory**: a turn's `memory.used` frame, and the history's `memories`, are a step of the answer's Activity
+  line ("Used your memory · 1 entry"), each entry found by its words or by meaning and opening it. The message field is
+  `memoryUses`. `ChatActivity` and `ChatMessage` take `onOpenMemory`.
+- **A reminder sent** of an entry kept from the open conversation stands in it as an event line, with Open.
+- **Models**, last in the Options menu after a divider and tagged Operators, for whoever the assistant answers
+  `GET /models` for: each job by its plain name, what fills it, its model and whether it can run now, and the card's
+  memory as the broker divides it (a `Meter` with its legend), or unknown when it cannot be read. A drawing that cannot
+  run says so under Generate image, with a link to Models for an operator.
+- **`?memory=<key>`** in a page's address opens the chat's Memory page at that entry (`AssistantSurface`), as a reminder
+  sends a tap.
+- The client's `memoryFile`, `readMemory`, `answerMemoryProposal`, `endMemory` and `models`.
+
 ## [26.1.0]
 
 ### Added

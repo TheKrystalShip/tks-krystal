@@ -61,7 +61,21 @@ function ChatLightbox({ src, name, onClose }) {
   );
 }
 
-function SentPicture({ attachment, load }) {
+// A picture the person sent, with Remember on its corner while the pointer is on it (always, on touch). Once kept, the
+// mark is filled and pressing it opens the entry.
+function RememberPicture({ attachment, remember }) {
+  const kept = remember.kept(attachment);
+  return (
+    <span className="k-chat-turn__picture-actions">
+      <IconButton icon="bookmark" variant="ghost" size="xs"
+        className={"k-chat-turn__picture-remember" + (kept ? " k-is-kept" : "")}
+        label={kept ? "Remembered: open it in Memory" : "Remember this picture"}
+        onClick={() => remember.onRemember(attachment)} />
+    </span>
+  );
+}
+
+function SentPicture({ attachment, load, remember }) {
   const { url, failed } = useAttachmentUrl(attachment, load);
   const [open, setOpen] = React.useState(false);
   if (failed || (!url && !load)) {
@@ -72,12 +86,17 @@ function SentPicture({ attachment, load }) {
       </span>
     );
   }
+  const picture = (
+    <button type="button" className="k-chat-turn__picture" title={attachment.name} aria-label={"Open " + attachment.name}
+      onClick={() => url && setOpen(true)}>
+      {url ? <img src={url} alt={attachment.name} loading="lazy" /> : <span className="k-chat-turn__picture-wait" />}
+    </button>
+  );
   return (
     <>
-      <button type="button" className="k-chat-turn__picture" title={attachment.name} aria-label={"Open " + attachment.name}
-        onClick={() => url && setOpen(true)}>
-        {url ? <img src={url} alt={attachment.name} loading="lazy" /> : <span className="k-chat-turn__picture-wait" />}
-      </button>
+      {remember && attachment.id
+        ? <span className="k-chat-turn__picture-frame">{picture}<RememberPicture attachment={attachment} remember={remember} /></span>
+        : picture}
       {open && url && <ChatLightbox src={url} name={attachment.name} onClose={() => setOpen(false)} />}
     </>
   );
@@ -100,8 +119,9 @@ function SentFile({ attachment, load }) {
  * @param {object} props
  * @param {import("./types.js").AttachmentInfo[]} [props.attachments] The attachments a sent message carries; pictures draw as thumbnails and files as chips.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.load] reads a sent attachment back through the assistant's client
+ * @param {{ kept: (attachment: import("./types.js").AttachmentInfo) => boolean, onRemember: (attachment: import("./types.js").AttachmentInfo) => void }} [props.remember] Remember on each picture's corner: whether it is kept, and keeping it (or opening it once kept); absent, the pictures offer none.
  */
-function ChatMessageAttachments({ attachments, load }) {
+function ChatMessageAttachments({ attachments, load, remember }) {
   if (!attachments || attachments.length === 0) return null;
   const pictures = attachments.filter(a => a.kind === "image");
   const files = attachments.filter(a => a.kind !== "image");
@@ -109,7 +129,7 @@ function ChatMessageAttachments({ attachments, load }) {
     <div className="k-chat-turn__attachments">
       {pictures.length > 0 && (
         <div className="k-chat-turn__pictures">
-          {pictures.map(a => <SentPicture key={a.id || a.localUrl} attachment={a} load={load} />)}
+          {pictures.map(a => <SentPicture key={a.id || a.localUrl} attachment={a} load={load} remember={remember} />)}
         </div>
       )}
       {files.length > 0 && (
