@@ -1,32 +1,23 @@
 import React from "react";
 import {
-  Accordion, Button, ConfirmDialog, Disclosure, Field, IconButton, Input, Notice, Pill, Skeleton,
+  Accordion, Button, Combobox, ConfirmDialog, Disclosure, Field, Grid, IconButton, Input, Notice, Pill, Select, Skeleton,
 } from "@thekrystalship/krystal";
 import { PlainBody } from "./AssistantMemoryEditor.jsx";
 import { renderMarkdown } from "../chat/markdown.jsx";
 import {
-  addressWords, draftsWords, keptDrafts, knowledgeKeyFrom, sourceWhere, wordCount,
+  addressWords, draftsWords, keptDrafts, knowledgeValues, sourceWhere, wordCount,
 } from "../chat/knowledge.js";
 import { momentDay } from "../chat/memories.js";
 
 // The pages of the agent's knowledge that open in the Knowledge tab's place: a write-up to review (`KnowledgeReview`), a
-// section to read (`KnowledgeSectionPage`) and a section to write or correct (`KnowledgeEditor`). The chat's header above
-// them names what is open and leads back.
+// section to read (`KnowledgeSectionPage`) and a section to write or correct (`KnowledgeEditing` on one the knowledge
+// holds, `KnowledgeEditor` on an empty one). The chat's header above them names what is open and leads back.
 //
 // A write-up is reviewed as one piece, because it is one source with one licence: each draft opens in place to be read,
 // corrected or taken out, and one Confirm makes every draft not taken out what the assistant reads. A taken-out draft can be
 // put back until the write-up is confirmed. A refusal reads against what is still on the screen.
 
 const sentence = (e, fallback) => (e && (e.userMessage || e.message)) || fallback;
-
-// A section as a write that changes nothing, for a change of one field of it.
-function writeOf(s, patch = {}) {
-  /** @type {import("../chat/types.js").KnowledgeWrite} */
-  const write = { heading: s.heading, text: s.text, group: s.group, ...patch };
-  if (s.subject) write.subject = s.subject;
-  if (s.source) write.source = s.source;
-  return write;
-}
 
 /**
  * @param {object} props
@@ -54,10 +45,18 @@ function Loading() {
   );
 }
 
-// The conversation a write-up or section came from, as a link when the chat can open it.
-function ConversationLink({ id, titleOf, onOpenConversation }) {
-  const title = (titleOf && titleOf(id)) || "a conversation";
-  return onOpenConversation ? <Button variant="link" onClick={() => onOpenConversation(id)}>{title}</Button> : title;
+/**
+ * Why the confirmed knowledge could not be read, with the control that reads it again.
+ * @param {object} props
+ * @param {import("../chat/useChatKnowledge.js").ChatKnowledge} props.knowledge
+ */
+function KnowledgeUnread({ knowledge }) {
+  return (
+    <Notice tone="danger"
+      action={<Button variant="outline" size="sm" icon="refresh-cw" onClick={() => knowledge.refresh()}>Read again</Button>}>
+      {knowledge.error}
+    </Notice>
+  );
 }
 
 // A section's text, and the line its licence requires under it.
@@ -78,7 +77,7 @@ function SectionText({ section }) {
  * @param {import("../chat/useChatKnowledge.js").ChatKnowledge} props.knowledge
  * @param {string} props.id The write-up's id.
  * @param {(know: { section?: string, writeUp?: string, edit?: boolean } | null) => void} props.onKnow
- * @param {(conversationId: string) => string} [props.titleOf]
+ * @param {(conversationId: string) => string} [props.titleOf] The title of a conversation the reader holds, and nothing for one they do not.
  * @param {(conversationId: string) => void} [props.onOpenConversation]
  */
 function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation }) {
@@ -89,7 +88,8 @@ function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation })
   const [discarding, setDiscarding] = React.useState(false);
 
   // A write-up that was confirmed or discarded elsewhere leaves nothing to review.
-  React.useEffect(() => { if (!writeUp && knowledge.loaded) onKnow(null); }, [writeUp, knowledge.loaded, onKnow]);
+  const known = knowledge.manages !== null;
+  React.useEffect(() => { if (!writeUp && known) onKnow(null); }, [writeUp, known, onKnow]);
   if (!writeUp) return <Loading />;
 
   const kept = keptDrafts(writeUp);
@@ -103,7 +103,7 @@ function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation })
   const toggleOut = (s, out) => {
     setMoving(s.key);
     setError("");
-    knowledge.write(s.key, writeOf(s, { out })).catch((e) => setError(sentence(e, "Couldn't change that.")))
+    knowledge.write(s.key, { heading: s.heading, text: s.text, out }).catch((e) => setError(sentence(e, "Couldn't change that.")))
       .finally(() => setMoving(null));
   };
 
@@ -122,6 +122,9 @@ function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation })
   );
 
   const day = momentDay(writeUp.writtenAt);
+  // The conversation it was written in is named, and opens, for a reader who holds it: the knowledge is every manager's
+  // and the conversation one person's.
+  const from = writeUp.conversation && titleOf ? titleOf(writeUp.conversation) : "";
 
   return (
     <div className="k-assistant-panel k-assistant-knowledge">
@@ -130,19 +133,26 @@ function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation })
         <IconButton icon="trash-2" label="Discard all drafts" variant="ghost" size="sm" disabled={busy} onClick={() => setDiscarding(true)} />
       </div>
 
-      <Notice tone="warn" title={draftsWords(writeUp.sections.length) + "."}>
+      <Notice tone="warn" title={draftsWords(kept.length) + "."}>
         No conversation reads them until you confirm them.
       </Notice>
 
       <Facts rows={[
-        { label: "Source", children: sourceWhere(writeUp.source, writeUp.writtenAt) },
+        { label: "Source", children: sourceWhere(writeUp.source) },
         { label: "Licence", children: licence ? licence + (attributed ? " · each section carries its attribution" : "") : null },
         {
           label: "Written by",
           children: (
             <>
               {"The assistant"}
-              {writeUp.conversation && <>{", in "}<ConversationLink id={writeUp.conversation} titleOf={titleOf} onOpenConversation={onOpenConversation} /></>}
+              {from && (
+                <>
+                  {", in "}
+                  {onOpenConversation
+                    ? <Button variant="link" onClick={() => onOpenConversation(writeUp.conversation)}>{from}</Button>
+                    : from}
+                </>
+              )}
               {day ? ", " + day : ""}
             </>
           ),
@@ -154,7 +164,7 @@ function KnowledgeReview({ knowledge, id, onKnow, titleOf, onOpenConversation })
         {writeUp.sections.map((s) => (
           <Disclosure key={s.key} value={s.key} summary={s.heading}
             className={s.out ? "k-assistant-knowledge__out" : undefined}
-            aside={<Pill size="sm" tone="muted">{s.out ? "Taken out" : "Draft"}</Pill>}>
+            aside={<Pill size="sm" tone="muted">{s.out ? "Taken out" : s.writtenBy === "person" ? "Edited draft" : "Draft"}</Pill>}>
             <div className="k-assistant-knowledge__draft">
               <SectionText section={s} />
               {s.differs && (
@@ -214,7 +224,7 @@ function KnowledgeSectionPage({ knowledge, sectionKey, onKnow, assistantName }) 
   const [deleting, setDeleting] = React.useState(false);
 
   React.useEffect(() => { if (!section && knowledge.loaded) onKnow(null); }, [section, knowledge.loaded, onKnow]);
-  if (!section) return <Loading />;
+  if (!section) return knowledge.error ? <div className="k-assistant-panel"><KnowledgeUnread knowledge={knowledge} /></div> : <Loading />;
 
   const source = section.source;
   const when = momentDay(section.confirmedAt || section.writtenAt);
@@ -261,54 +271,82 @@ function KnowledgeSectionPage({ knowledge, sectionKey, onKnow, assistantName }) 
 }
 
 /**
+ * A field that takes any text and offers the values the knowledge already holds. The text typed is itself a choice, so
+ * a value the knowledge does not hold yet is kept as typed; with nothing to offer it is a plain input.
+ * @param {object} props
+ * @param {string} props.value
+ * @param {(value: string) => void} props.onChange
+ * @param {string[]} props.offered The values the knowledge holds.
+ * @param {boolean} [props.disabled]
+ */
+function Offered({ value, onChange, offered, disabled }) {
+  if (offered.length === 0) return <Input wide value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  const typed = value.trim();
+  /** @type {{ value: string, label: string, detail?: string }[]} */
+  const options = offered.map((v) => ({ value: v, label: v }));
+  if (typed && !offered.includes(typed)) options.push({ value: typed, label: typed, detail: "New" });
+  return (
+    <Combobox wide options={options} value={typed || null} inputValue={value} disabled={disabled}
+      onInputChange={onChange} onChange={(v) => onChange(v == null ? "" : String(v))} />
+  );
+}
+
+/**
  * A section written by hand or corrected. Saving a confirmed or a new section makes it what the assistant reads from the
- * next message on; saving a draft keeps it a draft.
+ * next message on; saving a draft keeps it a draft. A correction writes what changed and leaves the rest as the section
+ * holds it; a new section is written under a key the knowledge makes from its heading.
  * @param {object} props
  * @param {import("../chat/useChatKnowledge.js").ChatKnowledge} props.knowledge
  * @param {import("../chat/types.js").KnowledgeSection | null} props.section The section to correct; null writes a new one.
+ * @param {boolean} [props.gone] The section left the knowledge while it stood open: what was typed stays and cannot be saved.
  * @param {(saved: import("../chat/types.js").KnowledgeSection) => void} props.onSaved Called with the section as stored.
  * @param {() => void} props.onClose Called when the person closes the editor, saved or not.
  * @param {import("react").ComponentType<import("../chat/types.js").MemoryBodyEditorProps>} [props.BodyEditor] Edits the text in place of the plain textarea.
  */
-function KnowledgeEditor({ knowledge, section, onSaved, onClose, BodyEditor = PlainBody }) {
+function KnowledgeEditor({ knowledge, section, gone = false, onSaved, onClose, BodyEditor = PlainBody }) {
   const source = section ? section.source : undefined;
+  const was = {
+    subject: (section && section.subject) || "", kind: (section && section.kind) || "", group: section ? section.group : "",
+    address: (source && source.address) || "", licence: (source && source.licence) || "",
+  };
   const [heading, setHeading] = React.useState(section ? section.heading : "");
   const [text, setText] = React.useState(section ? section.text : "");
-  const [address, setAddress] = React.useState((source && source.address) || "");
-  const [licence, setLicence] = React.useState((source && source.licence) || "");
+  const [subject, setSubject] = React.useState(was.subject);
+  const [kind, setKind] = React.useState(was.kind);
+  const [group, setGroup] = React.useState(was.group);
+  const [address, setAddress] = React.useState(was.address);
+  const [licence, setLicence] = React.useState(was.licence);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const draft = !!section && section.draft;
   const max = knowledge.maxWords;
   const words = wordCount(text);
   const over = max != null && words > max;
+  // The kinds are the agent's own words, so the choice is among the ones its sections carry, and none.
+  const kinds = [...new Set([...knowledgeValues(knowledge.sections, "kind"), ...(was.kind ? [was.kind] : [])])];
 
+  const now = { subject: subject.trim(), kind, group: group.trim(), address: address.trim(), licence: licence.trim() };
+  // A section is always in a group, so an emptied group is no change to one that has it.
+  const regrouped = now.group !== "" && now.group !== was.group;
+  const resourced = now.address !== was.address || now.licence !== was.licence;
   const dirty = !section
-    ? heading.trim() !== "" || text.trim() !== "" || address.trim() !== "" || licence.trim() !== ""
-    : heading !== section.heading || text !== section.text || address !== ((source && source.address) || "")
-      || licence !== ((source && source.licence) || "");
-  const canSave = heading.trim() !== "" && text.trim() !== "" && dirty && !over && !saving;
+    ? heading.trim() !== "" || text.trim() !== "" || Object.values(now).some((v) => v !== "")
+    : heading !== section.heading || text !== section.text || now.subject !== was.subject || now.kind !== was.kind
+      || regrouped || resourced;
+  const canSave = heading.trim() !== "" && text.trim() !== "" && dirty && !over && !saving && !gone;
 
   function save() {
     if (!canSave) return;
     setSaving(true);
     setError("");
-    const where = address.trim();
-    const under = licence.trim();
     /** @type {import("../chat/types.js").KnowledgeWrite} */
     const write = { heading: heading.trim(), text: text.trim() };
-    if (section) {
-      write.group = section.group;
-      if (section.subject) write.subject = section.subject;
-      if (draft) write.out = !!section.out;
-    }
-    if (where || under || source) {
-      write.source = { ...(source || { title: where || under }), address: where || undefined, licence: under || undefined };
-      if (!section) write.group = write.source.title;
-    }
-    const key = section ? section.key
-      : knowledgeKeyFrom(write.heading, [...knowledge.sections.map((s) => s.key), ...knowledge.writeUps.flatMap((w) => w.sections.map((s) => s.key))]);
-    knowledge.write(key, write).then(onSaved, (e) => {
+    // An empty subject or kind clears the one a section has; a new section has none to clear.
+    if (section ? now.subject !== was.subject : now.subject) write.subject = now.subject;
+    if (section ? now.kind !== was.kind : now.kind) write.kind = now.kind;
+    if (section ? regrouped : now.group) write.group = now.group;
+    if (resourced) write.source = { ...source, address: now.address || undefined, licence: now.licence || undefined };
+    (section ? knowledge.write(section.key, write) : knowledge.add(write)).then(onSaved, (e) => {
       // Inline, against what is still on the screen: a refusal names a length to correct, and a toast would take the text away.
       setError(sentence(e, "Couldn't save that."));
       setSaving(false);
@@ -332,16 +370,34 @@ function KnowledgeEditor({ knowledge, section, onSaved, onClose, BodyEditor = Pl
         </div>
       </Field>
 
-      <Field label="Source">
-        <Input wide value={address} disabled={saving} onChange={(e) => setAddress(e.target.value)} />
-      </Field>
-      <Field label="Licence">
-        <Input wide value={licence} disabled={saving} onChange={(e) => setLicence(e.target.value)} />
-      </Field>
+      <Grid min={180}>
+        <Field label="Subject">
+          <Offered value={subject} onChange={setSubject} offered={knowledgeValues(knowledge.sections, "subject")} disabled={saving} />
+        </Field>
+        {kinds.length > 0 && (
+          <Field label="Kind">
+            <Select size="md" value={kind} disabled={saving} onChange={(e) => setKind(e.target.value)}
+              options={[{ value: "", label: "None" }, ...kinds.map((k) => ({ value: k, label: k }))]} />
+          </Field>
+        )}
+        <Field label="Group">
+          <Offered value={group} onChange={setGroup} offered={knowledgeValues(knowledge.sections, "group")} disabled={saving} />
+        </Field>
+      </Grid>
 
-      {!draft && (
+      <Grid min={180}>
+        <Field label="Source">
+          <Input wide value={address} disabled={saving} onChange={(e) => setAddress(e.target.value)} />
+        </Field>
+        <Field label="Licence">
+          <Input wide value={licence} disabled={saving} onChange={(e) => setLicence(e.target.value)} />
+        </Field>
+      </Grid>
+
+      {!draft && !gone && (
         <Notice tone="info">Saving makes this what the assistant reads in every conversation, from the next message on.</Notice>
       )}
+      {gone && <Notice tone="danger">This section has left the knowledge, so it cannot be saved.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
 
       <div className="k-assistant-memory-editor__foot">
@@ -354,4 +410,33 @@ function KnowledgeEditor({ knowledge, section, onSaved, onClose, BodyEditor = Pl
   );
 }
 
-export { KnowledgeEditor, KnowledgeReview, KnowledgeSectionPage };
+/**
+ * The editor on a section the knowledge holds, confirmed or a draft, named by its key. A section that leaves the
+ * knowledge while the editor stands open keeps the editor, with what was typed and why it cannot be saved; a key the
+ * knowledge does not hold leads back.
+ * @param {object} props
+ * @param {import("../chat/useChatKnowledge.js").ChatKnowledge} props.knowledge
+ * @param {string} props.sectionKey
+ * @param {{ writeUp: string } | null} props.back The page a draft's editor was opened from: its write-up's review.
+ * @param {(know: { section?: string, writeUp?: string } | null) => void} props.onKnow
+ * @param {import("react").ComponentType<import("../chat/types.js").MemoryBodyEditorProps>} [props.BodyEditor]
+ */
+function KnowledgeEditing({ knowledge, sectionKey, back, onKnow, BodyEditor }) {
+  const found = knowledge.sections.find((s) => s.key === sectionKey)
+    || knowledge.writeUps.flatMap((w) => w.sections).find((s) => s.key === sectionKey) || null;
+  const last = React.useRef(found);
+  if (found) last.current = found;
+  const section = found || last.current;
+  const known = knowledge.loaded && knowledge.manages !== null;
+  React.useEffect(() => { if (!section && known) onKnow(back); }, [section, known, back, onKnow]);
+  if (!section) return knowledge.error ? <div className="k-assistant-panel"><KnowledgeUnread knowledge={knowledge} /></div> : <Loading />;
+  return (
+    <div className="k-assistant-panel">
+      <KnowledgeEditor knowledge={knowledge} section={section} gone={!found} BodyEditor={BodyEditor}
+        onSaved={(saved) => onKnow(saved.draft ? back : { section: saved.key })}
+        onClose={() => onKnow(found && !found.draft ? { section: found.key } : back)} />
+    </div>
+  );
+}
+
+export { KnowledgeEditing, KnowledgeEditor, KnowledgeReview, KnowledgeSectionPage, KnowledgeUnread };

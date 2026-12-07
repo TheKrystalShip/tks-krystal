@@ -1,5 +1,41 @@
 # Changelog
 
+## [27.2.0]
+
+The knowledge's editor, and what the chat knows of the knowledge, in the chat package.
+
+### Added
+- **A section's editor** has Subject, Kind and Group beside Source and Licence. Subject and Group take any text and
+  offer the ones the knowledge holds; Kind is chosen among the kinds the confirmed sections carry, or None, and is
+  shown when a section carries one. A correction writes what changed and leaves the rest as the section holds it; an
+  emptied subject or kind clears it. A source is written as its address and licence, with no title of the editor's
+  making, and a new section names a group only when one is given.
+- **A new section is written as a creation** (`create: true`): when the assistant already holds its key, the lists are
+  read again and the next free key is taken, once. `KnowledgeSection` and `KnowledgeWrite` carry `kind`, and
+  `KnowledgeWrite` carries `create`.
+- **`ChatThread`, `ChatMessage` and `ChatActivity`** take `knowledgeOpens`: false makes a section's Activity line read
+  only. `Chat` sets it from whether the assistant's client has the knowledge calls.
+- **A draft a person changed** is marked "Edited draft" in its write-up's review.
+
+### Fixed
+- **What is not known is not shown as known.** The confirmed sections and whether the person manages the knowledge are
+  each unknown until their read answers. A read of the sections that fails says why, with Read again, in the Knowledge
+  tab and on a section's page, where "No knowledge yet" stood; the tab is offered while that stands. A first read of
+  the drafts that fails with anything but a 403 is asked again after five seconds, as is a list that could not be
+  read. An assistant without the routes (404) holds no knowledge. Another assistant's client starts unknown.
+- **A read that began before a write, a delete, a confirm or a discard** is dropped and asked again, so it cannot put
+  back what the change replaced.
+- **A 404 on confirm, discard or delete** reads the lists again; a section or a write-up that is already gone counts
+  as deleted or discarded.
+- **Saving a draft's source** reads the drafts again, since the source is every draft's of its write-up.
+- **A write-up's conversation** is named and linked only for a reader who holds it.
+- **A write-up with no address** says "No address".
+- **The counts of drafts** in the drawer, on a write-up's row, on the Drafts filter and in the review are the drafts
+  confirming keeps; the drawer leaves out a write-up with every draft taken out.
+- **The drawer's sheet** takes the focus to its first write-up when nothing comes before it.
+- **A section's editor stays, with what was typed,** when the section leaves the knowledge while it is open, says it
+  cannot be saved, and leads back to the list; a key the knowledge does not hold leads back at once.
+
 ## [27.1.0]
 
 The agent's knowledge, in the chat package.

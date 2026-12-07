@@ -646,7 +646,8 @@ export {};
  * @property {string} key `kn-` and `a-z0-9-`
  * @property {string} heading the trouble or question as people say it; what search and the assistant match on
  * @property {string} text Markdown, at most the list's `maxWords` words
- * @property {string} [subject]
+ * @property {string} [subject] what the section is about
+ * @property {string} [kind] what the section is for, a word an agent's tool asks its notes by; a section with none is given whatever is asked
  * @property {string} group the source's title, which groups sections on the page
  * @property {KnowledgeSource} [source]
  * @property {boolean} draft written by the assistant and not yet confirmed
@@ -681,14 +682,16 @@ export {};
 /** @typedef {{ writeUps: KnowledgeWriteUp[] }} KnowledgeDrafts */
 
 /**
- * The body of a knowledge write. `out` applies to a draft only.
+ * The body of a knowledge write. What it leaves out the section keeps.
  * @typedef {object} KnowledgeWrite
  * @property {string} heading
  * @property {string} text
- * @property {string} [subject]
- * @property {string} [group]
- * @property {KnowledgeSource} [source]
- * @property {boolean} [out]
+ * @property {string} [subject] an empty string clears it
+ * @property {string} [kind] an empty string clears it
+ * @property {string} [group] absent on a new section, it is grouped under its subject
+ * @property {{ title?: string, address?: string, licence?: string, attribution?: string }} [source] one without a title is titled with the section's group; a draft's source is every draft's of its write-up
+ * @property {boolean} [out] takes a draft out of its write-up, or puts it back; applies to a draft only
+ * @property {boolean} [create] the write is refused 409 when the key holds a section or a draft already
  */
 
 /**
@@ -1374,7 +1377,7 @@ export {};
  * @property {(key: string) => Promise<Memory>} [endMemory] ends an entry today
  * @property {(opts?: CallOptions) => Promise<KnowledgeList>} [knowledge] the agent's confirmed knowledge, which everyone signed in reads
  * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} [knowledgeDrafts] the write-ups waiting to be confirmed; refused 403 for a person who does not manage the knowledge, which is how the chat learns who does
- * @property {(key: string, write: KnowledgeWrite) => Promise<KnowledgeSection>} [writeKnowledge] writes a section: a new key is confirmed and written by the person, a confirmed section stays confirmed, a draft stays a draft
+ * @property {(key: string, write: KnowledgeWrite) => Promise<KnowledgeSection>} [writeKnowledge] writes a section: a new key is confirmed and written by the person, a confirmed section stays confirmed, a draft stays a draft; with `create`, refused 409 when the key is taken
  * @property {(key: string) => Promise<null>} [deleteKnowledge] deletes a section; refused 404 when none stands
  * @property {(id: string) => Promise<KnowledgeList>} [confirmWriteUp] confirms the drafts of a write-up that are not taken out and drops the rest
  * @property {(id: string) => Promise<null>} [discardWriteUp] deletes every draft of a write-up

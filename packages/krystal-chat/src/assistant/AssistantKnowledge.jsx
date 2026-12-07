@@ -2,9 +2,10 @@ import React from "react";
 import { Button, EmptyState, List, ListRow, Pill, SearchField, Skeleton, Tab, TabList, Tabs } from "@thekrystalship/krystal";
 import { Tile } from "./AssistantMemoryEditor.jsx";
 import {
-  draftCount, draftsWords, groupKnowledge, groupNote, knowledgeMatches, sectionWhen, writeUpWho,
+  draftCount, draftsWords, groupKnowledge, groupNote, keptDrafts, knowledgeMatches, sectionWhen, writeUpWho,
 } from "../chat/knowledge.js";
 import { memoryMatches } from "../chat/memories.js";
+import { KnowledgeUnread } from "./AssistantKnowledgePages.jsx";
 
 // AssistantKnowledge — the Knowledge tab of the Memory page: the agent's own knowledge, which every person's conversations
 // with it read, in place of the person's memory under the same page's tabs.
@@ -13,6 +14,7 @@ import { memoryMatches } from "../chat/memories.js";
 // conversation reads a draft. The confirmed sections follow, one List per source group: the source's title as the group's
 // title, how many sections it holds and whose text it is, and a row per section with the day its text last became what the
 // assistant reads. A group shows its first three sections and the rest on request, and every match while searching.
+// While the confirmed sections could not be read, the page says why and offers to read them again.
 //
 // `knowledge` is the chat's `useChatKnowledge` handle. A row opens through `onKnow`: `{ section: key }` for a section and
 // `{ writeUp: id }` for a write-up; `{ new: true }` opens an empty section.
@@ -32,7 +34,7 @@ const SHOWN = 3;
  * @param {(conversationId: string) => string} [props.titleOf] The title of the conversation a write-up came from.
  */
 function AssistantKnowledge({ knowledge, onKnow, titleOf }) {
-  const { sections, writeUps, manages, loaded } = knowledge;
+  const { sections, writeUps, manages, loaded, error } = knowledge;
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState(/** @type {"all" | "drafts"} */ ("all"));
   const [expanded, setExpanded] = React.useState(/** @type {string[]} */ ([]));
@@ -42,7 +44,8 @@ function AssistantKnowledge({ knowledge, onKnow, titleOf }) {
   const waiting = writeUps.filter((w) => memoryMatches({ summary: w.title, body: w.sections.map((s) => s.heading + " " + s.text).join(" ") }, query));
   const found = sections.filter((s) => knowledgeMatches(s, query));
   const groups = filter === "all" ? groupKnowledge(found) : [];
-  const nothing = loaded && waiting.length === 0 && groups.length === 0 && (filter === "all" ? found.length === 0 : true);
+  // Nothing to list is said of what is known: the sections once they are read, the drafts once they have answered.
+  const nothing = waiting.length === 0 && (filter === "all" ? loaded && found.length === 0 : manages !== null);
   const add = manages ? (
     <Button variant="outline" icon="plus" onClick={() => onKnow({ new: true })}>Add knowledge</Button>
   ) : null;
@@ -61,7 +64,8 @@ function AssistantKnowledge({ knowledge, onKnow, titleOf }) {
         </Tabs>
       )}
 
-      {!loaded && (
+      {!loaded && error && <KnowledgeUnread knowledge={knowledge} />}
+      {!loaded && !error && (
         <List label="Loading">
           {[0, 1].map((i) => <ListRow key={i} title={<Skeleton w={160} />} sub={<Skeleton w="70%" h={10} />} />)}
         </List>
@@ -82,13 +86,13 @@ function AssistantKnowledge({ knowledge, onKnow, titleOf }) {
         </EmptyState>
       )}
 
-      {loaded && manages && (
+      {manages && (
         <List title="Waiting for you to confirm" note="· no conversation reads these yet">
           {waiting.map((w) => {
             const title = w.conversation && titleOf ? titleOf(w.conversation) : "";
             return (
               <ListRow key={w.id} lead={<Tile icon="book-open" />} title={w.title} sub={writeUpWho(w, title)}
-                meta={<Pill size="sm" tone="warn" dot>{draftsWords(w.sections.length)}</Pill>}
+                meta={<Pill size="sm" tone="warn" dot>{draftsWords(keptDrafts(w).length)}</Pill>}
                 onOpen={() => onKnow({ writeUp: w.id })} />
             );
           })}

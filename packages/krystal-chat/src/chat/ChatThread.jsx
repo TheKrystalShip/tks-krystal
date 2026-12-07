@@ -93,6 +93,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the thread may do with the pictures in it: read them, say where each stands, open the form on one's job, withdraw a job.
  * @param {(key: string, use?: { knowledge: true }) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer, or a section of the agent's knowledge its Activity line found; without it the line is only read.
+ * @param {boolean} [props.knowledgeOpens] Whether a section of the agent's knowledge opens from its Activity line; false where the assistant offers no knowledge to read, and the section's heading is only read.
  * @param {(index: number) => void} [props.onFork] Called with the place of a person's message, or of a recorded answer, when they press its Fork; without it neither has one.
  * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
@@ -123,7 +124,7 @@ function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, events, subagents, review, notes,
-  remember,
+  remember, knowledgeOpens = true,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -166,7 +167,7 @@ function ChatThread({
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         pictures={pictures} schedules={schedules} events={events} subagents={subagents}
-        remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory}
+        remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory} knowledgeOpens={knowledgeOpens}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}

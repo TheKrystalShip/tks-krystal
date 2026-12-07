@@ -35,7 +35,7 @@ import { PictureThumb } from "./ChatPictures.jsx";
 import { sizeWords } from "./pictures.js";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
-import { draftCount, draftsWords } from "./knowledge.js";
+import { draftCount, draftsWords, keptDrafts } from "./knowledge.js";
 import { dayWords } from "./memories.js";
 
 const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
@@ -285,7 +285,7 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
 /**
  * The write-ups of the agent's knowledge the dock holds, and opening one to review.
  * @typedef {object} DockKnowledge
- * @property {import("./types.js").KnowledgeWriteUp[]} writeUps The write-ups waiting to be confirmed, newest first.
+ * @property {import("./types.js").KnowledgeWriteUp[]} writeUps The write-ups with a draft to confirm, newest first.
  * @property {(id: string) => void} onReview Opens a write-up to review.
  */
 
@@ -376,15 +376,16 @@ function MemoryAsk({ entry, memory }) {
   );
 }
 
-// One write-up waiting to be confirmed: what it is called, how many drafts it holds, and Review.
+// One write-up waiting to be confirmed: what it is called, how many drafts confirming it keeps, and Review.
 function KnowledgeAsk({ writeUp, knowledge }) {
+  const drafts = draftsWords(keptDrafts(writeUp).length);
   return (
     <div className="k-chat-changes__item k-chat-changes__ask" data-write-up={writeUp.id} tabIndex={-1} role="group"
-      aria-label={draftsWords(writeUp.sections.length) + " to confirm: " + writeUp.title}>
+      aria-label={drafts + " to confirm: " + writeUp.title}>
       <div className="k-chat-changes__row">
         <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="book-open" size={14} strokeWidth={2} /></span>
         <span className="k-chat-changes__titles">
-          <span className="k-chat-change__path">{draftsWords(writeUp.sections.length) + " to confirm"}</span>
+          <span className="k-chat-change__path">{drafts + " to confirm"}</span>
           <span className="k-chat-change__title k-chat-changes__question">{writeUp.title}</span>
         </span>
         <Button variant="outline" size="sm" onClick={() => knowledge.onReview(writeUp.id)}>Review</Button>
@@ -547,7 +548,8 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     if (!shown || !sheet) return;
     const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
       || (atRules && sheet.querySelector("[data-rules]"))
-      || sheet.querySelector("[data-ask]") || sheet.querySelector("[data-input]") || sheet.querySelector("[data-change]")
+      || sheet.querySelector("[data-ask]") || sheet.querySelector("[data-write-up]") || sheet.querySelector("[data-input]")
+      || sheet.querySelector("[data-change]")
       || sheet.querySelector("[data-picture]");
     if (!item) return;
     // Only the sheet's body scrolls to it; the page stays where it is.

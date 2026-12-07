@@ -34,7 +34,7 @@ import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
-import { knowledgeTitle } from "./knowledge.js";
+import { keptDrafts, knowledgeTitle } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
 import { useChatKnowledge } from "./useChatKnowledge.js";
 import { useChatMemory } from "./useChatMemory.js";
@@ -2704,8 +2704,12 @@ function Chat({
   // Opening the page reads it fresh, and leaving it reads it again: it may have changed it.
   React.useEffect(() => { refreshKnowledge(); }, [onMemoryPage, refreshKnowledge]);
   const reviewWriteUp = React.useCallback((id) => openKnow({ writeUp: id }), [openKnow]);
-  const dockKnowledge = chatKnowledge.manages && chatKnowledge.writeUps.length > 0
-    ? { writeUps: chatKnowledge.writeUps, onReview: reviewWriteUp } : null;
+  // The drawer holds the write-ups that have a draft to confirm; one with every draft taken out waits on the Knowledge
+  // tab alone.
+  const confirmable = React.useMemo(
+    () => chatKnowledge.writeUps.filter((w) => keptDrafts(w).length > 0), [chatKnowledge.writeUps]);
+  const dockKnowledge = chatKnowledge.manages && confirmable.length > 0
+    ? { writeUps: confirmable, onReview: reviewWriteUp } : null;
 
   // A reminder the assistant sent of an entry kept from this conversation stands in it as an event line, when it was
   // sent, as the notifications record it.
@@ -3150,7 +3154,7 @@ function Chat({
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
-              loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
+              loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey} knowledgeOpens={offers("knowledge")}
               schedules={scheduleHandle} events={eventHandle} notes={notesWithSubagent}
               subagents={subagentHandle} review={memoryReview}
               rows={rowsShown}

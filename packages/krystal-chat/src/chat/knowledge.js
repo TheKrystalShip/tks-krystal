@@ -94,14 +94,11 @@ function addressWords(address) {
 }
 
 /**
- * Where a source is from, in the words of a details list: its address, or that it was pasted into the conversation.
+ * Where a source is from, in the words of a details list: its address, or that it has none.
  * @param {import("./types.js").KnowledgeSource | undefined} source
- * @param {string | null | undefined} at when it was written
  */
-function sourceWhere(source, at) {
-  if (source && source.address) return addressWords(source.address);
-  const day = momentDay(at);
-  return "Pasted in the conversation" + (day ? ", " + day : "");
+function sourceWhere(source) {
+  return source && source.address ? addressWords(source.address) : "No address";
 }
 
 /**
@@ -117,18 +114,18 @@ function writeUpWho(w, conversationTitle) {
 }
 
 /**
- * How many drafts the write-ups hold, taken-out ones included.
- * @param {import("./types.js").KnowledgeWriteUp[]} writeUps
- */
-function draftCount(writeUps) {
-  return writeUps.reduce((n, w) => n + w.sections.length, 0);
-}
-
-/**
  * The sections of a write-up that confirming keeps.
  * @param {import("./types.js").KnowledgeWriteUp} w
  */
 const keptDrafts = (w) => w.sections.filter((s) => !s.out);
+
+/**
+ * How many drafts confirming the write-ups keeps: a draft taken out is not counted.
+ * @param {import("./types.js").KnowledgeWriteUp[]} writeUps
+ */
+function draftCount(writeUps) {
+  return writeUps.reduce((n, w) => n + keptDrafts(w).length, 0);
+}
 
 const draftsWords = (n) => n + (n === 1 ? " draft" : " drafts");
 
@@ -165,7 +162,27 @@ function withDraft(writeUps, section) {
     ? { ...w, sections: w.sections.map((s) => (s.key === section.key ? section : s)) } : w));
 }
 
+/**
+ * The keys the confirmed sections and the drafts hold.
+ * @param {import("./types.js").KnowledgeSection[]} sections
+ * @param {import("./types.js").KnowledgeWriteUp[]} writeUps
+ */
+function knowledgeKeys(sections, writeUps) {
+  return [...sections.map((s) => s.key), ...writeUps.flatMap((w) => w.sections.map((s) => s.key))];
+}
+
+/**
+ * The distinct values one field holds across the sections, in alphabetical order: the subjects, kinds or groups an
+ * editor offers.
+ * @param {import("./types.js").KnowledgeSection[]} sections
+ * @param {"subject" | "kind" | "group"} field
+ * @returns {string[]}
+ */
+function knowledgeValues(sections, field) {
+  return [...new Set(sections.map((s) => s[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
 export {
-  addressWords, draftCount, draftsWords, groupKnowledge, groupNote, keptDrafts, knowledgeKeyFrom, knowledgeMatches,
-  knowledgeTitle, sectionWhen, sourceWhere, withDraft, withSection, wordCount, writeUpWho,
+  addressWords, draftCount, draftsWords, groupKnowledge, groupNote, keptDrafts, knowledgeKeyFrom, knowledgeKeys,
+  knowledgeMatches, knowledgeTitle, knowledgeValues, sectionWhen, sourceWhere, withDraft, withSection, wordCount, writeUpWho,
 };

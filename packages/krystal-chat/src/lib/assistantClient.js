@@ -563,7 +563,8 @@ function createAssistantClient({ baseUrl, session, agent }) {
     endMemory: (key) => json("POST", "/memories/" + enc(key) + "/end"),
     // The agent's knowledge, which belongs to the agent and not the person: the confirmed sections everyone reads
     // (`{ sections, maxWords }`). Its drafts (`{ writeUps }`) are read by the people who manage it, and everyone else is
-    // refused 403, which a surface reads as "not managed here". Confirming a write-up answers the confirmed list.
+    // refused 403, which a surface reads as "not managed here". Confirming a write-up answers the confirmed list. A write
+    // with `create: true` is refused 409 when its key holds a section or a draft already.
     knowledge: (opts) => json("GET", "/knowledge", null, opts)
       .then((p) => ({ sections: listOf("sections")(p), maxWords: p && typeof p.maxWords === "number" ? p.maxWords : undefined })),
     knowledgeDrafts: (opts) => json("GET", "/knowledge/drafts", null, opts).then((p) => ({ writeUps: listOf("writeUps")(p) })),

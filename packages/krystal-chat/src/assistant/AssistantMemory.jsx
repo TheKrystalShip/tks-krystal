@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, EmptyState, List, ListRow, Notice, Pill, SearchField, Skeleton, Tab, TabList, Tabs } from "@thekrystalship/krystal";
 import { AssistantKnowledge } from "./AssistantKnowledge.jsx";
-import { KnowledgeEditor, KnowledgeReview, KnowledgeSectionPage } from "./AssistantKnowledgePages.jsx";
+import { KnowledgeEditing, KnowledgeEditor, KnowledgeReview, KnowledgeSectionPage } from "./AssistantKnowledgePages.jsx";
 import { AssistantMemoryEditor, MemoryThumb, Tile } from "./AssistantMemoryEditor.jsx";
 import {
   groupMemories, memoryInFilter, memoryKeyFrom, memoryMatches, memoryTags, memoryWho, profileRows,
@@ -179,9 +179,6 @@ function AssistantMemory({
   }
 
   if (knowledge && know && onKnow) {
-    const drafts = knowledge.writeUps.flatMap((w) => w.sections);
-    const sectionOf = (key) => knowledge.sections.find((s) => s.key === key) || drafts.find((s) => s.key === key) || null;
-    const back = know.writeUp ? { writeUp: know.writeUp } : null;
     if (know.new) {
       return (
         <div className="k-assistant-panel">
@@ -191,14 +188,9 @@ function AssistantMemory({
       );
     }
     if (know.section && know.edit) {
-      const section = sectionOf(know.section);
-      if (!section) return <div className="k-assistant-panel"><List label="Knowledge"><ListRow title={<Skeleton w={160} />} /></List></div>;
       return (
-        <div className="k-assistant-panel">
-          <KnowledgeEditor key={section.key} knowledge={knowledge} section={section} BodyEditor={BodyEditor}
-            onSaved={(saved) => onKnow(saved.draft ? back : { section: saved.key })}
-            onClose={() => onKnow(section.draft ? back : { section: section.key })} />
-        </div>
+        <KnowledgeEditing key={know.section} knowledge={knowledge} sectionKey={know.section} BodyEditor={BodyEditor}
+          back={know.writeUp ? { writeUp: know.writeUp } : null} onKnow={onKnow} />
       );
     }
     if (know.writeUp) {
@@ -266,8 +258,9 @@ function AssistantMemory({
     );
   };
 
-  // The second tab is offered once the knowledge is read and holds something, or the person may add to it.
-  const tabbed = !!knowledge && !!onTab && !!onKnow && (knowledge.manages || knowledge.sections.length > 0);
+  // The second tab is offered once the knowledge is read and holds something, when the person may add to it, and while
+  // a read that failed leaves what it holds unknown.
+  const tabbed = !!knowledge && !!onTab && !!onKnow && (!!knowledge.manages || knowledge.sections.length > 0 || !!knowledge.error);
   const tabs = tabbed && (
     <Tabs variant="underline" value={tab} onChange={onTab}>
       <TabList label="Memory">
