@@ -84,12 +84,19 @@ function formatCallTime(ms) {
   return ms < 10000 ? Math.max(0.1, ms / 1000).toFixed(1) + "s" : formatDuration(ms);
 }
 
+// What the entries put beside the message were: the person's memory, the agent's knowledge, or both.
+function usedWords(memories) {
+  const own = memories.some((m) => !m.knowledge);
+  const known = memories.some((m) => m.knowledge);
+  return own && known ? "Used your memory and the knowledge" : known ? "Used the knowledge" : "Used your memory";
+}
+
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
 // kind, how many failed, and the edits it made with their lines.
 function summarize(thought, tools, changes, memories) {
   const parts = [];
   // The entries put beside the message came before anything the model did.
-  if (memories.length) parts.push("Used your memory");
+  if (memories.length) parts.push(usedWords(memories));
   const skills = tools.filter((t) => t.skill);
   if (skills.length) parts.push(skillTitle(skills[skills.length - 1].skill.name));
   if (thought) parts.push(parts.length ? "thought" : "Thought");
@@ -116,8 +123,8 @@ function summarize(thought, tools, changes, memories) {
   const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   // Memory alone says how many entries it was.
-  if (parts.length === 1 && memories.length && !made) parts.push(plural(memories.length, "entry", "entries"));
-  return { words: parts.map((p, i) => (i > 0 && p === "Used your memory" ? "used your memory" : p)).join(" · "), failed, edits: made };
+  if (parts.length === 1 && memories.length && !made) parts.push(memories.every((m) => m.knowledge) ? plural(memories.length, "section", "sections") : plural(memories.length, "entry", "entries"));
+  return { words: parts.join(" · "), failed, edits: made };
 }
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
@@ -353,12 +360,12 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
     <ol className="k-chat-activity__list" id={id}>
       {memories.map((m) => (
         <li key={"memory:" + m.key} className="k-chat-activity__row k-chat-activity__row--memory">
-          <span className="k-chat-activity__mark"><Icon name="bookmark" size={11} strokeWidth={2} /></span>
+          <span className="k-chat-activity__mark"><Icon name={m.knowledge ? "book-open" : "bookmark"} size={11} strokeWidth={2} /></span>
           <div className="k-chat-activity__row-body">
             <span className="k-chat-activity__label">
-              {"Found in your memory: "}
+              {m.knowledge ? "Found in the knowledge: " : "Found in your memory: "}
               {onOpenMemory
-                ? <button type="button" className="k-chat-activity__memory" onClick={() => onOpenMemory(m.key)}>{m.summary}</button>
+                ? <button type="button" className="k-chat-activity__memory" onClick={() => (m.knowledge ? onOpenMemory(m.key, { knowledge: true }) : onOpenMemory(m.key))}>{m.summary}</button>
                 : <b>{m.summary}</b>}
             </span>
             <span className="k-chat-activity__detail">{" · " + (MATCH_WORDS[m.match] || MATCH_WORDS.words)}</span>
@@ -403,7 +410,7 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
  * @param {import("./types.js").Message} props.msg The assistant message whose thinking, tool rows, steps and compaction state the line summarizes.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the turn's calls made, by the id of the row of the call that made each.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
- * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside; absent, its summary is only read.
+ * @param {(key: string, use?: { knowledge: true }) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside, or with `{ knowledge: true }` a section of the agent's knowledge; absent, its summary is only read.
  */
 function ChatActivity({ msg, changes, onOpenChange, onOpenMemory }) {
   const [open, setOpen] = React.useState(false);

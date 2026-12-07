@@ -1,5 +1,27 @@
 # Changelog
 
+## [27.1.0]
+
+The agent's knowledge, in the chat package.
+
+### Added
+- **The Knowledge tab** beside Your memory on the Memory page, when the agent has knowledge or the person manages it:
+  the confirmed sections grouped by their source, with the count, where the text came from and its licence; three rows
+  a group and the rest on request; a search of the headings and texts. For a person who manages the knowledge (the
+  drafts route answers them): Add knowledge, a Drafts filter and the write-ups waiting to be confirmed, first.
+- **A write-up's review**: its drafts, each opened in place with its attribution, edited, or taken out and put back;
+  where it came from and what it left out; Confirm the sections left, or Discard all (asked first). A draft that
+  disagrees with a confirmed section links it.
+- **A section's page**: its text, attribution, group, source, where it is read and when it was confirmed; Edit and
+  Delete (asked first) for a manager. **Its editor**: heading, the text in the body editor with its word count against
+  the cap, source and licence.
+- **The drawer** shows "N drafts to confirm" with Review to a manager while a write-up waits; no card stands in the
+  conversation.
+- **The Activity line** reads "Found in the knowledge:" for a section put beside the message, and its summary "Used the
+  knowledge" or "Used your memory and the knowledge"; the section opens on the Knowledge tab.
+- **`createAssistantClient`** gains `knowledge`, `knowledgeDrafts`, `writeKnowledge`, `deleteKnowledge`, `confirmWriteUp`
+  and `discardWriteUp`. `onOpenMemory` takes the memory use as a second argument.
+
 ## [27.0.0]
 
 The hosted chats' memory and the host's models, in the chat package.

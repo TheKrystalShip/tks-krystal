@@ -561,6 +561,17 @@ function createAssistantClient({ baseUrl, session, agent }) {
     answerMemoryProposal: (key, answer) => json("POST", "/memories/" + enc(key) + "/proposal", answer),
     // Ends an entry today ("Done with it"); answers the entry.
     endMemory: (key) => json("POST", "/memories/" + enc(key) + "/end"),
+    // The agent's knowledge, which belongs to the agent and not the person: the confirmed sections everyone reads
+    // (`{ sections, maxWords }`). Its drafts (`{ writeUps }`) are read by the people who manage it, and everyone else is
+    // refused 403, which a surface reads as "not managed here". Confirming a write-up answers the confirmed list.
+    knowledge: (opts) => json("GET", "/knowledge", null, opts)
+      .then((p) => ({ sections: listOf("sections")(p), maxWords: p && typeof p.maxWords === "number" ? p.maxWords : undefined })),
+    knowledgeDrafts: (opts) => json("GET", "/knowledge/drafts", null, opts).then((p) => ({ writeUps: listOf("writeUps")(p) })),
+    writeKnowledge: (key, write) => json("PUT", "/knowledge/" + enc(key), write),
+    deleteKnowledge: (key) => json("DELETE", "/knowledge/" + enc(key)),
+    confirmWriteUp: (id) => json("POST", "/knowledge/write-ups/" + enc(id) + "/confirm")
+      .then((p) => ({ sections: listOf("sections")(p), maxWords: p && typeof p.maxWords === "number" ? p.maxWords : undefined })),
+    discardWriteUp: (id) => json("DELETE", "/knowledge/write-ups/" + enc(id)),
     // The host's models by their job, and how the card is shared (`{ jobs, card? }`), for the people who run the
     // host. Everyone else is refused 403, which a surface reads as "not offered".
     models: (opts) => json("GET", "/models", null, opts),

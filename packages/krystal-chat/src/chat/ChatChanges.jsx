@@ -35,6 +35,7 @@ import { PictureThumb } from "./ChatPictures.jsx";
 import { sizeWords } from "./pictures.js";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
+import { draftCount, draftsWords } from "./knowledge.js";
 import { dayWords } from "./memories.js";
 
 const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
@@ -258,25 +259,35 @@ function RuleRow({ rule, rules }) {
  * @param {DockRules} [props.rules] The conversation's own rules; absent where the assistant offers none.
  * @param {DockNotice | null} [props.notice] A Remember's confirmation, which holds the bar while it stands.
  * @param {DockMemory | null} [props.memory] The questions about the person's memory, which stand first.
+ * @param {DockKnowledge | null} [props.knowledge] The write-ups of the agent's knowledge waiting to be confirmed, for the people who manage it.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
   const asks = memory ? memory.asks : [];
+  const writeUps = knowledge ? knowledge.writeUps : [];
   const undecided = items.filter((c) => c.standing === "undecided");
   const drawn = pictures ? pictures.undecided : [];
   const inputs = held ? held.inputs : [];
   const list = todos && todos.length ? todos : null;
   const ruled = !!rules && (rules.asked || !!rulesWords(rules.rules));
   const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0
-    || inputs.length > 0 || !!list || ruled || asks.length > 0 || !!notice;
+    || inputs.length > 0 || !!list || ruled || asks.length > 0 || writeUps.length > 0 || !!notice;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
     open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list}
-    rules={ruled ? rules : null} notice={notice || null} memory={asks.length > 0 ? memory : null} />;
+    rules={ruled ? rules : null} notice={notice || null} memory={asks.length > 0 ? memory : null}
+    knowledge={writeUps.length > 0 ? knowledge : null} />;
 }
+
+/**
+ * The write-ups of the agent's knowledge the dock holds, and opening one to review.
+ * @typedef {object} DockKnowledge
+ * @property {import("./types.js").KnowledgeWriteUp[]} writeUps The write-ups waiting to be confirmed, newest first.
+ * @property {(id: string) => void} onReview Opens a write-up to review.
+ */
 
 /**
  * The questions about the person's memory the dock holds, and answering them.
@@ -365,6 +376,23 @@ function MemoryAsk({ entry, memory }) {
   );
 }
 
+// One write-up waiting to be confirmed: what it is called, how many drafts it holds, and Review.
+function KnowledgeAsk({ writeUp, knowledge }) {
+  return (
+    <div className="k-chat-changes__item k-chat-changes__ask" data-write-up={writeUp.id} tabIndex={-1} role="group"
+      aria-label={draftsWords(writeUp.sections.length) + " to confirm: " + writeUp.title}>
+      <div className="k-chat-changes__row">
+        <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="book-open" size={14} strokeWidth={2} /></span>
+        <span className="k-chat-changes__titles">
+          <span className="k-chat-change__path">{draftsWords(writeUp.sections.length) + " to confirm"}</span>
+          <span className="k-chat-change__title k-chat-changes__question">{writeUp.title}</span>
+        </span>
+        <Button variant="outline" size="sm" onClick={() => knowledge.onReview(writeUp.id)}>Review</Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The pictures the dock holds.
  * @typedef {object} DockPictures
@@ -442,8 +470,9 @@ function PictureRow({ image, pictures, decided }) {
  * @param {DockRules | null} [props.rules] The rules, when the dock shows them.
  * @param {DockNotice | null} [props.notice] A Remember's confirmation.
  * @param {DockMemory | null} [props.memory] The questions about the person's memory.
+ * @param {DockKnowledge | null} [props.knowledge] The write-ups waiting to be confirmed.
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -577,8 +606,10 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const hasPictures = pictureCount > 0;
   const ruleWords = rules ? rulesWords(rules.rules) : null;
   const asks = memory ? memory.asks : [];
+  const writeUps = knowledge ? knowledge.writeUps : [];
+  const drafts = draftCount(writeUps);
   // The kinds the drawer holds now, in the sheet's order.
-  const kinds = [asks.length > 0 && "Questions", inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes",
+  const kinds = [asks.length > 0 && "Questions", writeUps.length > 0 && "Knowledge", inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes",
     hasPictures && "Pictures", !!rules && "Rules here"].filter(Boolean);
   const heading = kinds.length === 0 ? "Changes" : kinds.length === 1 ? kinds[0]
     : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1].toLowerCase();
@@ -590,6 +621,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const questions = asks.length + (asks.length === 1 ? " question" : " questions");
   const tallies = [
     asks.length > 0 && asks.length + " about your memory",
+    writeUps.length > 0 && draftsWords(drafts) + " to confirm",
     inputs.length > 0 && inputs.length + " waiting",
     todos && todoOutcome(todos),
     waits > 0 && waits + " undecided",
@@ -624,6 +656,14 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             </>
           )}
           {asks.length > 0 && kinds.length > 1 && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {writeUps.length > 0 && (
+            <>
+              <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="book-open" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{draftsWords(drafts) + " to confirm"}</span>
+              {kinds.length === 1 && writeUps.length === 1 && <span className="k-chat-changes__lone">{writeUps[0].title}</span>}
+            </>
+          )}
+          {writeUps.length > 0 && kinds.length > (asks.length > 0 ? 2 : 1) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
           {inputs.length > 0 && (
             <>
               <span className="k-chat-change__pen"><Icon name="clock" size={14} strokeWidth={2} /></span>
@@ -675,7 +715,8 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
         )}
         <span className="k-chat-changes__actions">
           {notice ? notice.actions.map((a) => <Button key={a.label} variant="ghost" size="xs" onClick={a.onClick}>{a.label}</Button>)
-            : waits > 0 ? both : lone && lone.delivery !== "steer" && canSteer(lone) && held
+            : waits > 0 ? both : kinds.length === 1 && writeUps.length === 1
+              ? <Button variant="ghost" size="xs" onClick={() => knowledge.onReview(writeUps[0].id)}>Review</Button> : lone && lone.delivery !== "steer" && canSteer(lone) && held
               ? <Button variant="ghost" size="xs" onClick={() => held.onSendNow(lone.inputId)}>Send now</Button>
               : null}
         </span>
@@ -700,6 +741,12 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                 <>
                   <p className="k-chat-changes__section">Memory</p>
                   {asks.map((entry) => <MemoryAsk key={entry.key} entry={entry} memory={memory} />)}
+                </>
+              )}
+              {writeUps.length > 0 && (
+                <>
+                  <p className="k-chat-changes__section">Knowledge</p>
+                  {writeUps.map((w) => <KnowledgeAsk key={w.id} writeUp={w} knowledge={knowledge} />)}
                 </>
               )}
               {inputs.length > 0 && (

@@ -613,7 +613,10 @@ function answersText(answers) {
 function memoryUses(entries) {
   return (Array.isArray(entries) ? entries : [])
     .filter(e => e && typeof e.key === "string" && e.key)
-    .map(e => ({ key: e.key, summary: e.summary || e.key, match: e.match === "meaning" || e.match === "both" ? e.match : "words" }));
+    .map(e => ({
+      key: e.key, summary: e.summary || e.key, match: e.match === "meaning" || e.match === "both" ? e.match : "words",
+      ...(e.knowledge === true ? { knowledge: true } : {}),
+    }));
 }
 
 // ---------- the turn stream ----------

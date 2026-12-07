@@ -72,6 +72,18 @@ function useObjectUrl(load, deps) {
 }
 
 /**
+ * The mark at the head of a row that has no picture: a square tile holding an icon.
+ * @param {{ icon: string, tone?: "accent" }} props
+ */
+function Tile({ icon, tone }) {
+  return (
+    <span className={"k-assistant-memory__tile" + (tone ? " k-assistant-memory__tile--" + tone : "")}>
+      <Icon name={icon} size={18} />
+    </span>
+  );
+}
+
+/**
  * The first picture kept with an entry, or the mark of what it keeps, with the count of its files on a badge.
  * @param {object} props
  * @param {import("../chat/types.js").AssistantClient | null} props.client
@@ -412,4 +424,4 @@ function AssistantMemoryEditor({
   );
 }
 
-export { AssistantMemoryEditor, MemoryThumb };
+export { AssistantMemoryEditor, MemoryThumb, PlainBody, Tile };

@@ -604,6 +604,7 @@ export {};
  * @property {string} key
  * @property {string} summary
  * @property {"words" | "meaning" | "both"} match
+ * @property {boolean} [knowledge] true for a section of the agent's knowledge, false or absent for the person's own memory
  */
 
 /**
@@ -629,6 +630,66 @@ export {};
  * @property {() => void} [onOpenMemories] opens the memory page
 
 /** @typedef {{ maxSummaryLength: number }} MemoryLimits */
+
+/**
+ * Where a section of the agent's knowledge comes from.
+ * @typedef {object} KnowledgeSource
+ * @property {string} title
+ * @property {string} [address]
+ * @property {string} [licence]
+ * @property {string} [attribution] the line the licence requires under the section
+ */
+
+/**
+ * One section of the agent's knowledge: read in every person's conversations with the agent once confirmed.
+ * @typedef {object} KnowledgeSection
+ * @property {string} key `kn-` and `a-z0-9-`
+ * @property {string} heading the trouble or question as people say it; what search and the assistant match on
+ * @property {string} text Markdown, at most the list's `maxWords` words
+ * @property {string} [subject]
+ * @property {string} group the source's title, which groups sections on the page
+ * @property {KnowledgeSource} [source]
+ * @property {boolean} draft written by the assistant and not yet confirmed
+ * @property {boolean} [out] a draft taken out during review
+ * @property {string} [writeUp] the write-up the draft belongs to
+ * @property {string} [differs] the key of the confirmed section a draft disagrees with
+ * @property {"assistant" | "person"} writtenBy
+ * @property {string} [conversation] the conversation it was written in
+ * @property {string} writtenAt ISO 8601
+ * @property {string} [confirmedAt] ISO 8601
+ */
+
+/**
+ * The confirmed knowledge (`GET /knowledge`).
+ * @typedef {object} KnowledgeList
+ * @property {KnowledgeSection[]} sections sorted by group, then heading
+ * @property {number} [maxWords] the most words a section's text may hold
+ */
+
+/**
+ * The drafts of one source, confirmed or discarded as one piece.
+ * @typedef {object} KnowledgeWriteUp
+ * @property {string} id
+ * @property {string} title
+ * @property {KnowledgeSource} [source]
+ * @property {string} [conversation] the conversation it was written in
+ * @property {string} [leftOut] the write-up's own words on what it left out
+ * @property {string} writtenAt ISO 8601
+ * @property {KnowledgeSection[]} sections the drafts, taken-out ones included
+ */
+
+/** @typedef {{ writeUps: KnowledgeWriteUp[] }} KnowledgeDrafts */
+
+/**
+ * The body of a knowledge write. `out` applies to a draft only.
+ * @typedef {object} KnowledgeWrite
+ * @property {string} heading
+ * @property {string} text
+ * @property {string} [subject]
+ * @property {string} [group]
+ * @property {KnowledgeSource} [source]
+ * @property {boolean} [out]
+ */
 
 /**
  * The body of a memory write.
@@ -1311,6 +1372,12 @@ export {};
  * @property {(key: string) => Promise<Memory>} [readMemory] reads an entry's pictures now
  * @property {(key: string, answer: { accept: boolean, day?: string }) => Promise<Memory>} [answerMemoryProposal] answers the day a reading proposed
  * @property {(key: string) => Promise<Memory>} [endMemory] ends an entry today
+ * @property {(opts?: CallOptions) => Promise<KnowledgeList>} [knowledge] the agent's confirmed knowledge, which everyone signed in reads
+ * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} [knowledgeDrafts] the write-ups waiting to be confirmed; refused 403 for a person who does not manage the knowledge, which is how the chat learns who does
+ * @property {(key: string, write: KnowledgeWrite) => Promise<KnowledgeSection>} [writeKnowledge] writes a section: a new key is confirmed and written by the person, a confirmed section stays confirmed, a draft stays a draft
+ * @property {(key: string) => Promise<null>} [deleteKnowledge] deletes a section; refused 404 when none stands
+ * @property {(id: string) => Promise<KnowledgeList>} [confirmWriteUp] confirms the drafts of a write-up that are not taken out and drops the rest
+ * @property {(id: string) => Promise<null>} [discardWriteUp] deletes every draft of a write-up
  * @property {(opts?: CallOptions) => Promise<ModelJobList>} [models] the host's models; refused 403 for a person who does not run the host
  * @property {(opts?: CallOptions) => Promise<PersonProfile>} [profile] what the person set about themselves that this agent reads; a client without it offers no About you page
  * @property {(key: string, write: PersonFieldWrite) => Promise<PersonFact>} [writeProfileField] sets one field, answered with the fact as stored

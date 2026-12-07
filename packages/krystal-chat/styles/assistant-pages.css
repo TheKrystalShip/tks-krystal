@@ -124,6 +124,104 @@
   opacity: 0.6;
 }
 
+/* ---- The knowledge ------------------------------------------------------- */
+
+/* The Knowledge tab's list, and the pages that open in its place. */
+.k-assistant-knowledge {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.k-assistant-knowledge__group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.k-assistant-knowledge__group > .k-list-group {
+  align-self: stretch;
+}
+
+/* A page's name over what it holds, with the control that acts on all of it at the end. */
+.k-assistant-knowledge__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.k-assistant-knowledge__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
+/* A section's text, Markdown as an answer reads. */
+.k-assistant-knowledge__text {
+  min-width: 0;
+  color: var(--fg-1);
+  font-size: 14.5px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.k-assistant-knowledge__text > * + * {
+  margin-top: 10px;
+}
+
+.k-assistant-knowledge__attribution,
+.k-assistant-knowledge__differs {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+
+.k-assistant-knowledge__differs {
+  color: var(--warning-fg);
+}
+
+.k-assistant-knowledge__draft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.k-assistant-knowledge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A draft taken out of the write-up stays in it, quieter, until the write-up is confirmed. */
+.k-assistant-knowledge__out {
+  opacity: 0.6;
+}
+
+/* What a page is about, label over value. */
+.k-assistant-knowledge__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.k-assistant-knowledge__facts dt {
+  color: var(--fg-3);
+}
+
+.k-assistant-knowledge__facts dd {
+  margin: 0;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
 /* ---- The memory editor --------------------------------------------------- */
 
 /* The fields stacked, the details taking what the others leave, and the buttons at the foot. */

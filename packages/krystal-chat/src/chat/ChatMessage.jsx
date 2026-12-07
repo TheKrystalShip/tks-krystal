@@ -331,7 +331,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on an answer that failed because their grant ended; without it the failure offers nothing.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
- * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
+ * @param {(key: string, use?: { knowledge: true }) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, or with `{ knowledge: true }` a section of the agent's knowledge, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
 function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {

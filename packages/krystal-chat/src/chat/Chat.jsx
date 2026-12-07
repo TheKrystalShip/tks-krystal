@@ -34,7 +34,9 @@ import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
+import { knowledgeTitle } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
+import { useChatKnowledge } from "./useChatKnowledge.js";
 import { useChatMemory } from "./useChatMemory.js";
 import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
@@ -211,6 +213,19 @@ function ChatMenu({ open, setOpen, anchorRef, role = "menu", label, align, class
 const NO_INBOX = createStore({ unread: 0, items: null, more: false, kinds: [], error: null });
 // The transcript of no conversation, one array for every render.
 const NO_MESSAGES = [];
+
+// A section of the knowledge by key, among the confirmed ones and the drafts of every write-up.
+function knowledgeSectionOf(knowledge, key) {
+  return knowledge.sections.find((s) => s.key === key)
+    || knowledge.writeUps.flatMap((w) => w.sections).find((s) => s.key === key) || null;
+}
+
+// Where Back leads from a page of the knowledge: a section being corrected leads to what it was opened from.
+function knowBack(know) {
+  if (know.edit && know.writeUp) return { writeUp: know.writeUp };
+  if (know.edit && know.section) return { section: know.section };
+  return null;
+}
 function useWatchedInbox(inbox) {
   React.useEffect(() => (inbox ? inbox.watch() : undefined), [inbox]);
   return useStore(inbox ? inbox.store : NO_INBOX);
@@ -2588,7 +2603,8 @@ function Chat({
   // `{ view: "about" }` for what the person set about themselves,
   // `{ view: "memory", editing }` for what the assistant remembers — `editing` null for the list,
   // `{ memory }` for one open in the editor (a null memory is a new one), `{ key }` for the one a line in
-  // the conversation names — `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
+  // the conversation names, `tab` for the page's tab (`"memory"` or `"knowledge"`) and `know` for what stands open in
+  // the agent's knowledge (see AssistantMemory) — `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
   // what it can use, or `{ view: "notifications", settings }` for what it has told the person — `settings`
   // true for the switches in place of the list. Opening a
   // conversation, or turning to another assistant, leaves it.
@@ -2632,8 +2648,16 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
   }, [focus && focus.nonce, panelClient]);
   const openMemory = assistantAuthed ? () => setPanel({ view: "memory", editing: null }) : null;
-  const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
-  const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
+  // A line in the conversation opens what it names: a section of the agent's knowledge on the Knowledge tab when `use` says
+  // it is one, a memory entry otherwise.
+  const openMemoryKey = assistantAuthed
+    ? (key, use) => setPanel(use && use.knowledge
+      ? { view: "memory", editing: null, tab: "knowledge", know: { section: key } }
+      : { view: "memory", editing: { key } })
+    : undefined;
+  const editMemory = React.useCallback((editing) => setPanel((p) => ({ view: "memory", editing, tab: p && p.tab })), []);
+  const chooseMemoryTab = React.useCallback((tab) => setPanel({ view: "memory", editing: null, tab, know: null }), []);
+  const openKnow = React.useCallback((know) => setPanel({ view: "memory", editing: null, tab: "knowledge", know }), []);
   // A site's own client offers skills and tools only when it has the call.
   const offers = (call) => !!panelHostId && assistantAuthed && typeof clientFor(panelHostId)[call] === "function";
   const openAbout = offers("profile") ? () => setPanel({ view: "about" }) : null;
@@ -2672,6 +2696,16 @@ function Chat({
   React.useEffect(() => { if (!onMemoryPage) refreshMemory(); }, [onMemoryPage, refreshMemory]);
   const dockMemory = chatMemory.asks.length > 0
     ? { asks: chatMemory.asks, onAnswer: chatMemory.answer, onOpen: openMemoryAt } : null;
+
+  // The agent's knowledge, for the Memory page's second tab and the drawer's drafts waiting to be confirmed.
+  const chatKnowledge = useChatKnowledge({ client: panelClient });
+  const { refresh: refreshKnowledge } = chatKnowledge;
+  React.useEffect(() => { if (!turnRunning) refreshKnowledge(); }, [turnRunning, refreshKnowledge]);
+  // Opening the page reads it fresh, and leaving it reads it again: it may have changed it.
+  React.useEffect(() => { refreshKnowledge(); }, [onMemoryPage, refreshKnowledge]);
+  const reviewWriteUp = React.useCallback((id) => openKnow({ writeUp: id }), [openKnow]);
+  const dockKnowledge = chatKnowledge.manages && chatKnowledge.writeUps.length > 0
+    ? { writeUps: chatKnowledge.writeUps, onReview: reviewWriteUp } : null;
 
   // A reminder the assistant sent of an entry kept from this conversation stands in it as an event line, when it was
   // sent, as the notifications record it.
@@ -2737,6 +2771,9 @@ function Chat({
     : panel.view === "events" ? "Events"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
     : panel.view === "models" ? "Models"
+      : panel.know ? (panel.know.new ? knowledgeTitle(null)
+        : panel.know.section ? knowledgeTitle(knowledgeSectionOf(chatKnowledge, panel.know.section) || { heading: "Section" })
+          : (chatKnowledge.writeUps.find((w) => w.id === panel.know.writeUp) || { title: "Write-up" }).title)
       : !panel.editing ? "Memory"
         : memoryTitle(panel.editing.memory || null);
 
@@ -2984,7 +3021,8 @@ function Chat({
               conversation's place, it leaves a memory for the list and the list for the conversation. */}
           {panel ? (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
-              onClick={() => setPanel(panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
+              onClick={() => setPanel(panel.view === "memory" && panel.know ? { view: "memory", editing: null, tab: "knowledge", know: knowBack(panel.know) }
+                : panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
           ) : !empty && childOf ? (
             <IconButton icon="arrow-left" label={parentTitle ? "Back to " + parentTitle : "Back"} variant="ghost" size="sm"
@@ -3094,6 +3132,8 @@ function Chat({
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it remembers can’t be read until it’s back.</Notice>}
                 editing={panel.editing}
                 onEdit={editMemory}
+                knowledge={chatKnowledge} tab={panel.tab || "memory"} onTab={chooseMemoryTab} know={panel.know || null} onKnow={openKnow}
+                assistantName={assistantName}
                 BodyEditor={MemoryBodyEditor}
                 onOpenProfile={openAbout || undefined}
                 onOpenConversation={openConversationFromInbox}
@@ -3141,11 +3181,11 @@ function Chat({
           {slots.aboveComposer != null ? renderSlot(slots.aboveComposer, chat) : <DefaultAboveComposer chat={chat} />}
           {/* The drawer is the one thing over the composer, joined to the box's top edge: the conversation's held messages,
               the todo list, and the changes and pictures that wait on the person. */}
-          {(active || dockMemory || chatMemory.notice) && (
+          {(active || dockMemory || dockKnowledge || chatMemory.notice) && (
             <ChatChangesDock changes={active ? active.messages.filter(isChange).map(changeView) : []}
               onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={onDockOpenChange} at={changesAt}
               pictures={dockPictures} todos={todoList} held={heldInbox} rules={dockRules}
-              notice={chatMemory.notice} memory={dockMemory} />
+              notice={chatMemory.notice} memory={dockMemory} knowledge={dockKnowledge} />
           )}
           {editing && voice.phase === "idle" && (
             <div className="k-chat-composer__edit" role="status">

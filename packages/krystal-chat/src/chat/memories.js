@@ -284,5 +284,5 @@ function memoryOrigin(m) {
 
 export {
   dayWords, factWords, groupMemories, memoryByPerson, memoryGroup, memoryInFilter, memoryKeyFrom, memoryMatches,
-  memoryOrigin, memorySourceWords, memoryTags, memoryTitle, memoryWho, profileRows, reviewWords,
+  memoryOrigin, momentDay, memorySourceWords, memoryTags, memoryTitle, memoryWho, profileRows, reviewWords,
 };
