@@ -345,10 +345,12 @@
 /* ---- main panel ---- */
 /* Relative, so the changes dock's sheet and scrim stand on its edges. */
 .k-chat-main {
+  /* What the conversation is drawn on: the speaking shadow is cut from it. */
+  --chat-ground: var(--surface-1);
   position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--surface-1);
+  background: var(--chat-ground);
   border: var(--edge);
   overflow: hidden;
   min-width: 0;
@@ -1173,7 +1175,7 @@
 }
 
 .k-chat-page .k-chat-main {
-  background: var(--canvas);
+  --chat-ground: var(--canvas);
 }
 
 .k-chat-page .k-chat-head {

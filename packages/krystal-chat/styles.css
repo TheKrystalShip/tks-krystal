@@ -7,5 +7,6 @@
 @import "./styles/chat-actions.css";
 @import "./styles/chat-composer.css";
 @import "./styles/chat-pictures.css";
+@import "./styles/chat-presence.css";
 @import "./styles/assistant-pages.css";
 @import "./styles/assistant-surface.css";

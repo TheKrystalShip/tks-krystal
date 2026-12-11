@@ -7,12 +7,20 @@
 // words are heard after one piece's synthesis and the rest follow without a gap.
 //
 // One answer plays at a time: asking for another, or for the same one again, ends what plays.
+//
+// `speaking` is true from the moment the first piece is ready until the reading ends, and the first sound
+// follows it by LEAD_MS: the time the voice's presence takes to arrive. `level()` is the loudness of what
+// is heard, for whatever shows the voice.
 
 import React from "react";
+import { chatAudio } from "./chatAudio.js";
 
 // A piece's ceiling in characters of Markdown. The route limits what is said after the markup is
 // dropped, which is never longer, so a piece within this is within that.
 const PIECE = 3000;
+
+// How long the first piece waits after `speaking` turns true, in milliseconds.
+const LEAD_MS = 420;
 
 /**
  * Cuts an answer into pieces of at most `max` characters, between paragraphs and never inside a fenced
@@ -69,10 +77,11 @@ function cut(text, max) {
  * @param {object} options
  * @param {{ say: (text: string, opts?: { signal?: AbortSignal, markdown?: boolean }) => Promise<Blob> } | null} options.client null while the assistant cannot speak: nothing is read
  * @param {unknown} options.scope what the reading belongs to (the open conversation); a change of it stops the reading
- * @returns {{ reading: number | null, failed: number | null, toggle: (key: number, markdown: string) => void, stop: () => void }}
+ * @returns {{ reading: number | null, speaking: boolean, level: () => number, failed: number | null, toggle: (key: number, markdown: string) => void, stop: () => void }}
  */
 function useReadAloud({ client, scope }) {
   const [reading, setReading] = React.useState(/** @type {number | null} */ (null));
+  const [speaking, setSpeaking] = React.useState(false);
   const [failed, setFailed] = React.useState(/** @type {number | null} */ (null));
   const run = React.useRef(null);
 
@@ -85,6 +94,7 @@ function useReadAloud({ client, scope }) {
       for (const url of current.urls) URL.revokeObjectURL(url);
     }
     setReading(null);
+    setSpeaking(false);
   }, []);
 
   const toggle = React.useCallback((key, markdown) => {
@@ -93,6 +103,8 @@ function useReadAloud({ client, scope }) {
     setFailed(null);
     if (!client || was === key) return;
 
+    // The gesture that asks for the voice creates and resumes the audio context.
+    chatAudio.arm();
     const state = { key, ctrl: new AbortController(), audio: null, urls: [] };
     run.current = state;
     setReading(key);
@@ -116,6 +128,14 @@ function useReadAloud({ client, scope }) {
         state.urls.push(url);
         const audio = new Audio(url);
         state.audio = audio;
+        if (played === 0) {
+          setSpeaking(true);
+          await new Promise((wake) => setTimeout(wake, LEAD_MS));
+          if (run.current !== state) return;
+        }
+        chatAudio.routeElement(audio);
+        await chatAudio.ready();
+        if (run.current !== state) return;
         await new Promise((done, fail) => {
           audio.onended = () => done();
           audio.onerror = () => fail(new Error("playback"));
@@ -136,7 +156,7 @@ function useReadAloud({ client, scope }) {
 
   React.useEffect(() => stop, [scope, stop]);
 
-  return { reading, failed, toggle, stop };
+  return { reading, speaking, level: chatAudio.level, failed, toggle, stop };
 }
 
-export { speechPieces, useReadAloud };
+export { speechPieces, useReadAloud, LEAD_MS };

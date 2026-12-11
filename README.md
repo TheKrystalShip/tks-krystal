@@ -1263,12 +1263,22 @@ sent as the person's message and answered aloud. Listening holds while an answer
 voice note is still a draft the person looks at; a hands-free request is sent as heard, because the
 trigger is the person addressing the assistant. The pieces are exports for a surface of its own:
 `useHandsFree({ client, triggers, enabled, paused, onCommand })` hands each request to `onCommand` as
-text; `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows
+text and returns `{ state, level }`, `level()` being the microphone's loudness now; `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows
 of three seconds every half second of speech, a command captured from the end of the word before the
 trigger until 600 ms of quiet, eight seconds at most); `matchTrigger`, `triggerInScan` and
-`recoverRequest` find the trigger in a transcript and in a scan's timed words; `openMicrophone` is the
-microphone as 16 kHz PCM. The client's `scan(pcm)` and `say(text, { format })` are `/speech/scan` and
+`recoverRequest` find the trigger in a transcript and in a scan's timed words; `openMicrophone(onPcm, onMeter)`
+is the microphone as 16 kHz PCM and, through `onMeter`, its loudness, which `micMeter` reads against the loudest
+moment of the last few seconds. The client's `scan(pcm)` and `say(text, { format })` are `/speech/scan` and
 `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
+
+**The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row)
+and while hands-free listening is on, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's accent
+that moves with the loudness heard, and a shadow hung from the header, drawn over the thread, which does not move. It
+stays between listening and speaking, moving with the microphone while it listens and with the voice while one plays.
+`<ChatPresence active level />` takes whether it is shown and a function returning the loudness now, 0..1, read once
+per drawn frame; `useReadAloud` returns `{ speaking, level }` and a spoken reply has `level()`, the measure of one audio
+context's analyser that every voice the chat plays goes through, and `useHandsFree`'s `level` is the microphone's. The shadow is cut from `--chat-ground`, which `.k-chat-main` sets. With
+reduced motion asked for the bubble and shadow appear and go without moving.
 
 **Attachments.** A client with `attachmentLimits()`, `uploadAttachment(blob, name, { onProgress, signal })`
 and `attachment(conversationId, id)` (a Promise of a Blob) lets a person attach files: `+` at the

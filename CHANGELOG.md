@@ -1,5 +1,35 @@
 # Changelog
 
+## [27.3.0]
+
+The assistant's presence while it speaks and listens, in the chat package.
+
+### Added
+- **`ChatPresence`** (`active`, `level`): while the chat plays the assistant's voice and while hands-free listening is
+  on, a bubble floats at the top of the chat under the header and moves with what is heard, and a soft shadow hangs
+  from the header behind it, so the lines it sits over fade out and the thread, which never moves, stays readable at
+  the sides. The bubble is one colour, the palette's accent: a core that swells with the loudness and breathes in
+  pauses, a crown of seven points that rise out of it as one liquid shape, ripples on stressed syllables and a glow.
+  It drops in as the voice is about to play, rests a moment when it ends and rises out; the shadow trails it on a
+  spring. With reduced motion asked for, the bubble and shadow appear and go without moving and the bubble holds its
+  rest shape. The frame loop runs only while something is shown, at most 60 times a second and 20 while the bubble is
+  calm and only breathes, as through the silence of listening: it draws the glow, the ripples and the liquid shape
+  into one small canvas, at no more than twice its CSS pixels, and moves the bubble and the shadow by `transform` and
+  `opacity`, with no layout and no re-render per frame. The liquid shape is the core and its points blurred together
+  and cut at one level, found directly rather than by a filter, so a point rises on a soft neck and a sunk one leaves
+  the circle round. `Chat` shows it for a spoken reply, for an answer read aloud and while hands-free listening is on,
+  and keeps it between them: it moves with the microphone while listening and with the voice while one plays.
+- **The level of the voice.** One audio context serves the chat, created on the gesture that starts playback; every
+  voice is routed through one analyser, and `level()` is the loudness of what is heard, 0..1, measured as the RMS of its
+  time-domain samples. `useReadAloud` returns `level` and `speaking` (true from the first piece's readiness until the
+  reading ends, the first sound following by 420 ms); a spoken reply from `createSpokenReply` has `level()`.
+- **The microphone's level.** `openMicrophone(onPcm, onMeter)` hands `onMeter` a reader of the microphone's loudness,
+  0..1 (`micMeter`): measured against the loudest moment of the last few seconds, never below a floor, so any
+  microphone fills the scale and room noise does not, and 0 below the voiced gate. `useHandsFree` returns `level`,
+  which reads 0 while listening is paused.
+- **`--chat-ground`**, set on `.k-chat-main`: what the conversation is drawn on, which the shadow is cut from.
+- **Two playground examples**: one driven by a simulated voice, one by the microphone.
+
 ## [27.2.0]
 
 The knowledge's editor, and what the chat knows of the knowledge, in the chat package.

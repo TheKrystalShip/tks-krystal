@@ -14,17 +14,7 @@
 // It decodes rather than streams. Each frame is a self-contained file, so there is no decoder state
 // between sentences and a dropped one costs exactly itself.
 
-// The one context per surface. Created lazily because constructing one before a gesture is what
-// leaves it suspended, and a suspended context that nothing resumes plays silence forever.
-let ctx = null;
-
-function context() {
-  if (ctx) return ctx;
-  const Ctor = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-  if (!Ctor) return null;
-  ctx = new Ctor();
-  return ctx;
-}
+import { chatAudio } from "./chatAudio.js";
 
 // One turn's spoken answer: the sentences still to play, and what is playing now.
 /**
@@ -32,7 +22,7 @@ function context() {
  * called each time the last sentence queued has been played, which is when a surface listening
  * hands-free may listen again without hearing the assistant's own voice.
  * @param {{ onIdle?: () => void }} [options]
- * @returns {{ push: (frame: { mime: string, data: string }) => void, stop: () => void, readonly speaking: boolean }}
+ * @returns {{ push: (frame: { mime: string, data: string }) => void, stop: () => void, level: () => number, readonly speaking: boolean }}
  */
 function createSpokenReply({ onIdle } = {}) {
   let queue = [];
@@ -47,7 +37,7 @@ function createSpokenReply({ onIdle } = {}) {
 
     playing = true;
     try {
-      const audio = context();
+      const audio = chatAudio.context();
       if (!audio) return;
 
       // decodeAudioData detaches the buffer it is given, so each frame is decoded from its own copy —
@@ -58,7 +48,7 @@ function createSpokenReply({ onIdle } = {}) {
       await /** @type {Promise<void>} */ (new Promise((done) => {
         source = audio.createBufferSource();
         source.buffer = buffer;
-        source.connect(audio.destination);
+        if (!chatAudio.route(source)) source.connect(audio.destination);
         source.onended = () => { source = null; done(); };
         source.start();
       }));
@@ -100,6 +90,9 @@ function createSpokenReply({ onIdle } = {}) {
       if (onIdle) onIdle();
     },
 
+    // The loudness of what is heard now, 0..1, read once per drawn frame by whatever shows the voice.
+    level: () => chatAudio.level(),
+
     // Whether a sentence is playing or waiting to.
     get speaking() { return playing || queue.length > 0; },
   };
@@ -111,13 +104,8 @@ function createSpokenReply({ onIdle } = {}) {
  * Creates and resumes the audio context on the gesture that asks for audio.
  * @returns {Promise<boolean>} whether audio is usable at all
  */
-async function armAudio() {
-  const audio = context();
-  if (!audio) return false;
-  if (audio.state === "suspended") {
-    try { await audio.resume(); } catch { return false; }
-  }
-  return audio.state === "running";
+function armAudio() {
+  return chatAudio.arm();
 }
 
 export { createSpokenReply, armAudio };

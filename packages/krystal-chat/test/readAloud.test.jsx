@@ -1,7 +1,7 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { speechPieces, useReadAloud } from "../src/chat/readAloud.js";
+import { LEAD_MS, speechPieces, useReadAloud } from "../src/chat/readAloud.js";
 import { ChatMessage } from "../src/chat/ChatMessage.jsx";
 
 describe("speechPieces", () => {
@@ -44,6 +44,7 @@ describe("Read aloud on an answer", () => {
 describe("useReadAloud", () => {
   const played = [];
   beforeEach(() => {
+    vi.useFakeTimers();
     played.length = 0;
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
@@ -54,7 +55,7 @@ describe("useReadAloud", () => {
       removeAttribute() {}
     };
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
   function Probe({ client, scope = "a", onHook }) {
     onHook(useReadAloud({ client, scope }));
@@ -65,7 +66,7 @@ describe("useReadAloud", () => {
     const view = render(<Probe client={client} scope={scope} onHook={(h) => { hook = h; }} />);
     return { get hook() { return hook; }, view };
   };
-  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)));
+  const tick = () => act(() => vi.advanceTimersByTimeAsync(LEAD_MS + 10));
 
   it("sends the answer as markdown, plays it, and stops on a second press", async () => {
     const say = vi.fn(() => Promise.resolve(new Blob(["a"])));
@@ -78,6 +79,34 @@ describe("useReadAloud", () => {
     act(() => probe.hook.toggle(3, "It is **done**."));
     expect(probe.hook.reading).toBeNull();
     expect(played[0].paused).toBe(true);
+  });
+
+  it("is speaking from the first piece, and the sound follows after the lead", async () => {
+    const say = vi.fn(() => Promise.resolve(new Blob(["a"])));
+    const probe = mount({ say });
+    expect(probe.hook.speaking).toBe(false);
+    act(() => probe.hook.toggle(3, "It is done."));
+    await act(() => vi.advanceTimersByTimeAsync(LEAD_MS - 20));
+    expect(probe.hook.speaking).toBe(true);
+    expect(played[0].started).toBeUndefined();
+    await act(() => vi.advanceTimersByTimeAsync(40));
+    expect(played[0].started).toBe(true);
+    act(() => probe.hook.stop());
+    expect(probe.hook.speaking).toBe(false);
+  });
+
+  it("is not speaking while a piece is still being made", async () => {
+    const say = vi.fn(() => new Promise(() => {}));
+    const probe = mount({ say });
+    act(() => probe.hook.toggle(3, "It is done."));
+    await tick();
+    expect(probe.hook.reading).toBe(3);
+    expect(probe.hook.speaking).toBe(false);
+  });
+
+  it("offers the loudness of what plays", () => {
+    const probe = mount({ say: vi.fn() });
+    expect(probe.hook.level()).toBe(0);
   });
 
   it("starting another answer stops the first", async () => {

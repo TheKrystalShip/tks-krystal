@@ -20,6 +20,8 @@ window.matchMedia ??= (query) => ({
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 Element.prototype.setPointerCapture ??= function setPointerCapture() {};
 Element.prototype.releasePointerCapture ??= function releasePointerCapture() {};
+// Nothing is drawn: a canvas has no 2d context, as a page without canvas support has none.
+HTMLCanvasElement.prototype.getContext = function getContext() { return null; };
 globalThis.CSS ??= {};
 globalThis.CSS.escape ??= (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
 

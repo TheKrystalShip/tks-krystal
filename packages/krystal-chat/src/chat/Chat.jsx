@@ -11,6 +11,7 @@ import { usePortalPopover } from "@thekrystalship/krystal";
 import { VoiceComposerBar, useVoiceRecorder } from "./VoiceNote.jsx";
 import { createSpokenReply, armAudio } from "./spokenReply.js";
 import { useReadAloud } from "./readAloud.js";
+import { ChatPresence } from "./ChatPresence.jsx";
 import { useHandsFree } from "../lib/handsFree.js";
 import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
@@ -1807,13 +1808,26 @@ function Chat({
   // A request heard hands-free is sent as the person's message. Listening holds while an answer is
   // being written and read, so the assistant's own voice is never taken for the person's.
   handsFreeSendRef.current = (heard) => { if (heard) send(heard); };
-  const { state: handsFreeState } = useHandsFree({
+  const { state: handsFreeState, level: handsFreeLevel } = useHandsFree({
     client: handsFreeClient,
     triggers,
     enabled: !!handsFreeClient,
     paused: !!liveTurn || saying,
     onCommand: (heard) => handsFreeSendRef.current(heard),
   });
+
+  // The bubble under the header shows while a voice plays and while hands-free listening is on, and stays
+  // between the two, so a request heard, its answer being written and the answer read aloud are one
+  // presence. It moves with the voice while one plays and with the microphone while it listens.
+  const voicePlaying = readAloud.speaking || saying;
+  const presenceActive = voicePlaying
+    || handsFreeState === "listening" || handsFreeState === "capturing" || handsFreeState === "reading";
+  const voicePlayingRef = React.useRef(voicePlaying);
+  voicePlayingRef.current = voicePlaying;
+  const readAloudLevel = readAloud.level;
+  const presenceLevel = React.useCallback(
+    () => (voicePlayingRef.current ? readAloudLevel() : handsFreeLevel()),
+    [readAloudLevel, handsFreeLevel]);
 
   // Stop the conversation's turn, whoever started it. A call rather than an abort, because a surface
   // that is only watching holds no connection to end — and ending it must end it for everyone, which a
@@ -3145,6 +3159,8 @@ function Chat({
             )}
           </div>
         )}
+        {/* The assistant's voice shows at the header's lower edge, over the thread, which stays where it is. */}
+        <ChatPresence active={presenceActive} level={presenceLevel} />
         <div className="k-chat-scroll" ref={scrollRef} onScroll={onThreadScroll} hidden={!!panel}>
           {empty ? (
             <div className="k-chat-start">

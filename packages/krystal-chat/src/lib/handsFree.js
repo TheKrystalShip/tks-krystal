@@ -20,7 +20,7 @@
 // Three layers, so the rules are tested without a microphone or a clock:
 //   matchTrigger(text, triggers)        where a trigger is in a transcript, and what was asked after it
 //   createTriggerListener(options)      the scanning and capturing, fed PCM and told the time
-//   openMicrophone(onPcm)               the browser's microphone as 16 kHz mono signed 16-bit PCM
+//   openMicrophone(onPcm, onMeter)      the browser's microphone as 16 kHz mono signed 16-bit PCM, and its loudness
 // and `useHandsFree`, the hook that joins them to an assistant client.
 
 import React from "react";
@@ -259,13 +259,48 @@ export function createTriggerListener({ triggers, scan, onCommand, onState, now 
   };
 }
 
+/** The quietest peak the microphone's loudness is measured against, so room noise never fills the scale. */
+const MIC_FLOOR = 0.04;
+/** How long a loud moment keeps setting the scale, in seconds. */
+const MIC_PEAK_HOLD = 3;
+
+/**
+ * A reader of a microphone's loudness, 0..1, from an analyser on its source. Microphones and their automatic
+ * gain differ widely, so the loudness is measured against the loudest moment of the last few seconds, never
+ * below `MIC_FLOOR`; below the voiced gate it reads 0.
+ * @param {AnalyserNode} analyser
+ * @param {() => number} clock seconds, the audio context's time
+ * @returns {() => number}
+ */
+export function micMeter(analyser, clock) {
+  const samples = new Float32Array(analyser.fftSize);
+  let peak = MIC_FLOOR;
+  let at = -1;
+  let read = 0;
+  return () => {
+    const now = clock();
+    if (now === at) return read;
+    const dt = at < 0 ? 0 : now - at;
+    at = now;
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    const rms = Math.sqrt(sum / samples.length);
+    peak = Math.max(MIC_FLOOR, rms, peak * Math.exp(-dt / MIC_PEAK_HOLD));
+    read = rms * 0x8000 < VOICED_RMS ? 0 : Math.min(1, rms / peak);
+    return read;
+  };
+}
+
 /**
  * The microphone as 16 kHz mono signed 16-bit PCM, in short frames. Resolves to `close()`; rejects
- * when the browser has no microphone or the person refused it.
+ * when the browser has no microphone or the person refused it. `onMeter`, when given, is handed once a
+ * function that reads the microphone's loudness now, 0..1 (`micMeter`).
  * @param {(pcm: Int16Array) => void} onPcm
+ * @param {(level: () => number) => void} [onMeter]
  * @returns {Promise<() => void>}
  */
-export async function openMicrophone(onPcm) {
+export async function openMicrophone(onPcm, onMeter) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
@@ -298,8 +333,15 @@ export async function openMicrophone(onPcm) {
   source.connect(node);
   node.connect(mute);
   mute.connect(ctx.destination);
+  if (onMeter) {
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    onMeter(micMeter(analyser, () => ctx.currentTime));
+  }
   return () => {
     node.onaudioprocess = null;
+    if (onMeter) onMeter(() => 0);
     try { source.disconnect(); node.disconnect(); mute.disconnect(); } catch { /* already gone */ }
     stream.getTracks().forEach((t) => t.stop());
     ctx.close().catch(() => {});
@@ -331,9 +373,12 @@ export function ticksOn(before, after) {
  * States: `off`; `starting` (asking for the microphone); `listening`; `capturing` (the trigger was
  * heard); `reading` (the command is being transcribed); `unavailable` (the assistant cannot scan, or
  * the browser has no microphone); `denied` (the person refused the microphone).
+ *
+ * `level()` is the microphone's loudness now, 0..1, read once per drawn frame by whatever shows it; it
+ * reads 0 while listening is paused or the microphone is closed.
  * @param {{ client: any, triggers: string | string[], enabled: boolean, paused?: boolean,
  *   onCommand: (text: string) => void }} options
- * @returns {{ state: HandsFreeState }}
+ * @returns {{ state: HandsFreeState, level: () => number }}
  */
 export function useHandsFree({ client, triggers, enabled, paused = false, onCommand }) {
   const [state, setState] = React.useState(/** @type {HandsFreeState} */ ("off"));
@@ -341,6 +386,8 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
   React.useEffect(() => { commandRef.current = onCommand; }, [onCommand]);
   const pausedRef = React.useRef(paused);
   const listenerRef = React.useRef(/** @type {ReturnType<typeof createTriggerListener> | null} */ (null));
+  const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
+  const level = React.useCallback(() => (pausedRef.current ? 0 : meterRef.current()), []);
   React.useEffect(() => {
     pausedRef.current = paused;
     if (paused && listenerRef.current) listenerRef.current.reset();
@@ -389,7 +436,10 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       });
       listenerRef.current = listener;
       try {
-        close = await openMicrophone((pcm) => { if (!pausedRef.current) listener.append(pcm); });
+        close = await openMicrophone(
+          (pcm) => { if (!pausedRef.current) listener.append(pcm); },
+          (read) => { meterRef.current = read; },
+        );
       } catch (e) {
         if (!gone) setState(e && e.name === "NotAllowedError" ? "denied" : "unavailable");
         return;
@@ -407,5 +457,5 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
     };
   }, [enabled, client, key]);
 
-  return { state };
+  return { state, level };
 }
