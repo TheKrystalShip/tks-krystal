@@ -298,7 +298,8 @@
 .k-chat-changes__todos {
   padding: 6px;
 }
-.k-chat-changes__input .k-chat-change__title {
+.k-chat-changes__input .k-chat-change__title,
+.k-chat-changes__watch .k-chat-change__title {
   white-space: normal;
   overflow-wrap: anywhere;
 }

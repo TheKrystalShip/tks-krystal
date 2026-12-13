@@ -31,6 +31,7 @@ import {
 } from "./pictures.js";
 import { TODOWRITE, todosOf } from "./todos.js";
 import { SCHEDULE_CREATE, SCHEDULE_TOOLS, isSchedule } from "./schedules.js";
+import { MONITOR, isMonitor } from "./monitors.js";
 import { EVENT_SUBSCRIBE, EVENT_TOOLS, isEventSubscription } from "./events.js";
 import { SUBAGENT_TOOL, isSubagent, subagentCallOf, subagentsMade } from "./subagents.js";
 
@@ -422,6 +423,25 @@ function withSchedule(list, schedule) {
 }
 
 /**
+ * An answer's monitors with `monitor` among them, in place of an earlier copy of the same one.
+ * @param {import("./types.js").MonitorInfo[] | undefined} list
+ * @param {import("./types.js").MonitorInfo} monitor
+ */
+function withMonitor(list, monitor) {
+  return [...(list || []).filter(m => m.id !== monitor.id), monitor];
+}
+
+/**
+ * The monitors the calls made, from their results: a `monitor` result that still watches is the monitor it made, and
+ * one that has ended is the monitor it stopped.
+ * @param {{ tool?: string, name?: string, result?: any }[]} calls
+ * @returns {import("./types.js").MonitorInfo[]}
+ */
+function monitorsMade(calls) {
+  return calls.filter(c => (c.tool || c.name) === MONITOR && isMonitor(c.result) && !c.result.endedAt).map(c => c.result);
+}
+
+/**
  * An answer's event subscriptions with `subscription` among them, in place of an earlier copy of the same one.
  * @param {import("./types.js").EventSubscriptionInfo[] | undefined} list
  * @param {import("./types.js").EventSubscriptionInfo} subscription
@@ -735,6 +755,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // A schedule the assistant made is drawn by the chat as a card of its own; listing and removing draw none.
       if (SCHEDULE_TOOLS.has(res.tool)) {
         if (res.tool === SCHEDULE_CREATE && isSchedule(res.result)) next = { ...next, schedules: withSchedule(bubble.schedules, res.result) };
+        msgs[lastIdx] = next;
+        break;
+      }
+      // A monitor the assistant made is a card of the chat's own, read live; stopping one draws none.
+      if (res.tool === MONITOR) {
+        if (isMonitor(res.result) && !res.result.endedAt) next = { ...next, monitors: withMonitor(bubble.monitors, res.result) };
         msgs[lastIdx] = next;
         break;
       }
@@ -1097,12 +1123,14 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (memories.length) bubble.memories = memories;
     const made = schedulesMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (made.length) bubble.schedules = made;
+    const watching = monitorsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
+    if (watching.length) bubble.monitors = watching;
     const followed = subscriptionsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (followed.length) bubble.subscriptions = followed;
     const handed = subagentsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (handed.length) bubble.subagents = handed;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && tl.tool !== SUBAGENT_TOOL && !memoryNote(tl.card || tl.result))
+      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && tl.tool !== MONITOR && tl.tool !== SUBAGENT_TOOL && !memoryNote(tl.card || tl.result))
       .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;

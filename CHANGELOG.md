@@ -1,5 +1,32 @@
 # Changelog
 
+## [28.1.0]
+
+The chat draws the assistant's monitors, and the host's operators switch the agent's tools from the Tools page.
+
+### Added
+- **A monitor's card** (`ChatMonitorCard`) under the answer whose `monitor` call made it: its tile by what it watches
+  (a time, an event, a tool it checks), its name, what it watches in words (a call named as the activity line names it,
+  with its arguments' values and the text it waits for) and until when, and Stop. While it watches, one row says what
+  its last check showed and how many there were (a failed check in the warning tone), that its event has not come, or
+  when its time comes; once it has ended the card says how: Fired, Time ran out, Stopped by you, by the assistant, or
+  Ended by the server.
+- **The drawer's Watching section**: every monitor standing in the conversation, with what its last check showed and
+  Stop. Closed, the bar counts them and names the latest check.
+- **The Monitors page** (`AssistantMonitors`) in the chat's menu: every monitor of the person's that watches, soonest
+  first, then those that ended in the last day, each opening its conversation; watching ones stop. A host that offers
+  monitors lists them in place of the Schedules and Events entries.
+- **A monitor's wake** is drawn as its source, "Monitor · {name}", with only what it reported, quoted as data, or that
+  it ended without firing; the answer says "Started by a monitor". A monitor stopped draws a quiet line.
+- `monitors.updated` keeps a conversation's monitors live; a conversation taken back past a standing monitor warns of
+  it as of a schedule.
+- **The Tools page, for the host's operators**: when the assistant answers its tool switches, every tool its model may be
+  offered, in three groups (the assistant's own, schedules and events, the agent's), with a filter and a switch on each
+  tool the assistant does not stand on. Turning off a tool whose work still stands asks first, with how much stands; a
+  switch is undone from the notice it leaves. Everyone else reads the plain list.
+- The client's `monitors`, `conversationMonitors`, `stopMonitor`, `toolSwitches` and `switchTool`; the exports
+  `MONITOR`, `isMonitor`, `monitorStanding`, `monitorLine`, `monitorEnd`, `monitorProgress` and `monitorNotes`.
+
 ## [28.0.0]
 
 The agent's knowledge is a page of its own, for the host's operators, and the Memory page is the person's memory alone.

@@ -568,6 +568,12 @@ function createAssistantClient({ baseUrl, session, agent }) {
     conversationEventSubscriptions: (id, opts) =>
       json("GET", "/conversations/" + enc(id) + "/event-subscriptions", null, opts).then(listOf("subscriptions")),
     removeEventSubscription: (subscriptionId) => json("DELETE", "/event-subscriptions/" + enc(subscriptionId)),
+    // Monitors: every standing one of the caller's, soonest first, then those that ended in the last day; a conversation's,
+    // ended ones included; and stopping one, which a second time finds none standing.
+    monitors: (opts) => json("GET", "/monitors", null, opts).then(listOf("monitors")),
+    conversationMonitors: (id, opts) =>
+      json("GET", "/conversations/" + enc(id) + "/monitors", null, opts).then(listOf("monitors")),
+    stopMonitor: (monitorId) => json("DELETE", "/monitors/" + enc(monitorId)),
     // A conversation's own rules: the permissions the product asks about, each allowed here or not, in the product's
     // order, then `*`, every ask in the conversation. Allowing one or taking it back answers the whole list again and
     // lets the asks it now covers go on; setting a rule to where it stands changes nothing, so it may be sent twice.
@@ -585,6 +591,11 @@ function createAssistantClient({ baseUrl, session, agent }) {
     // The tools the assistant may use on the caller's behalf: `[{ name, description, parameters }]`.
     // The description is written for the model.
     tools: (opts) => json("GET", "/tools", null, opts).then(listOf("tools")),
+    // The operators' switches of the agent's tools: every tool its model may be offered, each on or off, for every person
+    // of the agent. Refused with 403 for anyone but the host's operators. A switch names the state it sets, so it may be
+    // sent twice, and answers the whole list.
+    toolSwitches: (opts) => json("GET", "/tools/switches", null, opts).then(listOf("tools")),
+    switchTool: (name, on) => json("PUT", "/tools/switches/" + enc(name), { on }).then(listOf("tools")),
     // What the assistant knows how to do: `[{ name, description }]`, the skills its product registered.
     skills: (opts) => json("GET", "/skills", null, opts).then(listOf("skills")),
     // What the assistant has written down about the caller, and what one memory may weigh. Writing

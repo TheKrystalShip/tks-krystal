@@ -506,14 +506,16 @@ button.k-chat-change__head:focus-visible {
   font-size: 12px;
 }
 
-/* ---- a schedule or an event subscription the assistant made, as a card under the answer ---- */
+/* ---- a schedule, a monitor or an event subscription the assistant made, as a card under the answer ---- */
 /* A removed or finished one says so in the head; its words stay at full strength. */
 .k-chat-schedule.k-chat-card--muted,
+.k-chat-monitor.k-chat-card--muted,
 .k-chat-subscription.k-chat-card--muted {
   opacity: 1;
 }
 
 .k-chat-schedule__end,
+.k-chat-monitor__end,
 .k-chat-subscription__end {
   font-size: 12px;
   color: var(--fg-3);

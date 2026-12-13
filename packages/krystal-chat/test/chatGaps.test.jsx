@@ -229,8 +229,10 @@ describe("event subscriptions", () => {
 
   it("is opened from the options menu, and read again when events.updated names no conversation", async () => {
     const eventSubscriptions = vi.fn(() => Promise.resolve([STOPS]));
+    // A host that offers monitors lists them in the Events entry's place; this one offers none.
     const { c, emit } = client({
       eventSubscriptions, conversationEventSubscriptions: vi.fn(() => Promise.resolve([STOPS])), removeEventSubscription: vi.fn(() => Promise.resolve(null)),
+      monitors: undefined, stopMonitor: undefined,
     });
     draw(c, [{ role: "user", content: "hi", ts: 1 }, { role: "assistant", content: "Hello.", ts: 2 }]);
     fireEvent.click(await screen.findByRole("button", { name: "Options" }));

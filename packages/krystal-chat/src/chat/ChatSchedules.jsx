@@ -13,13 +13,15 @@ import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatEventRow, clockOf } from "./ChatMessageParts.jsx";
 import { ChatSubagentSource } from "./ChatSubagents.jsx";
 import { lastRunWords, pausedWords, scheduleEnd, scheduleIcon, scheduleLine, scheduleStanding, sourceWords, whenWords } from "./schedules.js";
+import { wakeWords } from "./monitors.js";
 
 /**
  * Runs a removal, holding the button busy while it runs and the reason it was refused after.
  * @template {{ id: string }} T
  * @param {((item: T) => Promise<unknown>) | undefined} onRemove
+ * @param {string} [verb] what the removal is called in its refusal: "Not removed", "Not stopped".
  */
-function useRemoval(onRemove) {
+function useRemoval(onRemove, verb = "removed") {
   const [busy, setBusy] = React.useState(/** @type {string | null} */ (null));
   const [failed, setFailed] = React.useState(/** @type {Record<string, string>} */ ({}));
   /** @param {T} schedule */
@@ -31,7 +33,7 @@ function useRemoval(onRemove) {
       () => setBusy(null),
       (e) => {
         setBusy(null);
-        setFailed((f) => ({ ...f, [schedule.id]: "Not removed" + (e && e.userMessage ? ": " + e.userMessage : "") }));
+        setFailed((f) => ({ ...f, [schedule.id]: "Not " + verb + (e && e.userMessage ? ": " + e.userMessage : "") }));
       },
     );
   };
@@ -152,6 +154,20 @@ function ChatWakeSource({ source, text, at, held = false, parentTitle }) {
     return <ChatSubagentSource source={source} at={at} held={held} parentTitle={parentTitle} />;
   }
   const time = at != null ? clockOf(at) : null;
+  // A monitor's wake shows only what it reported, quoted as data, or that it ran out of time: the rest is the assistant's.
+  if (source.kind === "monitor") {
+    const said = wakeWords(text);
+    return (
+      <div className={"k-chat-source" + (held ? " k-chat-source--held" : "")}>
+        <span className="k-chat-source__tile"><Icon name="eye" size={12} strokeWidth={2} /></span>
+        <div className="k-chat-source__body">
+          <span className="k-chat-source__from">{sourceWords(source) + (time ? " · " + time : "")}</span>
+          {said.data != null && <pre className="k-chat-source__quoted">{said.data}</pre>}
+          {said.ended && <span className="k-chat-source__text">{said.ended}</span>}
+        </div>
+      </div>
+    );
+  }
   const quoted = source.kind === "event" ? quotedOccurrence(text) : null;
   return (
     <div className={"k-chat-source" + (held ? " k-chat-source--held" : "")}>

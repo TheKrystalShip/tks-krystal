@@ -34,6 +34,7 @@ import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
 import { ChatEventSubscriptionCard } from "./ChatEventSubscriptions.jsx";
+import { ChatMonitorCard } from "./ChatMonitors.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./schedules.js";
 import { isSilentReply } from "./silent.js";
@@ -202,7 +203,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, monitors, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -229,8 +230,8 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
       {msg.unattended && (
         <div className="k-chat-turn__alone">
           <Pill size="sm">On its own</Pill>
-          {msg.source && (msg.source.kind === "schedule" || msg.source.kind === "event") && (
-            <span className="k-chat-turn__alone-note">Started by {msg.source.kind === "event" ? "an event" : "a schedule"} · the rules for this conversation apply</span>
+          {msg.source && (msg.source.kind === "schedule" || msg.source.kind === "event" || msg.source.kind === "monitor") && (
+            <span className="k-chat-turn__alone-note">Started by {msg.source.kind === "event" ? "an event" : msg.source.kind === "monitor" ? "a monitor" : "a schedule"} · the rules for this conversation apply</span>
           )}
         </div>
       )}
@@ -268,6 +269,9 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
       {msg.schedules && msg.schedules.map((s) => (
         <ChatScheduleCard key={s.id} schedule={schedules ? schedules.current(s) : s}
           onRemove={schedules && schedules.onRemove} onSignIn={schedules && schedules.onSignIn} />
+      ))}
+      {msg.monitors && msg.monitors.map((m) => (
+        <ChatMonitorCard key={m.id} monitor={monitors ? monitors.current(m) : m} onStop={monitors && monitors.onStop} />
       ))}
       {msg.subscriptions && msg.subscriptions.map((s) => (
         <ChatEventSubscriptionCard key={s.id} subscription={events ? events.current(s) : s}
@@ -315,6 +319,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
  * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answer's schedule cards read and may do: each schedule as it stands now, and removing it.
+ * @param {import("./types.js").MonitorHandle} [props.monitors] What the answer's monitor cards read and may do: each monitor as it stands now, and stopping it.
  * @param {import("./types.js").EventHandle} [props.events] What the answer's event subscription cards read and may do: each subscription as it stands now, and removing it.
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answer's sub-agent cards read and may do: each sub-agent as it stands now, opening it and stopping it; on a sub-agent's own conversation, its parent's title.
  * @param {() => void} [props.onFork] Starts a new conversation from the message or the answer, sending nothing; without it the message has no Fork.
@@ -334,14 +339,14 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, monitors, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} remember={remember} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
-      renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
+      renderCards={renderCards} pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
       onOpenMemory={onOpenMemory} remember={remember} />

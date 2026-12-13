@@ -135,6 +135,7 @@ export {};
 /** @typedef {{ type: "hello" }} HelloFrame The client's own report that the stream opened. */
 /** @typedef {{ type: "turn.started", seq?: number, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean, source?: TurnSource }} EventTurnStarted `unattended` marks a turn nobody started and `source` what started it; absent reads as a turn a person started. */
 /** @typedef {{ type: "schedules.updated", seq?: number, conversationId: string, schedules: ScheduleInfo[] }} EventSchedules A conversation's schedules changed or one fired; it carries the conversation's whole list. */
+/** @typedef {{ type: "monitors.updated", seq?: number, conversationId: string, monitors: MonitorInfo[] }} EventMonitors A conversation's monitors changed, looked, fired or ended; it carries the conversation's whole list, ended ones included. */
 /**
  * A check a schedule makes without the model: one of the assistant's read-only tools, and a match on its result.
  * @typedef {object} ScheduleCheck
@@ -187,6 +188,62 @@ export {};
  * @property {(schedule: ScheduleInfo) => ScheduleInfo} current the schedule as the conversation's list now holds it
  * @property {(schedule: ScheduleInfo) => Promise<unknown>} [onRemove] removes it; absent where nothing may be removed
  * @property {() => void} [onSignIn] takes the person through the site's sign-in again, offered on a paused schedule; absent where the site gave none
+ */
+/**
+ * A poll's last call of its tool.
+ * @typedef {object} MonitorCheck
+ * @property {string} at
+ * @property {string} saw the first line of what the tool answered, or of why the call failed
+ * @property {boolean} [failed] the call failed; the monitor goes on
+ */
+/**
+ * What came of one moment of a monitor.
+ * @typedef {object} MonitorRun
+ * @property {string} at
+ * @property {"woke" | "expired" | "failed" | "stopped"} outcome
+ * @property {string} [detail]
+ */
+/**
+ * A monitor of a conversation, which wakes it when what it watches happens (wire contract, "Monitors").
+ * @typedef {object} MonitorInfo
+ * @property {string} id
+ * @property {string} conversationId
+ * @property {string} description its name, as the assistant wrote it
+ * @property {string} prompt what the assistant meant to do once it happened
+ * @property {"clock" | "poll" | "event"} source a time, a read tool's result, or an event of the agent's server
+ * @property {string} watches what it watches, in the assistant's words
+ * @property {string} [target] the read tool or the event type; absent for a time
+ * @property {Record<string, string>} [arguments] the tool's or the event's argument values, as text
+ * @property {string} [until] the text it waits for; absent when any change wakes it
+ * @property {"match" | "no-match" | "change"} [on] for a poll, what wakes it
+ * @property {string} [when] for a time, when it comes, in words
+ * @property {boolean} once it ends on its first wake
+ * @property {string} [endsAt] when it ends on its own if nothing happens
+ * @property {string} [nextAt] when it next looks or comes due
+ * @property {string} createdAt
+ * @property {string} [endedAt]
+ * @property {string} [endedBecause] `woke`, `expired`, `stopped by the person`, `stopped by the assistant` or `stopped by the server`
+ * @property {number} checks how many times a poll called its tool
+ * @property {MonitorCheck} [lastCheck]
+ * @property {MonitorRun[]} runs its latest wakes, ends and failed reads, oldest first
+ */
+/**
+ * What the chat may do with the monitors its answers drew: read a monitor as it stands now, and stop it.
+ * @typedef {object} MonitorHandle
+ * @property {(monitor: MonitorInfo) => MonitorInfo} current the monitor as the conversation's list now holds it
+ * @property {(monitor: MonitorInfo) => Promise<unknown>} [onStop] stops it; absent where nothing may be stopped
+ */
+/**
+ * One tool an agent's model may be offered, and the operators' switch of it.
+ * @typedef {object} ToolSwitchInfo
+ * @property {string} name
+ * @property {string} description
+ * @property {"assistant" | "schedules" | "agent"} group the assistant's own tools, its schedule and event tools, or the agent's
+ * @property {boolean} on whether the model is offered it
+ * @property {boolean} switchable false for the tools the assistant itself stands on
+ * @property {string} [by] the subject of the operator who switched it last; absent at the host's default
+ * @property {string} [at] when it was switched last
+ * @property {number} [standing] for a tool that makes standing work, how much of it stands, everyone's
  */
 /**
  * What the chat reads of a sub-agent (wire contract §4.2): a child conversation of the same agent. `prompt` and
@@ -286,7 +343,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventSubagents | EventEvents | EventConfirmationPending
+ * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventSchedules | EventMonitors | EventSubagents | EventEvents | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame)} EventFrame
  */
 
@@ -1246,6 +1303,7 @@ export {};
  * @property {boolean} [unattended] an answer nobody started: a schedule's wake or an event
  * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
  * @property {ScheduleInfo[]} [schedules] the schedules an answer's calls made, drawn as cards under it
+ * @property {MonitorInfo[]} [monitors] the monitors an answer's calls made, drawn as cards under it
  * @property {EventSubscriptionInfo[]} [subscriptions] the event subscriptions an answer's calls made, drawn as cards under it
  * @property {SubagentInfo[]} [subagents] the sub-agents an answer's calls started, drawn as cards under it and read live
  * @property {ReviewedLine[]} [remembered] on a `review` entry, what a memory review wrote down
@@ -1543,6 +1601,11 @@ export {};
  * @property {(opts?: CallOptions) => Promise<EventSubscriptionInfo[]>} [eventSubscriptions] every standing event subscription of the person's; a client without the event calls offers no subscriptions
  * @property {(conversationId: string, opts?: CallOptions) => Promise<EventSubscriptionInfo[]>} [conversationEventSubscriptions] a conversation's event subscriptions, removed ones included, in the order made
  * @property {(subscriptionId: string) => Promise<null>} [removeEventSubscription] removes a standing event subscription; refused 404 when none stands
+ * @property {(opts?: CallOptions) => Promise<MonitorInfo[]>} [monitors] every standing monitor of the person's, soonest first, then those ended in the last day; a client without the monitor calls offers no monitors
+ * @property {(conversationId: string, opts?: CallOptions) => Promise<MonitorInfo[]>} [conversationMonitors] a conversation's monitors, ended ones included, oldest first
+ * @property {(monitorId: string) => Promise<null>} [stopMonitor] stops a standing monitor; refused 404 when none stands
+ * @property {(opts?: CallOptions) => Promise<ToolSwitchInfo[]>} [toolSwitches] every tool the agent's model may be offered, with its switch; refused 403 for anyone but the host's operators
+ * @property {(name: string, on: boolean) => Promise<ToolSwitchInfo[]>} [switchTool] switches one tool for every person of the agent, answered with the whole list
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once
