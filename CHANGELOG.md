@@ -1,5 +1,28 @@
 # Changelog
 
+## [28.0.0]
+
+The agent's knowledge is a page of its own, for the host's operators, and the Memory page is the person's memory alone.
+
+### Added
+- **Knowledge in the chat's menu**, under Models with the same Operators tag, shown when the assistant answers
+  `GET /knowledge`. Its pages: the agent's sources (its own folder first, then the directories an operator added, each
+  with Read again and Remove), Add a directory (browsing the machine, with a subject and a kind), a source's entries
+  (in the agent's folder New folder, New document and Upload; drafts to confirm, folders, documents and what was
+  removed, with Put back), one document (details, labels with where each comes from, credit, licence, passages; Edit
+  for Markdown in the agent's folder; a picture's description and the operator's own), and All agents.
+- **The client's knowledge calls** for the assistant's knowledge wire: `knowledge`, `knowledgeDrafts`,
+  `knowledgeAgents` and `knowledgeOf(agent?)`, whose calls address the site's agent or a named one; an upload shares
+  the attachment upload's code without its picture resizing.
+- `MarkdownTextarea` takes `label`, `readOnly` and `autoFocus`.
+
+### Changed
+- **A write-up is confirmed into a folder** the operator picks; drafts are edited through the knowledge's draft route.
+
+### Removed
+- **The Memory page's Knowledge tab** and its props, the client's `writeKnowledge`, `deleteKnowledge`,
+  `confirmWriteUp` and `discardWriteUp`, and opening a knowledge section from an Activity line.
+
 ## [27.3.0]
 
 The assistant's presence while it speaks and listens, in the chat package.

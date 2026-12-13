@@ -1,6 +1,6 @@
 // createAssistantClient — a browser client of one assistant, over the assistant wire contract
 // (`kgsm-docs/reference/assistant-wire-contract.md`): the turn stream, the confirm channel, the conversation event
-// stream, conversations and their feedback, the command surface and the tool list, memory, the person's
+// stream, conversations and their feedback, the command surface and the tool list, memory, the agent's knowledge, the person's
 // profile, Web Push, speech, review across people, the files a person attaches to a message and the pictures
 // the assistant draws. Imports nothing but
 // `lib/sse`, so code that runs outside a browser can load it (`@thekrystalship/krystal-chat/lib/assistantClient`).
@@ -447,16 +447,15 @@ function createAssistantClient({ baseUrl, session, agent }) {
     return res.blob();
   };
 
-  // POST /attachments — one file, its body the file itself, answered with what the assistant took it
-  // as: `{ id, kind, name, mimeType, size }`. Sent with XMLHttpRequest, the one browser request that
-  // reports how much of its body has gone: `onProgress(sent, total)`. Sent once.
-  const uploadAttachment = async (blob, name, opts) => {
+  // POST of a file's bytes to `path`, answered with the route's JSON. Sent with XMLHttpRequest, the one browser request
+  // that reports how much of its body has gone: `onProgress(sent, total)`. Sent once.
+  const uploadBytes = async (path, blob, opts) => {
     const { onProgress, signal } = opts || {};
     const base = baseOf();
     const headers = headersOf(await bearerForOnce(), { Accept: "application/json" });
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", base + "/attachments?name=" + encodeURIComponent(name || "file"));
+      xhr.open("POST", base + path);
       for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : blob.size);
@@ -476,6 +475,11 @@ function createAssistantClient({ baseUrl, session, agent }) {
     });
   };
 
+  // POST /attachments — one file, its body the file itself, answered with what the assistant took it
+  // as: `{ id, kind, name, mimeType, size }`.
+  const uploadAttachment = (blob, name, opts) =>
+    uploadBytes("/attachments?name=" + encodeURIComponent(name || "file"), blob, opts);
+
   // An attachment's bytes, as a Blob of their type.
   const blobAt = async (path, opts) => {
     const res = await call("GET", path, { signal: opts && opts.signal });
@@ -486,6 +490,44 @@ function createAssistantClient({ baseUrl, session, agent }) {
   const enc = encodeURIComponent;
   const reviewPath = (person, conversationId) =>
     "/review/people/" + enc(person) + "/conversations/" + enc(conversationId);
+
+  // The knowledge's routes for one agent: the site's own at `/knowledge`, another at `/knowledge/agents/{agent}`.
+  /** @param {string} [agentId] */
+  const knowledgeOf = (agentId) => {
+    const root = agentId ? "/knowledge/agents/" + enc(agentId) : "/knowledge";
+    const at = (source, rest) => root + "/sources/" + enc(source) + rest;
+    const q = (params) => {
+      const parts = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
+        .map(([k, v]) => k + "=" + enc(String(v)));
+      return parts.length ? "?" + parts.join("&") : "";
+    };
+    return {
+      sources: (opts) => json("GET", root, null, opts).then((p) => ({ ...p, sources: listOf("sources")(p) })),
+      browse: (path, opts) => json("GET", root + "/browse" + q({ path }), null, opts)
+        .then((p) => ({ ...p, entries: listOf("entries")(p) })),
+      addDirectory: (add) => json("POST", root + "/directories", add),
+      removeSource: (source) => json("DELETE", root + "/sources/" + enc(source)),
+      readSource: (source, path) => json("POST", at(source, "/read"), path ? { path } : {}),
+      entries: (source, query, opts) => json("GET", at(source, "/entries" + q(query || {})), null, opts).then((p) => ({
+        ...p, folders: listOf("folders")(p), documents: listOf("documents")(p), removed: listOf("removed")(p), more: !!(p && p.more),
+      })),
+      document: (source, path, opts) => json("GET", at(source, "/document" + q({ path })), null, opts)
+        .then((p) => ({ ...p, passages: listOf("passages")(p) })),
+      setLabels: (source, labels) => json("PUT", at(source, "/labels"), labels),
+      removeEntry: (source, path) => json("POST", at(source, "/remove"), { path }),
+      putBack: (source, path) => json("POST", at(source, "/put-back"), { path }),
+      setDescription: (source, path, text) => json("PUT", at(source, "/description"), { path, text }),
+      clearDescription: (source, path) => json("DELETE", at(source, "/description" + q({ path }))),
+      newFolder: (path) => json("POST", root + "/folder/folders", { path }),
+      newDocument: (path, text) => json("POST", root + "/folder/documents", { path, text }),
+      saveDocument: (path, text) => json("PUT", root + "/folder/documents", { path, text }),
+      upload: (blob, folder, name, opts) => uploadBytes(root + "/folder/upload?folder=" + enc(folder || "") + "&name=" + enc(name), blob, opts),
+      drafts: (opts) => json("GET", root + "/drafts", null, opts).then((p) => ({ writeUps: listOf("writeUps")(p) })),
+      saveDraft: (key, write) => json("PUT", root + "/drafts/" + enc(key), write),
+      confirmWriteUp: (id, confirm) => json("POST", root + "/write-ups/" + enc(id) + "/confirm", confirm),
+      discardWriteUp: (id) => json("DELETE", root + "/write-ups/" + enc(id)),
+    };
+  };
 
   return {
     // A route of the assistant's beside the typed calls: JSON in and out, with the same renewal, sent once when `opts.once`
@@ -561,18 +603,14 @@ function createAssistantClient({ baseUrl, session, agent }) {
     answerMemoryProposal: (key, answer) => json("POST", "/memories/" + enc(key) + "/proposal", answer),
     // Ends an entry today ("Done with it"); answers the entry.
     endMemory: (key) => json("POST", "/memories/" + enc(key) + "/end"),
-    // The agent's knowledge, which belongs to the agent and not the person: the confirmed sections everyone reads
-    // (`{ sections, maxWords }`). Its drafts (`{ writeUps }`) are read by the people who manage it, and everyone else is
-    // refused 403, which a surface reads as "not managed here". Confirming a write-up answers the confirmed list. A write
-    // with `create: true` is refused 409 when its key holds a section or a draft already.
-    knowledge: (opts) => json("GET", "/knowledge", null, opts)
-      .then((p) => ({ sections: listOf("sections")(p), maxWords: p && typeof p.maxWords === "number" ? p.maxWords : undefined })),
-    knowledgeDrafts: (opts) => json("GET", "/knowledge/drafts", null, opts).then((p) => ({ writeUps: listOf("writeUps")(p) })),
-    writeKnowledge: (key, write) => json("PUT", "/knowledge/" + enc(key), write),
-    deleteKnowledge: (key) => json("DELETE", "/knowledge/" + enc(key)),
-    confirmWriteUp: (id) => json("POST", "/knowledge/write-ups/" + enc(id) + "/confirm")
-      .then((p) => ({ sections: listOf("sections")(p), maxWords: p && typeof p.maxWords === "number" ? p.maxWords : undefined })),
-    discardWriteUp: (id) => json("DELETE", "/knowledge/write-ups/" + enc(id)),
+    // The agent's knowledge, an index of directories of documents the host's operators manage; everyone else is
+    // refused 403, which a surface reads as "not offered". `knowledge` is the site's own agent's sources, which the chat
+    // asks to learn whether to offer the pages, and `knowledgeDrafts` its write-ups waiting to be confirmed; `knowledgeOf(agent)` is every call of the knowledge for the site's own
+    // agent or for one named, which the All agents list opens through `/knowledge/agents/{agent}/…`.
+    knowledge: (opts) => knowledgeOf().sources(opts),
+    knowledgeDrafts: (opts) => knowledgeOf().drafts(opts),
+    knowledgeAgents: (opts) => json("GET", "/knowledge/agents", null, opts).then((p) => ({ agents: listOf("agents")(p) })),
+    knowledgeOf,
     // The host's models by their job, and how the card is shared (`{ jobs, card? }`), for the people who run the
     // host. Everyone else is refused 403, which a surface reads as "not offered".
     models: (opts) => json("GET", "/models", null, opts),

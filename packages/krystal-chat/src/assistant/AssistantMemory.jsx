@@ -1,7 +1,5 @@
 import React from "react";
 import { Button, EmptyState, List, ListRow, Notice, Pill, SearchField, Skeleton, Tab, TabList, Tabs } from "@thekrystalship/krystal";
-import { AssistantKnowledge } from "./AssistantKnowledge.jsx";
-import { KnowledgeEditing, KnowledgeEditor, KnowledgeReview, KnowledgeSectionPage } from "./AssistantKnowledgePages.jsx";
 import { AssistantMemoryEditor, MemoryThumb, Tile } from "./AssistantMemoryEditor.jsx";
 import {
   groupMemories, memoryInFilter, memoryKeyFrom, memoryMatches, memoryTags, memoryWho, profileRows,
@@ -25,13 +23,6 @@ import {
 // names an entry by key), or the list when there is none any more.
 //
 // A new entry's key is made from its summary, with a number after it when the list holds that key already.
-//
-// The page has a second tab, the agent's own knowledge (AssistantKnowledge), when the agent has any confirmed knowledge or
-// the person manages it; otherwise it is the person's memory alone. `knowledge` is the chat's `useChatKnowledge` handle,
-// `tab` the tab shown (`"memory"` or `"knowledge"`) with `onTab` to change it, and `know` what stands open in the knowledge
-// as the chat holds it, like `editing`: null for the list, `{ section: key }` to read a section (with `edit: true` to write
-// it), `{ writeUp: id }` to review a write-up (with a `section` and `edit` to correct one of its drafts), `{ new: true }`
-// for an empty section; `onKnow` is called with the next value. Without `knowledge` there is no second tab.
 
 /** @type {{ id: "all" | "shared" | "saved" | "waiting", label: string }[]} */
 const FILTERS = [
@@ -70,16 +61,9 @@ const sentence = (e, fallback) => (e && (e.userMessage || e.message)) || fallbac
  * @param {() => void} [props.onOpenProfile] Opens the About you panel; absent, the profile's rows are not openable.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation an entry came from.
  * @param {(conversationId: string) => string} [props.titleOf] The title of the conversation an entry came from.
- * @param {import("../chat/useChatKnowledge.js").ChatKnowledge} [props.knowledge] The agent's knowledge as the chat holds it; absent, the page has no Knowledge tab.
- * @param {"memory" | "knowledge"} [props.tab] The tab shown; the memory by default.
- * @param {(tab: "memory" | "knowledge") => void} [props.onTab] Called with the tab the person chooses.
- * @param {{ section?: string, writeUp?: string, edit?: boolean, new?: boolean } | null} [props.know] What stands open in the knowledge, or null for its list.
- * @param {(know: { section?: string, writeUp?: string, edit?: boolean, new?: boolean } | null) => void} [props.onKnow] Called with the knowledge page to open, or null to go back to the list.
- * @param {string} [props.assistantName] What the knowledge pages call the assistant.
  */
 function AssistantMemory({
   client, unavailable = null, editing, onEdit, BodyEditor, onOpenProfile, onOpenConversation, titleOf,
-  knowledge, tab = "memory", onTab, know = null, onKnow, assistantName,
 }) {
   const [memories, setMemories] = React.useState(/** @type {import("../chat/types.js").Memory[]} */ ([]));
   const [limits, setLimits] = React.useState(null);
@@ -178,32 +162,6 @@ function AssistantMemory({
     );
   }
 
-  if (knowledge && know && onKnow) {
-    if (know.new) {
-      return (
-        <div className="k-assistant-panel">
-          <KnowledgeEditor knowledge={knowledge} section={null} BodyEditor={BodyEditor}
-            onSaved={(saved) => onKnow({ section: saved.key })} onClose={() => onKnow(null)} />
-        </div>
-      );
-    }
-    if (know.section && know.edit) {
-      return (
-        <KnowledgeEditing key={know.section} knowledge={knowledge} sectionKey={know.section} BodyEditor={BodyEditor}
-          back={know.writeUp ? { writeUp: know.writeUp } : null} onKnow={onKnow} />
-      );
-    }
-    if (know.writeUp) {
-      return (
-        <KnowledgeReview knowledge={knowledge} id={know.writeUp} onKnow={onKnow} titleOf={titleOf}
-          onOpenConversation={onOpenConversation} />
-      );
-    }
-    if (know.section) {
-      return <KnowledgeSectionPage knowledge={knowledge} sectionKey={know.section} onKnow={onKnow} assistantName={assistantName} />;
-    }
-  }
-
   if (editing) {
     const open = editing.memory ? memories.find((m) => m.key === editing.memory.key) || editing.memory : null;
     return (
@@ -258,29 +216,8 @@ function AssistantMemory({
     );
   };
 
-  // The second tab is offered once the knowledge is read and holds something, when the person may add to it, and while
-  // a read that failed leaves what it holds unknown.
-  const tabbed = !!knowledge && !!onTab && !!onKnow && (!!knowledge.manages || knowledge.sections.length > 0 || !!knowledge.error);
-  const tabs = tabbed && (
-    <Tabs variant="underline" value={tab} onChange={onTab}>
-      <TabList label="Memory">
-        <Tab value="memory" count={counts.all}>Your memory</Tab>
-        <Tab value="knowledge" count={knowledge.sections.length}>Knowledge</Tab>
-      </TabList>
-    </Tabs>
-  );
-  if (tabbed && tab === "knowledge") {
-    return (
-      <div className="k-assistant-panel k-assistant-memory">
-        {tabs}
-        <AssistantKnowledge knowledge={knowledge} onKnow={onKnow} titleOf={titleOf} />
-      </div>
-    );
-  }
-
   return (
     <div className="k-assistant-panel k-assistant-memory">
-      {tabs}
       <div className="k-assistant-memory__bar">
         <SearchField label="Search your memory" placeholder="Search your memory" submit={false} value={query} onChange={setQuery} />
         <Button variant="outline" icon="plus" disabled={loading || !!err} onClick={() => onEdit({ memory: null })}>

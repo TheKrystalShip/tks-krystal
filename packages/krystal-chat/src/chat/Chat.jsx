@@ -34,8 +34,9 @@ import { ChatContextView } from "./ChatContextView.jsx";
 import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
+import { AssistantKnowledge } from "../assistant/AssistantKnowledge.jsx";
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
-import { keptDrafts, knowledgeTitle } from "./knowledge.js";
+import { keptDrafts, knowledgeBack } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
 import { useChatKnowledge } from "./useChatKnowledge.js";
 import { useChatMemory } from "./useChatMemory.js";
@@ -215,17 +216,10 @@ const NO_INBOX = createStore({ unread: 0, items: null, more: false, kinds: [], e
 // The transcript of no conversation, one array for every render.
 const NO_MESSAGES = [];
 
-// A section of the knowledge by key, among the confirmed ones and the drafts of every write-up.
-function knowledgeSectionOf(knowledge, key) {
-  return knowledge.sections.find((s) => s.key === key)
-    || knowledge.writeUps.flatMap((w) => w.sections).find((s) => s.key === key) || null;
-}
-
-// Where Back leads from a page of the knowledge: a section being corrected leads to what it was opened from.
-function knowBack(know) {
-  if (know.edit && know.writeUp) return { writeUp: know.writeUp };
-  if (know.edit && know.section) return { section: know.section };
-  return null;
+// Where Back leads from a page of the knowledge: one step up, or out of it from the first page.
+function backFromKnowledge(panel) {
+  const back = knowledgeBack({ agent: panel.agent, know: panel.know });
+  return back ? { view: "knowledge", agent: back.agent, know: back.know } : null;
 }
 function useWatchedInbox(inbox) {
   React.useEffect(() => (inbox ? inbox.watch() : undefined), [inbox]);
@@ -233,15 +227,15 @@ function useWatchedInbox(inbox) {
 }
 
 // The header's menu: what the assistant remembers, what the person set about themselves, what it knows how to do, what it can use, what it has
-// told the person (with how many are unread, and a dot on the button while any are), and deleting the
+// told the person, the host's models and the agent's knowledge for the people who run the host (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onEvents, onNotifications, unread = 0, onModels, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSchedules, onEvents, onNotifications, unread = 0, onModels, onKnowledge, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onEvents && !onNotifications && !onModels && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onSchedules && !onEvents && !onNotifications && !onModels && !onKnowledge && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -299,8 +293,8 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSc
             {unread > 0 && <span className="k-chat-menu__count">{unread}</span>}
           </Button>
         )}
-        {/* The host's models come last, after a divider: they are about the host rather than the person. */}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications) && onModels && <div className="k-chat-menu__sep" role="separator" />}
+        {/* The host's models and the agent's knowledge come last, after a divider: they are about the host rather than the person. */}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications) && (onModels || onKnowledge) && <div className="k-chat-menu__sep" role="separator" />}
         {onModels && (
           <Button variant="ghost" size="sm" wide icon="cpu" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onModels(); }}>
@@ -308,7 +302,14 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onSc
             <Pill size="sm" className="k-chat-menu__tag">Operators</Pill>
           </Button>
         )}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications || onModels) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {onKnowledge && (
+          <Button variant="ghost" size="sm" wide icon="book-open" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onKnowledge(); }}>
+            Knowledge
+            <Pill size="sm" className="k-chat-menu__tag">Operators</Pill>
+          </Button>
+        )}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onSchedules || onEvents || onNotifications || onModels || onKnowledge) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -2617,8 +2618,9 @@ function Chat({
   // `{ view: "about" }` for what the person set about themselves,
   // `{ view: "memory", editing }` for what the assistant remembers — `editing` null for the list,
   // `{ memory }` for one open in the editor (a null memory is a new one), `{ key }` for the one a line in
-  // the conversation names, `tab` for the page's tab (`"memory"` or `"knowledge"`) and `know` for what stands open in
-  // the agent's knowledge (see AssistantMemory) — `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
+  // the conversation names — `{ view: "knowledge", agent, know }` for the agent's knowledge, `agent` the one opened
+  // from All agents (null for the site's own) and `know` the page that stands open (see AssistantKnowledge) —
+  // `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
   // what it can use, or `{ view: "notifications", settings }` for what it has told the person — `settings`
   // true for the switches in place of the list. Opening a
   // conversation, or turning to another assistant, leaves it.
@@ -2662,16 +2664,9 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
   }, [focus && focus.nonce, panelClient]);
   const openMemory = assistantAuthed ? () => setPanel({ view: "memory", editing: null }) : null;
-  // A line in the conversation opens what it names: a section of the agent's knowledge on the Knowledge tab when `use` says
-  // it is one, a memory entry otherwise.
-  const openMemoryKey = assistantAuthed
-    ? (key, use) => setPanel(use && use.knowledge
-      ? { view: "memory", editing: null, tab: "knowledge", know: { section: key } }
-      : { view: "memory", editing: { key } })
-    : undefined;
-  const editMemory = React.useCallback((editing) => setPanel((p) => ({ view: "memory", editing, tab: p && p.tab })), []);
-  const chooseMemoryTab = React.useCallback((tab) => setPanel({ view: "memory", editing: null, tab, know: null }), []);
-  const openKnow = React.useCallback((know) => setPanel({ view: "memory", editing: null, tab: "knowledge", know }), []);
+  // A line in the conversation opens the memory entry it names.
+  const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
+  const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
   // A site's own client offers skills and tools only when it has the call.
   const offers = (call) => !!panelHostId && assistantAuthed && typeof clientFor(panelHostId)[call] === "function";
   const openAbout = offers("profile") ? () => setPanel({ view: "about" }) : null;
@@ -2694,6 +2689,18 @@ function Chat({
   }, [panelClient]);
   const openModels = offersModels ? () => setPanel({ view: "models" }) : null;
 
+  // The agent's knowledge is offered to whoever the assistant answers `GET /knowledge` for: the people who run the host.
+  // A refusal (403 for everyone else) or a client without the call offers nothing.
+  const [offersKnowledge, setOffersKnowledge] = React.useState(false);
+  React.useEffect(() => {
+    if (!panelClient || typeof panelClient.knowledge !== "function") { setOffersKnowledge(false); return undefined; }
+    let live = true;
+    panelClient.knowledge().then(() => { if (live) setOffersKnowledge(true); }, () => { if (live) setOffersKnowledge(false); });
+    return () => { live = false; };
+  }, [panelClient]);
+  const openKnowledge = offersKnowledge ? () => setPanel({ view: "knowledge", agent: null, know: { page: "sources" } }) : null;
+  const moveKnowledge = React.useCallback((view) => setPanel({ view: "knowledge", agent: view.agent, know: view.know }), []);
+
   // The person's memory as the chat itself uses it: Remember on a message, a picture or selected words, the drawer's
   // confirmation of it, and the questions a reading of what they shared asks.
   const openMemoryAt = React.useCallback((key) => setPanel({ view: "memory", editing: { key } }), []);
@@ -2711,15 +2718,13 @@ function Chat({
   const dockMemory = chatMemory.asks.length > 0
     ? { asks: chatMemory.asks, onAnswer: chatMemory.answer, onOpen: openMemoryAt } : null;
 
-  // The agent's knowledge, for the Memory page's second tab and the drawer's drafts waiting to be confirmed.
+  // The write-ups of the agent's knowledge waiting to be confirmed, for the drawer.
   const chatKnowledge = useChatKnowledge({ client: panelClient });
   const { refresh: refreshKnowledge } = chatKnowledge;
   React.useEffect(() => { if (!turnRunning) refreshKnowledge(); }, [turnRunning, refreshKnowledge]);
-  // Opening the page reads it fresh, and leaving it reads it again: it may have changed it.
-  React.useEffect(() => { refreshKnowledge(); }, [onMemoryPage, refreshKnowledge]);
-  const reviewWriteUp = React.useCallback((id) => openKnow({ writeUp: id }), [openKnow]);
+  const reviewWriteUp = React.useCallback((id) => setPanel({ view: "knowledge", agent: null, know: { page: "writeUp", id } }), []);
   // The drawer holds the write-ups that have a draft to confirm; one with every draft taken out waits on the Knowledge
-  // tab alone.
+  // page alone.
   const confirmable = React.useMemo(
     () => chatKnowledge.writeUps.filter((w) => keptDrafts(w).length > 0), [chatKnowledge.writeUps]);
   const dockKnowledge = chatKnowledge.manages && confirmable.length > 0
@@ -2789,9 +2794,7 @@ function Chat({
     : panel.view === "events" ? "Events"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
     : panel.view === "models" ? "Models"
-      : panel.know ? (panel.know.new ? knowledgeTitle(null)
-        : panel.know.section ? knowledgeTitle(knowledgeSectionOf(chatKnowledge, panel.know.section) || { heading: "Section" })
-          : (chatKnowledge.writeUps.find((w) => w.id === panel.know.writeUp) || { title: "Write-up" }).title)
+    : panel.view === "knowledge" ? "Knowledge"
       : !panel.editing ? "Memory"
         : memoryTitle(panel.editing.memory || null);
 
@@ -3039,7 +3042,7 @@ function Chat({
               conversation's place, it leaves a memory for the list and the list for the conversation. */}
           {panel ? (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
-              onClick={() => setPanel(panel.view === "memory" && panel.know ? { view: "memory", editing: null, tab: "knowledge", know: knowBack(panel.know) }
+              onClick={() => setPanel(panel.view === "knowledge" ? backFromKnowledge(panel)
                 : panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
           ) : !empty && childOf ? (
@@ -3090,7 +3093,7 @@ function Chat({
             {!panel && (
               <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
                 onSchedules={openSchedules} onEvents={openEvents}
-                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels}
+                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels} onKnowledge={openKnowledge}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
             {docked && !asPage && showPin && (
@@ -3139,6 +3142,12 @@ function Chat({
             ) : panel.view === "models" ? (
               <AssistantModels client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so its models can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "knowledge" ? (
+              <AssistantKnowledge client={panelClient} view={{ agent: panel.agent, know: panel.know }} onView={moveKnowledge}
+                onChanged={refreshKnowledge} BodyEditor={MemoryBodyEditor}
+                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
+                onOpenConversation={openConversationFromInbox}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so its knowledge can’t be read until it’s back.</Notice>} />
             ) : panel.view === "notifications" ? (
               <AssistantInbox inbox={notificationsInbox} settings={!!panel.settings}
                 onSettings={() => setPanel({ view: "notifications", settings: true })}
@@ -3150,8 +3159,6 @@ function Chat({
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it remembers can’t be read until it’s back.</Notice>}
                 editing={panel.editing}
                 onEdit={editMemory}
-                knowledge={chatKnowledge} tab={panel.tab || "memory"} onTab={chooseMemoryTab} know={panel.know || null} onKnow={openKnow}
-                assistantName={assistantName}
                 BodyEditor={MemoryBodyEditor}
                 onOpenProfile={openAbout || undefined}
                 onOpenConversation={openConversationFromInbox}
@@ -3170,7 +3177,7 @@ function Chat({
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
-              loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey} knowledgeOpens={offers("knowledge")}
+              loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               schedules={scheduleHandle} events={eventHandle} notes={notesWithSubagent}
               subagents={subagentHandle} review={memoryReview}
               rows={rowsShown}

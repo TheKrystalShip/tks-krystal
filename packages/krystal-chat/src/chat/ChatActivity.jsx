@@ -349,7 +349,7 @@ function marksOf(msg) {
 // How an entry beside the message was found, as the harness ran its two searches.
 const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning" };
 
-function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, knowledgeOpens }) {
+function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const memories = msg.memoryUses || [];
@@ -364,8 +364,8 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, knowl
           <div className="k-chat-activity__row-body">
             <span className="k-chat-activity__label">
               {m.knowledge ? "Found in the knowledge: " : "Found in your memory: "}
-              {onOpenMemory && (knowledgeOpens || !m.knowledge)
-                ? <button type="button" className="k-chat-activity__memory" onClick={() => (m.knowledge ? onOpenMemory(m.key, { knowledge: true }) : onOpenMemory(m.key))}>{m.summary}</button>
+              {onOpenMemory && !m.knowledge
+                ? <button type="button" className="k-chat-activity__memory" onClick={() => onOpenMemory(m.key)}>{m.summary}</button>
                 : <b>{m.summary}</b>}
             </span>
             <span className="k-chat-activity__detail">{" · " + (MATCH_WORDS[m.match] || MATCH_WORDS.words)}</span>
@@ -410,10 +410,9 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, knowl
  * @param {import("./types.js").Message} props.msg The assistant message whose thinking, tool rows, steps and compaction state the line summarizes.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the turn's calls made, by the id of the row of the call that made each.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
- * @param {(key: string, use?: { knowledge: true }) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside, or with `{ knowledge: true }` a section of the agent's knowledge; absent, its summary is only read.
- * @param {boolean} [props.knowledgeOpens] Whether a section of the agent's knowledge opens from its Activity line; false where the assistant offers no knowledge to read, and the section's heading is only read.
+ * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside; absent, its summary is only read. A passage of the agent's knowledge is only read.
  */
-function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, knowledgeOpens = true }) {
+function ChatActivity({ msg, changes, onOpenChange, onOpenMemory }) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
 
@@ -464,7 +463,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, knowledgeOpens
       ) : (
         <div className="k-chat-activity__toggle k-chat-activity__toggle--static">{lead}{words}</div>
       )}
-      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} knowledgeOpens={knowledgeOpens} />}
+      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />}
     </div>
   );
 }

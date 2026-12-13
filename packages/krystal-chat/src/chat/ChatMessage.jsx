@@ -202,7 +202,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, knowledgeOpens, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -234,7 +234,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
           )}
         </div>
       )}
-      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} knowledgeOpens={knowledgeOpens} />
+      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />
       {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
       {msg.subagents && msg.subagents.map((s) => (
         <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
@@ -331,11 +331,10 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered on an answer that failed because their grant ended; without it the failure offers nothing.
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
- * @param {(key: string, use?: { knowledge: true }) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, or with `{ knowledge: true }` a section of the agent's knowledge, from its Activity line.
- * @param {boolean} [props.knowledgeOpens] Whether a section of the agent's knowledge opens from its Activity line; false where the assistant offers no knowledge to read, and the section's heading is only read.
+ * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, knowledgeOpens, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
@@ -345,7 +344,7 @@ function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = tru
       renderCards={renderCards} pictures={pictures} schedules={schedules} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
-      onOpenMemory={onOpenMemory} knowledgeOpens={knowledgeOpens} remember={remember} />
+      onOpenMemory={onOpenMemory} remember={remember} />
   );
 }
 

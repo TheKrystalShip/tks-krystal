@@ -126,7 +126,7 @@
 
 /* ---- The knowledge ------------------------------------------------------- */
 
-/* The Knowledge tab's list, and the pages that open in its place. */
+/* The agent's knowledge: the sources, a source's documents and one document, in the conversation's place. */
 .k-assistant-knowledge {
   display: flex;
   flex-direction: column;
@@ -147,6 +147,7 @@
 /* A page's name over what it holds, with the control that acts on all of it at the end. */
 .k-assistant-knowledge__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
 }
@@ -160,6 +161,12 @@
   line-height: 1.35;
   color: var(--fg-1);
   overflow-wrap: anywhere;
+}
+
+/* A mark beside a page's name, such as Read only. */
+.k-assistant-knowledge__tag {
+  margin-inline-start: 8px;
+  vertical-align: middle;
 }
 
 /* A section's text, Markdown as an answer reads. */
@@ -220,6 +227,63 @@
   margin: 0;
   color: var(--fg-1);
   overflow-wrap: anywhere;
+}
+
+/* Where a label or a description comes from, beside what it labels. */
+.k-assistant-knowledge__from {
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+
+/* A picture's description, or the box a short text sits in. */
+.k-assistant-knowledge__box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--surface-1);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+}
+
+.k-assistant-knowledge__sec {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+.k-assistant-knowledge__description {
+  margin: 0;
+  color: var(--fg-1);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+/* The fields and lists of a dialog of the knowledge, stacked. */
+.k-assistant-knowledge__dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.k-assistant-knowledge__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* The composer's Markdown field as a document's editor: the frame of a field, the page's width, the height its rows give. */
+.k-chat-composer__box.k-assistant-knowledge__editor {
+  max-width: none;
+  margin: 0;
+}
+
+.k-chat-composer__box.k-assistant-knowledge__editor textarea,
+.k-chat-composer__box.k-assistant-knowledge__editor .k-chat-composer__hl {
+  max-height: none;
 }
 
 /* ---- The memory editor --------------------------------------------------- */

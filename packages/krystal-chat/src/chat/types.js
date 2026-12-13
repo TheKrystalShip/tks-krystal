@@ -632,8 +632,8 @@ export {};
 /** @typedef {{ maxSummaryLength: number }} MemoryLimits */
 
 /**
- * Where a section of the agent's knowledge comes from.
- * @typedef {object} KnowledgeSource
+ * Where a write-up's text comes from.
+ * @typedef {object} KnowledgeWriteUpSource
  * @property {string} title
  * @property {string} [address]
  * @property {string} [licence]
@@ -641,30 +641,22 @@ export {};
  */
 
 /**
- * One section of the agent's knowledge: read in every person's conversations with the agent once confirmed.
+ * One draft of a write-up: written by the assistant, kept out of the index until its write-up is confirmed.
  * @typedef {object} KnowledgeSection
- * @property {string} key `kn-` and `a-z0-9-`
- * @property {string} heading the trouble or question as people say it; what search and the assistant match on
- * @property {string} text Markdown, at most the list's `maxWords` words
- * @property {string} [subject] what the section is about
- * @property {string} [kind] what the section is for, a word an agent's tool asks its notes by; a section with none is given whatever is asked
- * @property {string} group the source's title, which groups sections on the page
- * @property {KnowledgeSource} [source]
- * @property {boolean} draft written by the assistant and not yet confirmed
+ * @property {string} key
+ * @property {string} heading the trouble or question as people say it
+ * @property {string} text Markdown
+ * @property {string} [subject] what the draft is about
+ * @property {string} [kind] what the draft is for, a word an agent's tool asks its notes by
+ * @property {string} [group] the source's title
+ * @property {KnowledgeWriteUpSource} [source]
+ * @property {boolean} draft always true: a confirmed section is a document of the agent's folder
  * @property {boolean} [out] a draft taken out during review
  * @property {string} [writeUp] the write-up the draft belongs to
- * @property {string} [differs] the key of the confirmed section a draft disagrees with
+ * @property {string} [differs] the heading of a document the draft disagrees with
  * @property {"assistant" | "person"} writtenBy
  * @property {string} [conversation] the conversation it was written in
  * @property {string} writtenAt ISO 8601
- * @property {string} [confirmedAt] ISO 8601
- */
-
-/**
- * The confirmed knowledge (`GET /knowledge`).
- * @typedef {object} KnowledgeList
- * @property {KnowledgeSection[]} sections sorted by group, then heading
- * @property {number} [maxWords] the most words a section's text may hold
  */
 
 /**
@@ -672,7 +664,7 @@ export {};
  * @typedef {object} KnowledgeWriteUp
  * @property {string} id
  * @property {string} title
- * @property {KnowledgeSource} [source]
+ * @property {KnowledgeWriteUpSource} [source]
  * @property {string} [conversation] the conversation it was written in
  * @property {string} [leftOut] the write-up's own words on what it left out
  * @property {string} writtenAt ISO 8601
@@ -682,16 +674,205 @@ export {};
 /** @typedef {{ writeUps: KnowledgeWriteUp[] }} KnowledgeDrafts */
 
 /**
- * The body of a knowledge write. What it leaves out the section keeps.
+ * The body of a draft's write (`PUT /knowledge/drafts/{key}`). What it leaves out the draft keeps.
  * @typedef {object} KnowledgeWrite
  * @property {string} heading
  * @property {string} text
  * @property {string} [subject] an empty string clears it
  * @property {string} [kind] an empty string clears it
- * @property {string} [group] absent on a new section, it is grouped under its subject
- * @property {{ title?: string, address?: string, licence?: string, attribution?: string }} [source] one without a title is titled with the section's group; a draft's source is every draft's of its write-up
- * @property {boolean} [out] takes a draft out of its write-up, or puts it back; applies to a draft only
- * @property {boolean} [create] the write is refused 409 when the key holds a section or a draft already
+ * @property {{ title?: string, address?: string, licence?: string, attribution?: string }} [source] a draft's source is every draft's of its write-up
+ * @property {boolean} [out] takes a draft out of its write-up, or puts it back
+ */
+
+/**
+ * The page of the agent's knowledge that stands open.
+ * @typedef {{ page: "sources" }
+ *   | { page: "agents" }
+ *   | { page: "source", source: string, path: string }
+ *   | { page: "document", source: string, path: string }
+ *   | { page: "edit", source: string, path: string }
+ *   | { page: "writeUp", id: string }
+ *   | { page: "draft", id: string, key: string }} KnowledgePage
+ */
+
+/**
+ * Where the Knowledge view stands, as the chat holds it: the agent whose knowledge is open (null for the site's own),
+ * and the page.
+ * @typedef {object} KnowledgeView
+ * @property {string | null} agent the agent opened from All agents; null for the site's own
+ * @property {KnowledgePage} know
+ */
+
+/**
+ * One agent of the host and what its knowledge holds (`GET /knowledge/agents`).
+ * @typedef {object} KnowledgeAgent
+ * @property {string} agent the agent's id
+ * @property {string} title
+ * @property {number} sources
+ * @property {number} documents
+ * @property {number} drafts
+ */
+
+/**
+ * One source of an agent's knowledge: its own folder (`kind` "folder", id `folder`) or a directory of the machine added to it
+ * (`kind` "directory", the engine's collection name as id).
+ * @typedef {object} KnowledgeSource
+ * @property {string} id
+ * @property {"folder" | "directory"} kind
+ * @property {string} [root] the directory's absolute path; absent for the agent's folder
+ * @property {string} [subject] the label every document of the source carries
+ * @property {string} [kindLabel] the kind label every document of the source carries
+ * @property {number} folders
+ * @property {number} documents
+ * @property {number} read
+ * @property {number} waiting
+ * @property {number} failed
+ * @property {string} [addedBy]
+ * @property {string} [addedAt] ISO 8601
+ * @property {string} [readAt] ISO 8601
+ * @property {boolean} reading
+ */
+
+/**
+ * An agent's sources (`GET /knowledge`).
+ * @typedef {object} KnowledgeSourceList
+ * @property {string} agent
+ * @property {string} title
+ * @property {KnowledgeSource[]} sources the agent's folder first
+ * @property {number} drafts write-ups' drafts waiting to be confirmed
+ */
+
+/**
+ * @typedef {object} KnowledgeBrowseEntry
+ * @property {string} name
+ * @property {string} path
+ * @property {number} [files]
+ * @property {boolean} added a source already, or inside or above one
+ */
+
+/**
+ * The machine's directories under a path (`GET /knowledge/browse`).
+ * @typedef {object} KnowledgeBrowse
+ * @property {string} path
+ * @property {string} [parent]
+ * @property {KnowledgeBrowseEntry[]} entries
+ */
+
+/**
+ * @typedef {object} KnowledgeFolder
+ * @property {string} path relative to the source's root
+ * @property {string} name
+ * @property {number} documents
+ * @property {string} [subject]
+ * @property {string} [kind]
+ */
+
+/**
+ * One file of a source, as a row.
+ * @typedef {object} KnowledgeDocumentRow
+ * @property {string} path relative to the source's root
+ * @property {string} name
+ * @property {"text" | "document" | "picture" | "video" | "other"} fileKind
+ * @property {number} passages
+ * @property {string} [subject]
+ * @property {string} [kind]
+ * @property {"read" | "waiting" | "failed"} state
+ * @property {number} [size] bytes
+ * @property {string} [day] ISO 8601 date of the file
+ * @property {string} [place]
+ * @property {string} [description] a picture's description, its first line
+ * @property {"reader" | "operator"} [describedBy]
+ * @property {string} [readAt] ISO 8601
+ * @property {string} [editedBy]
+ * @property {string} [editedAt] ISO 8601
+ * @property {number} [pages]
+ */
+
+/**
+ * A file or folder taken out of the knowledge, which stays on disk.
+ * @typedef {object} KnowledgeRemoved
+ * @property {string} path
+ * @property {string} [removedBy]
+ * @property {string} [removedAt] ISO 8601
+ */
+
+/**
+ * A folder's contents (`GET /knowledge/sources/{source}/entries`).
+ * @typedef {object} KnowledgeEntryList
+ * @property {string} source
+ * @property {string} path
+ * @property {KnowledgeFolder[]} folders
+ * @property {KnowledgeDocumentRow[]} documents
+ * @property {KnowledgeRemoved[]} removed
+ * @property {boolean} more more documents wait past `offset + limit`
+ */
+
+/**
+ * @typedef {object} KnowledgePassage
+ * @property {string} title the heading path
+ * @property {string} text
+ */
+
+/**
+ * @typedef {object} KnowledgeAttribution
+ * @property {string} title
+ * @property {string} [address]
+ * @property {string} [licence]
+ * @property {string} [credit]
+ */
+
+/**
+ * One document and what the index holds of it (`GET /knowledge/sources/{source}/document`): a row's fields, with
+ * `passages` the pieces the document is cut into.
+ * @typedef {object} KnowledgeDocument
+ * @property {string} path relative to the source's root
+ * @property {string} name
+ * @property {"text" | "document" | "picture" | "video" | "other"} fileKind
+ * @property {KnowledgePassage[]} passages
+ * @property {string} [subject]
+ * @property {string} [kind]
+ * @property {"source" | "folder" | "document"} [subjectFrom] where the subject comes from
+ * @property {"source" | "folder" | "document"} [kindFrom] where the kind comes from
+ * @property {"read" | "waiting" | "failed"} state
+ * @property {number} [size] bytes
+ * @property {string} [day] ISO 8601 date of the file
+ * @property {string} [place]
+ * @property {string} [readAt] ISO 8601
+ * @property {string} [editedBy]
+ * @property {string} [editedAt] ISO 8601
+ * @property {number} [pages]
+ * @property {KnowledgeAttribution} [attribution]
+ * @property {string} [description]
+ * @property {"reader" | "operator"} [descriptionBy]
+ * @property {string} [descriptionModel]
+ * @property {string} [descriptionAt] ISO 8601
+ * @property {string} [markdown] the source text of a Markdown document of the agent's folder
+ * @property {boolean} editable whether the document is a Markdown file of the agent's folder
+ */
+
+/**
+ * The knowledge's calls, for one agent: the site's own, or one named in the All agents list.
+ * @typedef {object} KnowledgeApi
+ * @property {(opts?: CallOptions) => Promise<KnowledgeSourceList>} sources
+ * @property {(path?: string, opts?: CallOptions) => Promise<KnowledgeBrowse>} browse the machine's directories under a path
+ * @property {(add: { path: string, subject?: string, kind?: string }) => Promise<KnowledgeSource>} addDirectory refused 400 for a path that is no absolute existing directory and 409 for one that overlaps a source
+ * @property {(source: string) => Promise<null>} removeSource removes an added directory from the knowledge; the directory is untouched
+ * @property {(source: string, path?: string) => Promise<null>} readSource reads a source again, or one file of it
+ * @property {(source: string, query?: { path?: string, offset?: number, limit?: number }, opts?: CallOptions) => Promise<KnowledgeEntryList>} entries
+ * @property {(source: string, path: string, opts?: CallOptions) => Promise<KnowledgeDocument>} document
+ * @property {(source: string, labels: { path: string, subject?: string, kind?: string }) => Promise<null>} setLabels `path` "" is the source
+ * @property {(source: string, path: string) => Promise<null>} removeEntry takes a file or folder out of the knowledge; it stays on disk
+ * @property {(source: string, path: string) => Promise<null>} putBack
+ * @property {(source: string, path: string, text: string) => Promise<null>} setDescription an operator's description of a picture or other file
+ * @property {(source: string, path: string) => Promise<null>} clearDescription
+ * @property {(path: string) => Promise<null>} newFolder in the agent's folder; refused 409 when taken
+ * @property {(path: string, text: string) => Promise<KnowledgeDocumentRow>} newDocument in the agent's folder; refused 409 when taken
+ * @property {(path: string, text: string) => Promise<KnowledgeDocumentRow>} saveDocument replaces a Markdown document of the agent's folder
+ * @property {(blob: Blob, folder: string, name: string, opts?: { signal?: AbortSignal, onProgress?: (sent: number, total: number) => void }) => Promise<KnowledgeDocumentRow>} upload into the agent's folder, sent once; refused 409 when the name is taken
+ * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} drafts the write-ups waiting to be confirmed
+ * @property {(key: string, write: KnowledgeWrite) => Promise<KnowledgeSection>} saveDraft
+ * @property {(id: string, confirm: { folder: string }) => Promise<KnowledgeDocumentRow>} confirmWriteUp writes the write-up's kept drafts as one document into a folder of the agent's folder
+ * @property {(id: string) => Promise<null>} discardWriteUp deletes every draft of a write-up
  */
 
 /**
@@ -1375,12 +1556,10 @@ export {};
  * @property {(key: string) => Promise<Memory>} [readMemory] reads an entry's pictures now
  * @property {(key: string, answer: { accept: boolean, day?: string }) => Promise<Memory>} [answerMemoryProposal] answers the day a reading proposed
  * @property {(key: string) => Promise<Memory>} [endMemory] ends an entry today
- * @property {(opts?: CallOptions) => Promise<KnowledgeList>} [knowledge] the agent's confirmed knowledge, which everyone signed in reads
- * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} [knowledgeDrafts] the write-ups waiting to be confirmed; refused 403 for a person who does not manage the knowledge, which is how the chat learns who does
- * @property {(key: string, write: KnowledgeWrite) => Promise<KnowledgeSection>} [writeKnowledge] writes a section: a new key is confirmed and written by the person, a confirmed section stays confirmed, a draft stays a draft; with `create`, refused 409 when the key is taken
- * @property {(key: string) => Promise<null>} [deleteKnowledge] deletes a section; refused 404 when none stands
- * @property {(id: string) => Promise<KnowledgeList>} [confirmWriteUp] confirms the drafts of a write-up that are not taken out and drops the rest
- * @property {(id: string) => Promise<null>} [discardWriteUp] deletes every draft of a write-up
+ * @property {(opts?: CallOptions) => Promise<KnowledgeSourceList>} [knowledge] the site's agent's knowledge sources; refused 403 for a person who does not run the host, which is how the chat learns who may open it
+ * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} [knowledgeDrafts] the site's agent's write-ups waiting to be confirmed; refused 403 for a person who does not run the host
+ * @property {(opts?: CallOptions) => Promise<{ agents: KnowledgeAgent[] }>} [knowledgeAgents] every agent the host serves, with what its knowledge holds
+ * @property {(agent?: string) => KnowledgeApi} [knowledgeOf] the knowledge's calls for the site's own agent, or for the one named
  * @property {(opts?: CallOptions) => Promise<ModelJobList>} [models] the host's models; refused 403 for a person who does not run the host
  * @property {(opts?: CallOptions) => Promise<PersonProfile>} [profile] what the person set about themselves that this agent reads; a client without it offers no About you page
  * @property {(key: string, write: PersonFieldWrite) => Promise<PersonFact>} [writeProfileField] sets one field, answered with the fact as stored

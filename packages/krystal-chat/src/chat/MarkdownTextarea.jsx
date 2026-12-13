@@ -26,10 +26,13 @@ const MarkdownTextarea = React.forwardRef(/**
  * @param {number} [props.rows] How many lines the textarea shows before it scrolls.
  * @param {(event: import("react").ChangeEvent<HTMLTextAreaElement>) => void} [props.onChange] Called with the change event when the person edits the text.
  * @param {(event: import("react").KeyboardEvent<HTMLTextAreaElement>) => void} [props.onKeyDown] Called with the key event for every key pressed in the textarea.
+ * @param {string} [props.label] The textarea's accessible name, for a field that has no label of its own.
+ * @param {boolean} [props.readOnly] Keeps the text from being edited.
+ * @param {boolean} [props.autoFocus] Focuses the textarea when it mounts.
  * @param {import("react").ForwardedRef<HTMLTextAreaElement>} ref resolves to the textarea
  */
 function MarkdownTextarea(
-  { value = "", placeholder, rows = 1, onChange, onKeyDown },
+  { value = "", placeholder, rows = 1, onChange, onKeyDown, label, readOnly, autoFocus },
   ref,
 ) {
   const taRef = React.useRef(null);
@@ -65,6 +68,9 @@ function MarkdownTextarea(
         rows={rows}
         value={value}
         placeholder={shown}
+        aria-label={label}
+        readOnly={readOnly}
+        autoFocus={autoFocus}
         onChange={onChange}
         onKeyDown={onKeyDown}
         onScroll={syncScroll}
