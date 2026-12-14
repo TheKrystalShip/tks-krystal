@@ -1130,6 +1130,7 @@ export {};
  * @property {{ name: string, file: string | null }} [skill] the skill a `use_skill` call loaded, and the file of it
  * @property {"pending" | "done" | "failed" | "refused"} state
  * @property {string} [summary] the text the model read
+ * @property {any} [card] the call's structured result as the tool returned it, when the tool has a structured source
  * @property {string} [outcome] the tool's one line on what came of the call
  * @property {number} [durationMs] how long the call ran
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer

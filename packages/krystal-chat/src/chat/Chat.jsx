@@ -17,7 +17,7 @@ import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
   NEW_CHAT_TITLE, conversationTitle,
   conversationsKey, loadConversations, saveConversations, removeStrays,
-  uid, reduceTurnFrame, promotePendingCards,
+  uid, reduceTurnFrame, promotePendingCards, isProductResult,
   scaffoldHistory, scaffoldConversation,
   latestUsage, mergeServerConversations, adoptServerConversation,
   settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
@@ -76,7 +76,7 @@ import { useConversationStream } from "./useConversationStream.js";
 //
 // What a product shows of its own goes through `profile` and the render slots:
 //
-//   profile.adaptCard(result)      a tool result → a card for `renderCards`, or null
+//   profile.adaptCard(result)      a tool result → a card for `renderCallCard` and `renderCards`, or null
 //   profile.proposalLabel(verb)    what a proposed action is offered as, absent its own sentence
 //   profile.proposal(msg)          { meta: { label, icon, tone }, target, targetName, runnable,
 //                                    unavailable, title?, body?, sub?, declineLabel? } for a proposed
@@ -85,7 +85,9 @@ import { useConversationStream } from "./useConversationStream.js";
 //                                    `sub` replaces the summary line (null for none)
 //   profile.verdict(msg, targetName, response)  { ok, headline, lines } for a confirmed action
 //   renderEntry(msg, key, api)     a product's own transcript roles; undefined falls through
-//   renderCards(msg, api)          the cards under an answer
+//   renderCallCard(card, api)      a call's card, in its row of the Activity list; null draws none and the
+//                                    row opens to the text the model read
+//   renderCards(msg, api)          the cards that stand under an answer
 //   turnExtras()                   extra fields the next turn carries (a draft open for review)
 //
 // `api` is what those renderers may do to the conversation: `run(msg)` confirms a proposal,
@@ -391,7 +393,8 @@ function connectionOf(standing, labels) {
  * @param {import("./types.js").Suggestion[]} [props.suggestions] the empty screen's opening suggestions
  * @param {string} [props.noAssistant] what the empty screen says when there is no assistant to talk to
  * @param {(msg: import("./types.js").Message, key: number, api: import("./types.js").ChatApi) => import("react").ReactNode | undefined} [props.renderEntry] a product's own transcript roles; `undefined` falls through
- * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards under an answer
+ * @param {(card: any, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCallCard] a call's card, given what `profile.adaptCard` made of its result, drawn in the call's row of the Activity list; null draws none
+ * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards that stand under an answer
  * @param {() => Record<string, any> | null} [props.turnExtras] extra fields the next turn carries (a draft open for review)
  * @param {string | string[]} [props.triggers] what a person says to address the assistant hands-free; several, comma-separated or a list, all equal
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
@@ -451,7 +454,7 @@ function Chat({
   triggers = "hey assistant, hay assistant",
   // What the empty screen says when there is no assistant to talk to.
   noAssistant = "No assistant is available right now.",
-  renderEntry, renderCards, turnExtras,
+  renderEntry, renderCallCard, renderCards, turnExtras,
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
   MemoryBodyEditor,
@@ -2477,6 +2480,13 @@ function Chat({
   const reviewApi = { readOnly: true, run: null, setMessages: () => {}, client: api.client };
   const renderOwnEntry = renderEntry ? (m, i) => renderEntry(m, i, api) : undefined;
   const renderOwnCards = renderCards ? (m) => renderCards(m, api) : undefined;
+  // A call's card is the product's card for its structured result, given what the profile made of it.
+  const callCard = (which) => (renderCallCard ? (row) => {
+    if (!isProductResult(row.tool, row.card)) return null;
+    const card = profile.adaptCard(row.card);
+    return card ? renderCallCard(card, which) : null;
+  } : undefined);
+  const renderOwnCallCard = callCard(api);
   const renderCommand = (m, i) => {
     if (isChange(m)) {
       const v = changeView(m);
@@ -2976,6 +2986,7 @@ function Chat({
                 renderEntry={renderEntry ? (m, i) => renderEntry(m, i, reviewApi) : undefined}
                 renderCommand={renderReviewCommand} askView={profile.ask}
                 renderCards={renderCards ? (m) => renderCards(m, reviewApi) : undefined}
+                renderCallCard={callCard(reviewApi)}
                 loadAttachment={reviewAttachmentLoader} pictures={reviewPictureApi}
                 readOnlyFeedback />
             )}
@@ -3234,7 +3245,7 @@ function Chat({
             </div>
           ) : (
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
-              renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards}
+              renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards} renderCallCard={renderOwnCallCard}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               schedules={scheduleHandle} monitors={monitorHandle} events={eventHandle} notes={notesWithSubagent}

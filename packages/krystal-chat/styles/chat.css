@@ -565,7 +565,8 @@
   overflow-wrap: break-word;
 }
 
-.k-chat-card__open {
+.k-chat-card__open,
+.k-chat-card__raw {
   flex-shrink: 0;
 }
 

@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of evidence cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1060,6 +1060,7 @@ const client = createAssistantClient({ baseUrl: "https://assistant.example", ses
   authed={signedIn}
   suggestions={["What's leaving this week?", "Find me something like Heat"]}
   profile={cinemaProfile}
+  renderCallCard={(card, api) => <EvidenceCard card={card} />}
   renderCards={(msg, api) => <FilmCards cards={msg.cards} />} />
 ```
 
@@ -1067,7 +1068,10 @@ The window is drawn in three shapes: text in the column, a card, and a one-line 
 messages are bubbles on the right; an answer is text on the left, its name shown once per run. The
 assistant's work — thinking, the tools it used, a long tool's own steps — is one Activity line above
 the answer (`ChatActivity`), live while it runs and a closed summary with its duration after; it also lists the todo
-gate that sent the reply back and the turn picking up after a restart. An answer that did not simply finish closes on
+gate that sent the reply back and the turn picking up after a restart. A call whose result the product draws as a card
+carries the card mark beside its chevron and opens to that card, so a turn's evidence stays in its calls rather than
+under the answer; the braces in the card's head show the raw result in its place (the structured result as the tool
+returned it, then the text the model read), with Card to go back and Copy. Nothing in the list opens on its own. An answer that did not simply finish closes on
 one line: you stopped it, it was cut off, or it stopped itself, with Continue. One drawer stands over the composer
 (`ChatChangesDock`): a bar joined to the box's top edge that counts what it holds and opens to a sheet with a section
 for each kind. Its Messages are the conversation's inbox: a message sent while the assistant works waits for the
@@ -1138,8 +1142,10 @@ instructions, tools, skills, memory, summary, the person's messages, replies, to
 free space) read from `client.context(id)`, kept current while a turn runs; its colours are the `--series-*` tokens.
 
 `profile` is how the product reads what the assistant sends: `adaptCard(result)` turns a tool's
-structured result into a card for `renderCards`, `proposal(msg)` names a proposed action and says
-whether this surface can redeem it — with an optional `title` where its button label does not read
+structured result into a card. `renderCallCard(card, api)` draws that card in its call's row, the evidence of what the
+call found, and returns null for a card that is not; `renderCards(msg, api)` draws, under the answer, the cards that
+stand there (`msg.cards`, every card of the turn): what the answer names, or something the person acts on. The
+profile's `proposal(msg)` names a proposed action and says whether this surface can redeem it — with an optional `title` where its button label does not read
 ahead of the target — and `verdict(msg, name, response)` words its outcome; a verdict's `tone`
 (`"warn"` ran but its end state was not seen, `"danger"` failed) picks how a card that did not
 succeed reads.
@@ -1381,12 +1387,13 @@ block in the column. The chat fetches nothing for a block; the site's block brin
   }} />
 ```
 
-`ChatCard` is the card a product draws under an answer: an icon tile in a `tone` (neutral, accent,
+`ChatCard` is the card a product draws for a call's result or under an answer: an icon tile in a `tone` (neutral, accent,
 ok, warn, danger, muted), a title with a `sub` line, a `confidence` mark (confirmed, likely,
 possible), and `onOpen` with `openLabel` for the way to the full context, or any `action` node. Its
 body is the product's, and `ChatCardRows` / `ChatCardRow` give it the one row grammar every card
 shares: `label`, `value`, a `verdict` mark (ok, warn, danger, neutral) and an optional `action`;
-leaving out `label` makes a full-width row.
+leaving out `label` makes a full-width row. In a call's row a card carries the braces that show the raw result,
+supplied by the row, so no card asks for them; a card under an answer, or one that is a link, has none.
 
 ## The assistant's pages
 

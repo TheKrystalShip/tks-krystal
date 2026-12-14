@@ -2,8 +2,8 @@
 // they attached above it, and under it a row of its time (marked Edited when the conversation was
 // rewound to it), Fork, Edit and Copy, each where the chat offers it: on hover or focus with a mouse, on a
 // tap of the bubble on a touch screen. The assistant's
-// answer is text in the column: its Activity line, what the person steered into it while it ran (as their own
-// bubbles), the answer,
+// answer is text in the column: its Activity line, whose call rows open to the product's card for each call's result
+// (`renderCallCard(row)`), what the person steered into it while it ran (as their own bubbles), the answer,
 // whatever cards the product draws under it (`renderCards(msg)`, given the message when it carries
 // `cards`), and once it is finished a row of Fork, Retry, Copy and Read aloud, then its rating and time, on a tap of the
 // answer on a touch screen. `rows` false draws neither row.
@@ -203,7 +203,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, schedules, monitors, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, schedules, monitors, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -235,7 +235,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
           )}
         </div>
       )}
-      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />
+      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCallCard} />
       {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
       {msg.subagents && msg.subagents.map((s) => (
         <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
@@ -314,6 +314,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {any} [props.user] the signed-in person; a thread passes it on and no part of the message draws it
  * @param {boolean} [props.lead] first assistant entry of a run: carries the assistant's mark and name
  * @param {(msg: import("./types.js").Message) => import("react").ReactNode} [props.renderCards] Draws the cards under a finished answer, given the message.
+ * @param {(row: import("./types.js").ToolRow) => import("react").ReactNode} [props.renderCallCard] Draws the card of a call's result that its row in the Activity list opens to, given the row; null draws none.
  * @param {(turnId: number, rating: "up" | "down" | null, note?: string) => void} [props.onRate] Called with the record id, the rating (null clears it) and an optional note when the person rates an answer.
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
@@ -339,14 +340,14 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, pictures, 
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, monitors, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, monitors, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} remember={remember} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
-      renderCards={renderCards} pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
+      renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
       onOpenMemory={onOpenMemory} remember={remember} />

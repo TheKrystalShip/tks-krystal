@@ -84,6 +84,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(msg: import("./types.js").Message, key: number) => import("react").ReactNode | undefined} [props.renderEntry] a product's own roles; `undefined` falls through to the shared ones
  * @param {(msg: import("./types.js").Message, key: number) => import("react").ReactNode} [props.renderCommand] draws a proposed action
  * @param {(msg: import("./types.js").Message) => import("react").ReactNode} [props.renderCards] Draws the cards under a finished answer, given the message.
+ * @param {(row: import("./types.js").ToolRow) => import("react").ReactNode} [props.renderCallCard] Draws the card of a call's result that its row in the Activity list opens to, given the row; null draws none.
  * @param {(turnId: number, rating: "up" | "down" | null, note?: string) => void} [props.onRate] Called with the record id, the rating (null clears it) and an optional note when the person rates an answer.
  * @param {boolean} [props.readOnlyFeedback] Shows each answer's rating without letting it change.
  * @param {(name: string) => void} [props.onUseCommand] given to the /help card's Use buttons
@@ -121,7 +122,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {import("./types.js").RememberHandle} [props.remember] Remember under every message, on the pictures the person sent and on selected words; absent, none is offered.
  */
 function ChatThread({
-  messages, user, assistantName, renderEntry, renderCommand, renderCards, onRate, readOnlyFeedback, onUseCommand,
+  messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, monitors, events, subagents, review, notes,
   remember,
@@ -165,7 +166,7 @@ function ChatThread({
     if (m.role !== "user") runLed = true;
     return (
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
-        renderCards={renderCards} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
+        renderCards={renderCards} renderCallCard={renderCallCard} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents}
         remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}

@@ -1,5 +1,21 @@
 # Changelog
 
+## [28.2.0]
+
+A call's card stands in the call's row of the Activity list, with the raw result one press away.
+
+### Added
+- **`renderCallCard(card, api)`** on `Chat`: the product's card for a call's structured result, given what
+  `profile.adaptCard` made of it, drawn in that call's row of the Activity list. The row carries the card mark beside
+  its chevron and opens to the card; nothing opens on its own. A call it draws no card for opens to the text the model
+  read. `renderCallCard` on `ChatThread` and `ChatMessage`, and `renderCard` on `ChatActivity`, take the row.
+- **The raw result**: braces in the head of a card in a call's row put the call's structured result, as the tool
+  returned it, in the card's place, with the text the model read under it when that says something else; Card goes back
+  and Copy takes both. A card under an answer, or one that is a link, has none.
+- A tool row keeps its call's structured result (`card`), live and from the record; `isProductResult` says whether it
+  is the product's to draw. A conversation this browser kept with cards and rows that hold no result is read again
+  from the assistant when it is opened, so its cards stand in their rows.
+
 ## [28.1.0]
 
 The chat draws the assistant's monitors, and the host's operators switch the agent's tools from the Tools page.

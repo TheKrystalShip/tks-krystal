@@ -1,8 +1,11 @@
+import React from "react";
+
 import { Button } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
+import { IconButton } from "@thekrystalship/krystal";
 
-// The card a product draws under an answer: an icon tile, a title with a `sub` line under it, and on
-// the right how sure the assistant is and the way to the full context. The body is the product's own,
+// The card a product draws for a call's result, in that call's row of the Activity list, or under an answer: an icon
+// tile, a title with a `sub` line under it, and on the right how sure the assistant is and the way to the full context. The body is the product's own,
 // as children; `ChatCardRow` is the row grammar a body is written in.
 //
 // `tone` colours the icon tile — neutral (the default), accent, ok, warn, danger or muted; a muted
@@ -17,6 +20,12 @@ import { Icon } from "@thekrystalship/krystal";
 // it has no open button. `art` is a thumbnail in the place of the icon tile, a poster or a cover: a
 // node (an `<img>`, or an `Icon` for a title with none) held at the shape of a poster, 2:3, and
 // `sub={…}` with `subMono={false}` is its note.
+//
+// A card drawn in a call's row carries one more control at the head's right end, ahead of the rest: braces that show
+// the call's raw result in the card's place. The row supplies it through `ChatCardRawContext`, so every card has it
+// there and none needs a prop for it; a card under an answer, or one that is a link, has none.
+const ChatCardRawContext = React.createContext(/** @type {(() => void) | null} */ (null));
+
 const CONFIDENCE = {
   confirmed: { label: "Confirmed", title: "Directly measured" },
   likely: { label: "Likely", title: "Inferred from correlation" },
@@ -65,6 +74,10 @@ function ChatCard({
         {openLabel}
       </Button>
     );
+  const showRaw = React.useContext(ChatCardRawContext);
+  const raw = !href && showRaw
+    ? <IconButton variant="ghost" size="xs" className="k-chat-card__raw" icon="braces" label="Raw result" title="Raw result" onClick={showRaw} />
+    : null;
   const Root = /** @type {any} */ (href ? "a" : "div");
   return (
     <Root className={"k-chat-card k-chat-card--" + tone + (href ? " k-chat-card--link" : "") + (className ? " " + className : "")}
@@ -80,9 +93,10 @@ function ChatCard({
           <span className="k-chat-card__title">{title}</span>
           {sub && <span className={"k-chat-card__sub" + (subMono ? "" : " k-chat-card__sub--prose")}>{sub}</span>}
         </div>
-        {(CONFIDENCE[confidence] || right) && (
+        {(CONFIDENCE[confidence] || raw || right) && (
           <div className="k-chat-card__end">
             <ConfidenceBadge level={confidence} />
+            {raw}
             {right}
           </div>
         )}
@@ -143,4 +157,4 @@ function ChatCardRows({ flush = false, children }) {
   return <div className={"k-chat-card-rows" + (flush ? " k-chat-card-rows--flush" : "")}>{children}</div>;
 }
 
-export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge };
+export { ChatCard, ChatCardRawContext, ChatCardRow, ChatCardRows, ConfidenceBadge };

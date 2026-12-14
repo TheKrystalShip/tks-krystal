@@ -119,6 +119,17 @@ function keptBeforeSubagents(c) {
 }
 
 /**
+ * Whether a kept transcript holds an answer with cards from before its calls' rows kept their results: such a
+ * transcript is read again from the assistant when it is opened, which puts each card in its call's row.
+ * @param {import("./types.js").Conversation} c
+ * @returns {boolean}
+ */
+function keptBeforeCallResults(c) {
+  return (c.messages || []).some(m => m && m.role === "assistant" && (m.cards || []).length > 0
+    && !(m.tools || []).some(t => t.card != null));
+}
+
+/**
  * This browser's copy of the conversation list under `key`; empty when there is no key, storage has none
  * or it refuses.
  * @param {string | null} key
@@ -128,7 +139,7 @@ function loadConversations(key) {
   if (!key) return [];
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return withoutConnectionNotes(JSON.parse(raw)).map(c => (c && c.loaded && keptBeforeSubagents(c) ? { ...c, stale: true } : c));
+    if (raw) return withoutConnectionNotes(JSON.parse(raw)).map(c => (c && c.loaded && (keptBeforeSubagents(c) || keptBeforeCallResults(c)) ? { ...c, stale: true } : c));
   } catch { /* storage refused or unreadable */ }
   return [];
 }
@@ -209,6 +220,21 @@ function memoryNote(card) {
   if (!card || card.kind !== "memory" || typeof card.key !== "string") return null;
   if (card.action !== "remembered" && card.action !== "forgotten") return null;
   return { action: card.action, key: card.key, summary: typeof card.summary === "string" ? card.summary : card.key };
+}
+
+// Whether a call's structured result is the product's to draw. The chat draws its own tools' results (a picture,
+// the todo list, a schedule, an event subscription, a monitor, a sub-agent, a change to the memory) and hands
+// every other one to the product's `adaptCard`.
+/**
+ * @param {string | undefined} tool
+ * @param {any} result
+ * @returns {boolean}
+ */
+function isProductResult(tool, result) {
+  if (result == null) return false;
+  if (tool === GENERATE_IMAGE || tool === TODOWRITE || tool === MONITOR || tool === SUBAGENT_TOOL) return false;
+  if (SCHEDULE_TOOLS.has(tool) || EVENT_TOOLS.has(tool)) return false;
+  return !memoryNote(result);
 }
 
 // Cards gathered from tool.success and tool.failed frames ride on `bubble.pendingCards` while the assistant is still
@@ -380,6 +406,8 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
 function settleRow(row, { summary, outcome, isError, refused, durationMs, result, allowedHere }) {
   /** @type {import("./types.js").ToolRow} */
   const settled = { ...row, state: refused ? "refused" : isError ? "failed" : "done", summary: summary || "" };
+  // The structured result as the tool returned it: a product's card is drawn from it, and the row shows it raw.
+  if (result != null) settled.card = result;
   if (allowedHere) settled.allowedHere = true;
   if (outcome) settled.outcome = outcome;
   if (durationMs > 0) settled.durationMs = durationMs;
@@ -1130,8 +1158,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const handed = subagentsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (handed.length) bubble.subagents = handed;
     const cards = used
-      .filter(tl => tl.tool !== GENERATE_IMAGE && tl.tool !== TODOWRITE && !SCHEDULE_TOOLS.has(tl.tool) && !EVENT_TOOLS.has(tl.tool) && tl.tool !== MONITOR && tl.tool !== SUBAGENT_TOOL && !memoryNote(tl.card || tl.result))
-      .map(tl => { const card = tl.card || tl.result; return card ? profile.adaptCard(card) : null; })
+      .filter(tl => isProductResult(tl.tool, tl.card || tl.result))
+      .map(tl => profile.adaptCard(tl.card || tl.result))
       .filter(Boolean);
     if (cards.length) bubble.cards = cards;
     if (!t.final && t.outcome && !["ok", "cancelled", "interrupted", "capHit", "unfinished"].includes(t.outcome)) {
@@ -1358,7 +1386,7 @@ function mergeServerConversations(local, serverList, hostId) {
 export {
   NEW_CHAT_TITLE, conversationTitle,
   conversationsKey, forgetConversations, removeStrays, loadConversations, saveConversations,
-  uid, toolLabel, skillTitle, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal, askMessage, settleAsk,
+  uid, toolLabel, skillTitle, isProductResult, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal, askMessage, settleAsk,
   questionMessage, answersText,
   scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations,

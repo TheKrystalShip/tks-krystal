@@ -10,9 +10,13 @@
 // A row is a call: its mark (running, done, failed, refused, or a loaded skill), its title with the
 // values that came from its arguments in bold, the tool's own line on what came of it, and its time. The
 // title and the outcome run on as one text that wraps in a narrow column, with the time on its first
-// line. The
-// text the model read sits folded behind the row and opens on its tail; a short text with no outcome line
-// stands in for one, and a failure shows its reason in place.
+// line. The text the model read sits folded behind the row and opens on its tail; a short text with no
+// outcome line stands in for one, and a failure shows its reason in place.
+//
+// A call whose result the product draws as a card (`renderCard`) carries the card mark beside its chevron and opens to
+// that card: the card is the call's evidence, kept in its row rather than under the answer. The braces in the card's
+// head switch the fold to the raw result, the structured result as the tool returned it with the text the model read
+// under it, and Card switches back; Copy takes both. Nothing in the list opens on its own.
 //
 // A call that made a change or an edit (changes.js) is that change's place in the answer: its row
 // carries the lines it added and removed, how it ended once the changes dock decided it, and its diff
@@ -39,10 +43,12 @@ import { Button } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
+import { copyText } from "@thekrystalship/krystal";
 import { TaskList } from "@thekrystalship/krystal";
 import { TODOWRITE, TODO_LABELS, todoItems, todoOutcome } from "./todos.js";
 import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
+import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { SCHEDULE_TOOLS } from "./schedules.js";
@@ -199,6 +205,11 @@ function RowMark({ row, standing }) {
 }
 
 // The text the model read, from its tail, with the rest behind a press.
+/**
+ * @param {object} props
+ * @param {string} [props.id] The id the row's toggle controls, when the fold is the whole of what it opens.
+ * @param {string} props.text The text, drawn from its tail.
+ */
 function Fold({ id, text }) {
   const [all, setAll] = React.useState(false);
   const lines = text.split("\n");
@@ -215,6 +226,39 @@ function Fold({ id, text }) {
   );
 }
 
+// A structured result as text: JSON set out over lines, or the text itself when it is one.
+function rawText(card) {
+  if (typeof card === "string") return card;
+  try { return JSON.stringify(card, null, 2); } catch { return String(card); }
+}
+
+// A call's raw result in its card's place: the result as the tool returned it, then the text the model read when that
+// says something else, each from its tail; Card goes back to the card and Copy takes both.
+function RawFold({ id, row, onCard }) {
+  const [copied, setCopied] = React.useState(null);
+  React.useEffect(() => {
+    if (copied === null) return undefined;
+    const t = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const result = rawText(row.card);
+  const read = row.summary && row.summary !== result ? row.summary : null;
+  return (
+    <div className="k-chat-activity__raw" id={id}>
+      <Fold text={result} />
+      {read && <span className="k-chat-activity__raw-label">Text the model read</span>}
+      {read && <Fold text={read} />}
+      <div className="k-chat-activity__raw-bar">
+        <Button variant="ghost" size="xs" icon="panel-top" onClick={onCard}>Card</Button>
+        <Button variant="ghost" size="xs" icon={copied === true ? "check" : "copy"}
+          onClick={() => copyText(read ? result + "\n\n" + read : result).then(setCopied)}>
+          {copied === true ? "Copied" : copied === false ? "Couldn’t copy" : "Copy"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // What a change's row says after its counts once it is decided, or while a decision is carried out.
 function ChangeEnded({ change, standing }) {
   if (standing === "undecided") return null;
@@ -226,8 +270,9 @@ function ChangeEnded({ change, standing }) {
   );
 }
 
-function ToolRowItem({ row, now, change, onOpenChange }) {
+function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const [open, setOpen] = React.useState(false);
+  const [raw, setRaw] = React.useState(false);
   const foldId = React.useId();
   const standing = change ? changeStanding(change) : null;
   const edits = (change && change.edits) || [];
@@ -243,9 +288,12 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
   // A failure's reason stands under the title when it is short; anything else longer is folded. A schedule the
   // assistant could not make says why whole, since the refusal is what the person needs to read.
   const reason = !handed && failed && summary && (isShort(summary) || SCHEDULE_TOOLS.has(row.tool)) ? summary : null;
+  // The product's card for the call's result, which the fold opens to in place of what the model read.
+  const card = !pending && !edits.length && !todos && !handed && renderCard ? renderCard(row) : null;
   // The todo list is the call's own text: its list opens in place of what the model read.
-  const folded = edits.length || row.todos || handed ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
-  const foldable = edits.length > 0 || !!folded || !!todos;
+  const folded = card || edits.length || row.todos || handed ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
+  const foldable = edits.length > 0 || !!folded || !!todos || !!card;
+  const showRaw = React.useCallback(() => setRaw(true), []);
   // A decided change's own words under the row: why it failed, or what undoing it left.
   const changeNote = change && (standing === "failed" || standing === "undone") && change.outcome ? change.outcome : null;
   const totals = change ? editTotals(edits) : null;
@@ -286,11 +334,13 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
             ))}
             {change && <ChangeEnded change={change} standing={standing} />}
           </span>
+          {card && <span className="k-chat-activity__card-mark"><Icon name="panel-top" size={12} strokeWidth={2} /></span>}
           {foldable && (
             <IconButton variant="ghost" size="xs" className="k-chat-activity__fold-toggle"
               icon={open ? "chevron-down" : "chevron-right"}
               label={edits.length ? (open ? "Hide the diff" : "Show the diff")
                 : todos ? (open ? "Hide the list" : "Show the list")
+                : card ? (open ? "Hide the card" : "Show the card")
                 : open ? "Hide what it read" : "Show what it read"}
               aria-expanded={open} aria-controls={open ? foldId : undefined}
               onClick={() => setOpen((o) => !o)} />
@@ -300,6 +350,12 @@ function ToolRowItem({ row, now, change, onOpenChange }) {
         {reason && <div className="k-chat-activity__reason">{reason}</div>}
         {changeNote && <div className={"k-chat-activity__reason" + (standing === "undone" ? " k-chat-activity__reason--note" : "")}>{changeNote}</div>}
         {open && folded && <Fold id={foldId} text={folded} />}
+        {open && card && !raw && (
+          <div className="k-chat-activity__card" id={foldId}>
+            <ChatCardRawContext.Provider value={showRaw}>{card}</ChatCardRawContext.Provider>
+          </div>
+        )}
+        {open && card && raw && <RawFold id={foldId} row={row} onCard={() => setRaw(false)} />}
         {open && todos && (
           <div className="k-chat-activity__todos" id={foldId}>
             <TaskList size="sm" items={todoItems(todos)} labels={TODO_LABELS} aria-label="The todo list as this call left it" />
@@ -349,7 +405,7 @@ function marksOf(msg) {
 // How an entry beside the message was found, as the harness ran its two searches.
 const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning" };
 
-function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
+function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, renderCard }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const memories = msg.memoryUses || [];
@@ -384,7 +440,7 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
       {tools.map((t, i) => (
         <React.Fragment key={(t.id || "t") + ":" + i}>
           {marksAt(i)}
-          <ToolRowItem row={t} now={now} change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} />
+          <ToolRowItem row={t} now={now} change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} renderCard={renderCard} />
         </React.Fragment>
       ))}
       {marksAt(tools.length)}
@@ -411,8 +467,9 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory }) {
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the turn's calls made, by the id of the row of the call that made each.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside; absent, its summary is only read. A passage of the agent's knowledge is only read.
+ * @param {(row: import("./types.js").ToolRow) => import("react").ReactNode} [props.renderCard] The product's card for a call's result, which its row opens to, or null for a call it draws none for.
  */
-function ChatActivity({ msg, changes, onOpenChange, onOpenMemory }) {
+function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
 
@@ -463,7 +520,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory }) {
       ) : (
         <div className="k-chat-activity__toggle k-chat-activity__toggle--static">{lead}{words}</div>
       )}
-      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} />}
+      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCard} />}
     </div>
   );
 }

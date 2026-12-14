@@ -785,7 +785,8 @@ const ACTIVITY_TURN = {
   tools: [
     { id: "1", tool: "use_skill", label: "Skill troubleshoot", skill: { name: "troubleshoot", file: null }, cls: "read", state: "done", summary: "" },
     { id: "2", tool: "server_status", label: "Status of DeepCave", values: ["DeepCave"], cls: "read", state: "done",
-      outcome: "stopped since 14:02", summary: "DeepCave is stopped.\nStopped at 14:02.\nPorts: 27015/udp.", durationMs: 300 },
+      outcome: "stopped since 14:02", summary: "DeepCave is stopped.\nStopped at 14:02.\nPorts: 27015/udp.", durationMs: 300,
+      card: { kind: "server-status", server: "DeepCave", state: "stopped", since: "14:02", ports: ["27015/udp"] } },
     { id: "3", tool: "read_file", label: "Read saves/worlds on DeepCave", values: ["saves/worlds", "DeepCave"], cls: "read",
       state: "failed", summary: "There is no folder 'saves/worlds' on DeepCave.", durationMs: 100 },
     { id: "4", tool: "server_console", label: "Console of DeepCave, run 0", values: ["DeepCave", "0"], cls: "read", state: "done",
@@ -797,6 +798,19 @@ const ACTIVITY_TURN = {
   ],
 };
 
+// The card a product draws for a call's structured result, which the call's row opens to.
+function activityCard(row) {
+  const c = row.card;
+  if (!c || c.kind !== "server-status") return null;
+  return (
+    <ChatCard icon="server" title={"Status · " + c.server} sub={c.ports.join(", ")} confidence="confirmed">
+      <ChatCardRows>
+        <ChatCardRow label="State" value={"Stopped since " + c.since} verdict="neutral" />
+      </ChatCardRows>
+    </ChatCard>
+  );
+}
+
 export function ChatFrameExamples() {
   return (
     <>
@@ -805,9 +819,9 @@ export function ChatFrameExamples() {
           <AssistantPage><PageHeader title="Chats" /><p>Rows stand in a column at a reading measure.</p></AssistantPage>
         </div>
       </Sub>
-      <Sub title="ChatActivity: what a turn did, folded and opened">
+      <Sub title="ChatActivity: what a turn did, folded and opened; a call with a card opens to it, and its braces to the raw result">
         <div style={{ maxWidth: 520 }}>
-          <ChatActivity msg={ACTIVITY_TURN} />
+          <ChatActivity msg={ACTIVITY_TURN} renderCard={activityCard} />
         </div>
       </Sub>
     </>
