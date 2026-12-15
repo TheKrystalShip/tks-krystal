@@ -792,7 +792,7 @@ is a directory), `offline` (a file of the build kept in a cache of its own, left
 `push` (`title` when the payload has none, `icon` and `badge`, defaulting to `icons/icon-192.png`),
 `extend` (a classic script of the site's own, relative to the Vite root, appended after the worker; it
 adds listeners and reads `self.krystalWorker`, `{ cache, built(pathname), shell() }`) and `cachePrefix`.
-The worker, source maps and `splash/` are never held. The plugin also puts
+The worker, source maps, `splash/` and every `.wasm` and `.onnx` file are never held. The plugin also puts
 `<meta name="krystal-service-worker">` in the index, which `registerServiceWorker()` reads: under the dev
 server there is no worker and nothing registers. `skip: true` registers nothing on a surface that runs
 inside another app's frame. Registration waits for `load` and a failure is swallowed.
@@ -1278,6 +1278,19 @@ not open it shows the session and the words heard in it, listens to nothing and 
 utterance the assistant refuses is a notice in the conversation, and the session stays open. Listening holds while a
 voice plays; speech over a running turn is the assistant's to steer.
 
+Where the assistant judges the end of a turn (the session answers `endpointing: { stopMs, fallbackMs }`, which it does when
+the page asked with `endpointing: "harness"` and the speech host gives a verdict), the page only hears whether someone is
+speaking. Silero VAD runs in a worker (onnxruntime-web's wasm, one thread) and cuts a segment at each `stopMs` of silence;
+each segment is sent at once, carrying on the utterance the last outcome left open (`X-Voice-Continues`), and the
+microphone stays open. A `pending` outcome shows the words so far and holds the utterance; a turn the assistant opened
+may still be provisional, so it stays open too; after `fallbackMs` of quiet the page sends a settle (`{ continues }`),
+which a provisional turn answers `settled`. A segment is cut at 30 s at the latest. A page asks for endpointing whenever the
+browser can run the detector (`useVoiceSession`'s `endpointing: false` asks for none); where the detector cannot load, the
+assistant gives no verdict, or the detector stops working mid-session, utterances are cut by the loudness gate and a quiet
+of 600 ms and sent whole. The detector's worker, the Silero model and the wasm are files of the package under
+`dist/assets/vad/`, named by `new URL(..., import.meta.url)` so a site's Vite build emits them beside its own files,
+with their licences; they are fetched when a session first opens and are never part of the service worker's list.
+
 The pieces are exports for a surface of its own. `useHandsFree({ client, triggers, enabled, paused, onCommand, session })`
 hands each request to `onCommand` as text and returns `{ state, level }`, `level()` being the microphone's loudness now;
 with `session: { open, onUtterance }` it scans for the trigger while `open` is false and hands each utterance, as 16 kHz
@@ -1287,7 +1300,10 @@ and sends what the page already holds as text (a tapped reply, a typed line) thr
 `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows of three seconds every
 half second of speech, a command captured from the end of the word before the trigger until 600 ms of quiet, eight
 seconds at most); `createUtteranceListener` cuts a session's utterances with the same gate and quiet, up to
-`VOICE_SESSION_LIMITS.maxUtterance`; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
+`VOICE_SESSION_LIMITS.maxUtterance`; `createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet })` cuts a judging
+session's segments from a `VoiceActivity` (`loadVoiceActivity()`, `voiceActivitySupported()`; `SEGMENT_LIMITS` holds the
+thresholds, 0.5 and 0.35, and the seven frames that start a segment), and a session handed to `useHandsFree` as
+`{ open, onUtterance, endpointing, activity, onQuiet, onActivityFailed }` is cut that way; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
 and in a scan's timed words; `openMicrophone(onPcm, onMeter)` is the microphone as 16 kHz PCM and, through `onMeter`, its
 loudness, which `micMeter` reads against the loudest moment of the last few seconds. The client's `scan(pcm)` and
 `say(text, { format })` are `/speech/scan` and `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.

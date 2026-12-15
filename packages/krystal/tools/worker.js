@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Files the worker never holds: itself, source maps and the launch screens (read by Safari when the app is put on the Home Screen, never fetched by a page). */
-const ALWAYS_SKIPPED = (file) => file === "sw.js" || file.endsWith(".map") || file.startsWith("splash/");
+// A model and a wasm module are large, fetched when a feature needs them, and never part of loading a page.
+const ALWAYS_SKIPPED = (file) => file === "sw.js" || file.endsWith(".map") || file.startsWith("splash/")
+  || file.endsWith(".wasm") || file.endsWith(".onnx");
 
 /**
  * The files of a build the worker holds, relative to `outDir` with forward slashes, sorted.
@@ -71,7 +73,7 @@ const WORKER_META = "krystal-service-worker";
 /**
  * The site's service worker, written from the finished build.
  * @param {object} [options]
- * @param {string[]} [options.skip] Files of the build the worker does not hold (`config.json`, a page the server answers per person), relative to the build; an entry ending in `/` leaves out the directory. The worker itself, source maps and `splash/` are always left out.
+ * @param {string[]} [options.skip] Files of the build the worker does not hold (`config.json`, a page the server answers per person), relative to the build; an entry ending in `/` leaves out the directory. The worker itself, source maps, `splash/`, and every `.wasm` and `.onnx` file are always left out.
  * @param {string} [options.offline] A file of the build kept in a cache of its own and answering a page load when the network and the index both fail (`offline.html`); it is left out of the build's list.
  * @param {{ title?: string, icon?: string, badge?: string }} [options.push] The marks a push is shown with: `title` stands in when the payload has none; `icon` and `badge` are paths under the site's base and default to `icons/icon-192.png`.
  * @param {string} [options.extend] A classic worker script of the site's own, relative to the Vite root, appended after the worker; it adds listeners and reads `self.krystalWorker`.

@@ -1,4 +1,5 @@
 import React from "react";
+import { loadVoiceActivity, voiceActivitySupported } from "../lib/voiceActivity.js";
 
 // useVoiceSession — the hands-free session as the chat holds it: one session per person, on one conversation, open
 // until the person closes it (`kgsm-docs/reference/assistant-wire-contract.md`, "The voice session").
@@ -7,6 +8,12 @@ import React from "react";
 // (a button, or the trigger), sends each utterance the listener cuts, hands what each became to `onOutcome`, tells
 // the assistant at least every 30 s that the page is still there (it ends a session 90 s without contact), and keeps
 // what the person's other surfaces do with the session (`voice.opened`, `voice.closed`, `voice.heard`) in step.
+//
+// Where the assistant judges the end of a turn (the session answers `endpointing`), the microphone hands over segments,
+// each at a short pause, and one utterance may be several: while one is open (the last outcome was `pending`, or
+// opened a turn the assistant may still hold provisional), the next segment goes with `continues: <utteranceId>`, and
+// when the person stays quiet the page sends a settle. The outcome has no field that says a turn is provisional, so a
+// turn opened under endpointing is taken as open until a settle names it: a final one answers `empty`.
 //
 // A session is MINE when this surface opened it: only it holds the microphone and sends the keep-alive. One a
 // different surface opened is shown, and the exchange in it, but never listened to from here, so two microphones
@@ -17,6 +24,13 @@ export const KEEP_ALIVE_MS = 25000;
 
 // How many heard utterances are remembered, so one reported by the call that sent it and by the event stream is shown once.
 const SEEN = 200;
+
+// The voice detector a session judging its own speech listens with: whether this browser can run it, and the loading of it.
+const DETECTOR = { supported: voiceActivitySupported, load: loadVoiceActivity };
+
+// What a segment or a settle's outcome does to the utterance that is open.
+const HOLDS = new Set(["pending", "turn", "question", "steer"]);
+const ENDS = new Set(["settled", "stop", "cancel", "close"]);
 
 const closedBy = (e) => !!(e && e.envCode === "voice-closed");
 // A frame carries its payload flat, as the turn frames do; a nested `session` or `outcome` is read as well.
@@ -30,14 +44,16 @@ const outcomeOf = (evt) => (evt && evt.outcome && typeof evt.outcome === "object
  * @property {() => Promise<string>} prepare answers the conversation a session opens on, making the conversation first when none is open
  * @property {(outcome: import("./types.js").VoiceOutcome) => void} onOutcome what an utterance sent from here became, for the page to act on
  * @property {(error: any) => void} [onFailed] an utterance the assistant refused or could not be reached with; the session stays open
- * @property {(outcome: import("./types.js").VoiceOutcome) => void} [onHeard] an utterance heard in the session from any surface, once, but never one that heard nothing
+ * @property {(outcome: import("./types.js").VoiceOutcome) => void} [onHeard] an utterance heard in the session from any surface, once, but never one that heard nothing and never a settle
+ * @property {boolean} [endpointing] whether to ask the assistant to judge where a turn ends, when the browser can run the voice detector (default true)
+ * @property {{ supported: () => boolean, load: () => Promise<import("../lib/voiceActivity.js").VoiceActivity> }} [detector] the voice detector, for a surface that brings its own
  */
 
 /**
  * The voice session of the open assistant.
  * @param {VoiceSessionOptions} options
  */
-export function useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed }) {
+export function useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed, endpointing: wantsEndpointing = true, detector = DETECTOR }) {
   const offered = !!(client && typeof client.openVoice === "function" && typeof client.utterance === "function");
   const [held, setHeld] = React.useState(/** @type {{ session: import("./types.js").VoiceSession | null, mine: boolean }} */ ({ session: null, mine: false }));
   const heldRef = React.useRef(held);
@@ -47,26 +63,71 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   const ownId = React.useRef(/** @type {string | null} */ (null));
   const seen = React.useRef(/** @type {string[]} */ ([]));
   const chain = React.useRef(/** @type {Promise<unknown>} */ (Promise.resolve()));
+  // The utterance a segment or a settle carries on, while one is open.
+  const openUtterance = React.useRef(/** @type {string | null} */ (null));
+  // The voice detector this surface listens with, while the session it holds judges its own speech.
+  const activityRef = React.useRef(/** @type {import("../lib/voiceActivity.js").VoiceActivity | null} */ (null));
+  const detectorBroke = React.useRef(false);
+  const detectorRef = React.useRef(detector);
+  detectorRef.current = detector;
+  const asked = React.useRef(wantsEndpointing);
+  asked.current = wantsEndpointing;
+
+  const dropActivity = React.useCallback(() => {
+    const activity = activityRef.current;
+    activityRef.current = null;
+    if (activity) activity.close();
+  }, []);
+
+  // Loads the voice detector when the page asks for endpointing and the browser can run it; null when it cannot, which
+  // is asking for no endpointing.
+  const loadActivity = React.useCallback(async () => {
+    if (!asked.current || detectorBroke.current || !detectorRef.current.supported()) return null;
+    try { return await detectorRef.current.load(); } catch { return null; }
+  }, []);
 
   const end = React.useCallback(() => {
     ownId.current = null;
+    openUtterance.current = null;
+    dropActivity();
     setHeld(prev => (prev.session ? { session: null, mine: false } : prev));
-  }, []);
+  }, [dropActivity]);
 
   const heard = React.useCallback((outcome) => {
     if (!outcome || !outcome.utteranceId || seen.current.includes(outcome.utteranceId)) return;
     seen.current.push(outcome.utteranceId);
     if (seen.current.length > SEEN) seen.current.shift();
-    if (outcome.became !== "empty" && callbacks.current.onHeard) callbacks.current.onHeard(outcome);
+    if (outcome.became !== "empty" && outcome.became !== "settled" && callbacks.current.onHeard) callbacks.current.onHeard(outcome);
   }, []);
 
+  // What an outcome did to the open utterance. A settle's outcome closes it, whatever it became.
+  const track = (outcome, settle) => {
+    const judging = !!(heldRef.current.session && heldRef.current.session.endpointing);
+    if (settle || ENDS.has(outcome.became) || !judging) openUtterance.current = null;
+    else if (HOLDS.has(outcome.became)) openUtterance.current = outcome.utteranceId;
+  };
+
   // What the person said goes one at a time and in order: an answer to "stop" must not overtake the request before it.
-  const send = React.useCallback(/** @param {ArrayBuffer | { text: string, language?: string }} input */ (input) => {
+  // A recording carries on the open utterance; text is complete and closes it; a settle (`{ continues }`) is sent by
+  // `settle` and by nothing else.
+  const deliver = React.useCallback(/** @param {ArrayBuffer | { text?: string, language?: string, continues?: string }} input @param {boolean} [settle] */ (input, settle = false) => {
     const run = chain.current.then(async () => {
       if (!client || !heldRef.current.mine) return;
+      const text = !(input instanceof ArrayBuffer || ArrayBuffer.isView(input));
+      let continues = null;
+      if (settle) {
+        if (!openUtterance.current) return;
+        continues = openUtterance.current;
+      } else if (!text && heldRef.current.session && heldRef.current.session.endpointing) {
+        continues = openUtterance.current;
+      }
       try {
-        const outcome = await client.utterance(input);
+        const body = settle ? { continues } : input;
+        const outcome = !text && continues ? await client.utterance(body, { continues }) : await client.utterance(body);
         if (!outcome) return;
+        track(outcome, settle);
+        // Text is complete: whatever was open is finished by it, and the turn it opens is final.
+        if (text) openUtterance.current = null;
         if (outcome.became === "close") end();
         heard(outcome);
         callbacks.current.onOutcome(outcome);
@@ -81,25 +142,35 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     chain.current = run;
     return run;
   }, [client, end, heard]);
+  const send = React.useCallback(/** @param {ArrayBuffer | { text: string, language?: string }} input */ (input) => deliver(input), [deliver]);
+  // The person has stayed quiet since a segment: the turn that is open is final.
+  const settle = React.useCallback(() => deliver({}, true), [deliver]);
 
   // Opens the session on the conversation on screen. `text`, when the trigger captured a request, is the session's
   // first utterance. Resolves whether the session opened, so a caller can fall back to sending the text as a message.
   const open = React.useCallback(/** @param {{ opener: "button" | "trigger", speak?: boolean, text?: string }} how */ async ({ opener, speak, text }) => {
     if (!offered) return false;
     let session;
+    let activity = await loadActivity();
     try {
       const id = await callbacks.current.prepare();
-      session = await client.openVoice({ conversationId: id, opener, speak: !!speak, acknowledge: true });
+      session = await client.openVoice({ conversationId: id, opener, speak: !!speak, acknowledge: true, ...(activity ? { endpointing: "harness" } : {}) });
     } catch {
+      if (activity) activity.close();
       return false;
     }
-    if (!session || !session.sessionId) return false;
+    if (!session || !session.sessionId) { if (activity) activity.close(); return false; }
+    // A session whose assistant gives no verdict works on whole utterances, and listens with no detector.
+    if (activity && !session.endpointing) { activity.close(); activity = null; }
+    dropActivity();
+    activityRef.current = activity;
+    openUtterance.current = null;
     ownId.current = session.sessionId;
     heldRef.current = { session, mine: true };
     setHeld({ session, mine: true });
     if (text) await send({ text });
     return true;
-  }, [client, offered, send]);
+  }, [client, offered, send, loadActivity, dropActivity]);
 
   const close = React.useCallback(() => {
     end();
@@ -123,7 +194,11 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     if (!evt || typeof evt.type !== "string" || !evt.type.startsWith("voice.")) return false;
     if (evt.type === "voice.opened") {
       const session = sessionOf(evt);
-      if (session && session.sessionId) setHeld({ session, mine: ownId.current === session.sessionId });
+      if (session && session.sessionId) {
+        const mine = ownId.current === session.sessionId;
+        // The call that opened it answered with the session whole; the event of one's own opening adds nothing.
+        setHeld(prev => (mine && prev.mine && prev.session && prev.session.sessionId === session.sessionId ? prev : { session, mine }));
+      }
     } else if (evt.type === "voice.closed") {
       const current = heldRef.current.session;
       // A close that names another session than the one standing is the end of an earlier one.
@@ -152,10 +227,13 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     client.openVoice({
       conversationId, opener: movedFrom.opener, speak: movedFrom.speak, acknowledge: movedFrom.acknowledge,
       ...(movedFrom.speechFormat ? { speechFormat: movedFrom.speechFormat } : {}),
+      ...(movedFrom.endpointing && activityRef.current ? { endpointing: "harness" } : {}),
     }).then(
       (session) => {
         if (!session || !session.sessionId) { end(); return; }
         ownId.current = session.sessionId;
+        openUtterance.current = null;
+        if (!session.endpointing) dropActivity();
         setHeld({ session, mine: true });
       },
       () => end());
@@ -165,10 +243,41 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   // Leaving the page ends the session this surface holds.
   React.useEffect(() => () => {
     if (heldRef.current.mine && client && typeof client.closeVoice === "function") client.closeVoice().catch(() => {});
-  }, [client]);
+    dropActivity();
+  }, [client, dropActivity]);
+
+  // The voice detector stopped working: the session goes on without endpointing, opened again as it was, and the page
+  // asks for none again.
+  const activityFailed = React.useCallback(() => {
+    const current = heldRef.current;
+    if (!current.mine || !current.session || !client || !activityRef.current) return;
+    detectorBroke.current = true;
+    dropActivity();
+    openUtterance.current = null;
+    const { session: was } = current;
+    client.openVoice({
+      conversationId: was.conversationId, opener: was.opener, speak: was.speak, acknowledge: was.acknowledge,
+      ...(was.speechFormat ? { speechFormat: was.speechFormat } : {}),
+    }).then(
+      (session) => {
+        if (!session || !session.sessionId) { end(); return; }
+        ownId.current = session.sessionId;
+        setHeld({ session, mine: true });
+      },
+      () => end());
+  }, [client, dropActivity, end]);
 
   const mine = held.mine && !!held.session;
-  const mic = React.useMemo(() => ({ open: mine, onUtterance: (/** @type {ArrayBuffer} */ pcm) => send(pcm) }), [mine, send]);
+  const endpointing = mine && held.session ? held.session.endpointing || null : null;
+  const activity = mine && endpointing ? activityRef.current : null;
+  const mic = React.useMemo(() => ({
+    open: mine,
+    onUtterance: (/** @type {ArrayBuffer} */ pcm) => send(pcm),
+    endpointing: activity ? endpointing : null,
+    activity,
+    onQuiet: settle,
+    onActivityFailed: activityFailed,
+  }), [mine, send, settle, activity, endpointing, activityFailed]);
   return {
     offered,
     session: held.session,

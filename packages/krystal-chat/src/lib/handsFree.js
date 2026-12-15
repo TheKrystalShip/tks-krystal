@@ -17,8 +17,10 @@
 // renders the same way every time is matchable, and a variant seen in practice is added to the list.
 // The trigger is never put in the recogniser's priming, which would make a breath sound like it.
 //
-// In an open voice session nothing is scanned: every utterance is cut from the microphone by the same loudness gate
-// and quiet rule (`createUtteranceListener`) and handed on whole, to the assistant's session.
+// In an open voice session nothing is scanned. Where the assistant judges the end of a turn (the session has
+// `endpointing`), a voice detector cuts the microphone into segments (`createSegmentListener`) and each goes to the
+// session as it is cut; otherwise every utterance is cut by the loudness gate and quiet rule
+// (`createUtteranceListener`) and handed on whole.
 //
 // Three layers, so the rules are tested without a microphone or a clock:
 //   matchTrigger(text, triggers)        where a trigger is in a transcript, and what was asked after it
@@ -28,6 +30,7 @@
 
 import React from "react";
 import { HAPTIC, buzz } from "@thekrystalship/krystal";
+import { createSegmentListener } from "./segmentListener.js";
 
 /** The audio every layer speaks: 16 kHz mono signed 16-bit, as `/speech/*` takes it. */
 export const RATE = 16000;
@@ -477,9 +480,17 @@ export function ticksOn(before, after) {
  * closing the microphone: closed, it scans for the trigger as above; open, it scans nothing and hands each
  * utterance, cut by the same loudness gate and quiet rule, to `session.onUtterance` as 16 kHz mono signed
  * 16-bit PCM. The state is `reading` while an utterance's answer is pending.
+ *
+ * A session that has `endpointing` and an `activity` (the voice detector, `voiceActivity.js`) is cut into segments
+ * instead: each goes to `onUtterance` as it is cut, `onQuiet` is told when the person has stayed quiet for the
+ * session's `fallbackMs` after one, and `onActivityFailed` when the detector stops working, after which the
+ * session is expected to go on without endpointing.
  * @param {{ client: any, triggers: string | string[], enabled: boolean, paused?: boolean,
  *   onCommand: (text: string) => void,
- *   session?: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void } | null }} options
+ *   session?: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void,
+ *     endpointing?: { stopMs: number, fallbackMs: number } | null,
+ *     activity?: import("./voiceActivity.js").VoiceActivity | null,
+ *     onQuiet?: () => void, onActivityFailed?: () => void } | null }} options
  * @returns {{ state: HandsFreeState, level: () => number }}
  */
 export function useHandsFree({ client, triggers, enabled, paused = false, onCommand, session = null }) {
@@ -490,6 +501,13 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
   const sessionRef = React.useRef(session);
   sessionRef.current = session;
   const sessionOpen = !!(session && session.open);
+  const endpointing = session && session.open && session.activity ? session.endpointing || null : null;
+  const activity = endpointing && session ? session.activity : null;
+  const stopMs = endpointing ? endpointing.stopMs : 0;
+  const fallbackMs = endpointing ? endpointing.fallbackMs : 0;
+  const segmentsRef = React.useRef(/** @type {ReturnType<typeof createSegmentListener> | null} */ (null));
+  // What the microphone's effect hands the segment listener: where a segment goes, and how the state is told.
+  const bridgeRef = React.useRef(/** @type {{ deliver: (pcm: Int16Array) => void, stated: (s: "listening" | "capturing") => void } | null} */ (null));
   const listenerRef = React.useRef(/** @type {ReturnType<typeof createTriggerListener> | null} */ (null));
   const utterancesRef = React.useRef(/** @type {ReturnType<typeof createUtteranceListener> | null} */ (null));
   const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
@@ -506,6 +524,20 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
     if (listenerRef.current) listenerRef.current.reset();
     if (utterancesRef.current) utterancesRef.current.reset();
   }, [sessionOpen]);
+
+  // A session that judges its own speech: the microphone is cut into segments, each sent as it is cut.
+  React.useEffect(() => {
+    if (!activity) return undefined;
+    const segments = createSegmentListener({
+      vad: activity, stopMs, fallbackMs,
+      onSegment: (pcm) => { if (bridgeRef.current) bridgeRef.current.deliver(pcm); },
+      onState: (s) => { if (bridgeRef.current) bridgeRef.current.stated(s); },
+      onQuiet: () => { const s = sessionRef.current; if (s && s.onQuiet) s.onQuiet(); },
+      onFailed: () => { const s = sessionRef.current; if (s && s.onActivityFailed) s.onActivityFailed(); },
+    });
+    segmentsRef.current = segments;
+    return () => { segments.stop(); if (segmentsRef.current === segments) segmentsRef.current = null; };
+  }, [activity, stopMs, fallbackMs]);
   const key = Array.isArray(triggers) ? triggers.join(",") : String(triggers || "");
 
   const lastState = React.useRef(state);
@@ -551,28 +583,32 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       });
       listenerRef.current = listener;
       let pending = 0;
-      const utterances = createUtteranceListener({
-        onState: (s) => { if (!gone) setState(s === "listening" && pending > 0 ? "reading" : s); },
-        onUtterance: (pcm) => {
-          const current = sessionRef.current;
-          if (gone || !current || !current.open) return;
-          pending++;
-          setState("reading");
-          Promise.resolve(current.onUtterance(/** @type {ArrayBuffer} */ (pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength))))
-            .catch(() => {})
-            .finally(() => {
-              pending--;
-              if (!gone && pending === 0) setState(utterances.capturing ? "capturing" : "listening");
-            });
-        },
-      });
+      const capturingNow = () => !!((segmentsRef.current && segmentsRef.current.capturing) || (utterancesRef.current && utterancesRef.current.capturing));
+      const deliver = (/** @type {Int16Array} */ pcm) => {
+        const current = sessionRef.current;
+        if (gone || !current || !current.open) return;
+        pending++;
+        setState("reading");
+        Promise.resolve(current.onUtterance(/** @type {ArrayBuffer} */ (pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength))))
+          .catch(() => {})
+          .finally(() => {
+            pending--;
+            if (!gone && pending === 0) setState(capturingNow() ? "capturing" : "listening");
+          });
+      };
+      const stated = (/** @type {"listening" | "capturing"} */ s) => { if (!gone) setState(s === "listening" && pending > 0 ? "reading" : s); };
+      bridgeRef.current = { deliver, stated };
+      const utterances = createUtteranceListener({ onState: stated, onUtterance: deliver });
       utterancesRef.current = utterances;
       try {
         close = await openMicrophone(
           (pcm) => {
             if (pausedRef.current) return;
             const current = sessionRef.current;
-            if (current && current.open) utterances.append(pcm); else if (can.scan) listener.append(pcm);
+            if (current && current.open) {
+              // A session that judges its own speech takes segments; until its detector is listening nothing is cut.
+              if (current.endpointing && current.activity) { if (segmentsRef.current) segmentsRef.current.append(pcm); } else utterances.append(pcm);
+            } else if (can.scan) listener.append(pcm);
           },
           (read) => { meterRef.current = read; },
         );
@@ -581,7 +617,7 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
         return;
       }
       if (gone) { close(); return; }
-      timer = setInterval(() => { listener.tick(); utterances.tick(); }, 100);
+      timer = setInterval(() => { listener.tick(); utterances.tick(); if (segmentsRef.current) segmentsRef.current.tick(); }, 100);
       setState("listening");
     })();
     return () => {
@@ -590,6 +626,7 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       listenerRef.current = null;
       if (utterancesRef.current) utterancesRef.current.stop();
       utterancesRef.current = null;
+      bridgeRef.current = null;
       if (timer) clearInterval(timer);
       if (close) close();
     };

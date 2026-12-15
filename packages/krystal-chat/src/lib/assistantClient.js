@@ -453,12 +453,17 @@ function createAssistantClient({ baseUrl, session, agent }) {
   const voiceCall = (method, path, body) => json(method, path, body);
 
   // POST /voice/utterances — what the person said in an open session, as the recording (16 kHz mono signed 16-bit PCM,
-  // an ArrayBuffer) or as text already read (`{ text, language? }`); answered with what it became. A refused bearer is
-  // renewed and the utterance sent again: a refused call was never heard.
+  // an ArrayBuffer) or as text already read (`{ text, language?, continues? }`); answered with what it became. A recording
+  // that carries on an utterance names it in `opts.continues` (`X-Voice-Continues`); a settle is `{ continues }` with no
+  // text. A refused bearer is renewed and the utterance sent again: a refused call was never heard.
   const utterance = async (input, opts) => {
     const audio = input instanceof ArrayBuffer || ArrayBuffer.isView(input);
     const res = await call("POST", "/voice/utterances", {
-      headers: { "Content-Type": audio ? "audio/L16; rate=16000" : "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": audio ? "audio/L16; rate=16000" : "application/json",
+        Accept: "application/json",
+        ...(audio && opts && opts.continues ? { "X-Voice-Continues": opts.continues } : {}),
+      },
       body: /** @type {BodyInit} */ (audio ? input : JSON.stringify(input)),
       signal: opts && opts.signal,
     });

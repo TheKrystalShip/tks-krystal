@@ -59,6 +59,21 @@ describe("assistant client: the voice session's routes", () => {
     expect(init.body).toBe(pcm);
   });
 
+  it("names the utterance a recording carries on, and sends a settle as JSON with no text", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
+    fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u3", heard: "so", became: "pending" }));
+    await client.utterance(new Int16Array([1, 2]).buffer, { continues: "u2" });
+    expect(fetchMock.mock.calls[0][1].headers["X-Voice-Continues"]).toBe("u2");
+    fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u4", heard: "so", became: "pending" }));
+    await client.utterance(new Int16Array([1, 2]).buffer);
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty("X-Voice-Continues");
+    fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u5", heard: "so", became: "settled", turnId: "t1" }));
+    await client.utterance({ continues: "u3" });
+    const init = fetchMock.mock.calls[2][1];
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({ continues: "u3" });
+  });
+
   it("sends text already read as JSON", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u2", heard: "set a timer", became: "turn", turnId: "t1" }));

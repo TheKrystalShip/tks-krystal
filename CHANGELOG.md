@@ -1,5 +1,33 @@
 # Changelog
 
+## [28.5.0]
+
+The voice session cuts its own segments where the assistant judges the end of a turn.
+
+### Added
+- **Segments and settles in the voice session.** When the session answers `endpointing: { stopMs, fallbackMs }`, the
+  microphone is cut at each `stopMs` of silence into a segment that is sent at once while listening goes on. A segment
+  after an utterance the last outcome left open (`pending`, or a turn the assistant may still hold provisional) carries on
+  it, as `X-Voice-Continues`; after `fallbackMs` of quiet the page sends a settle, `{ continues }` with no text, which a
+  provisional turn answers `settled`. A segment is cut at 30 s at the latest. A `pending` outcome shows the words so far;
+  a `settled` one shows nothing. Without `endpointing` the loudness gate and the 600 ms quiet cut whole utterances, and
+  nothing else changes; typed text is always final.
+- **Silero VAD in a worker** (`loadVoiceActivity`, `voiceActivitySupported`): the Silero v6 model on onnxruntime-web's
+  single-threaded wasm judges 512-sample frames, speech at 0.5 and above, non-speech below 0.35, a start after seven
+  speech frames. `createSegmentListener` cuts segments from it and `SEGMENT_LIMITS` holds its numbers. The worker, the
+  model and the wasm are files of the package under `dist/assets/vad/`, with their licences, named by
+  `new URL(..., import.meta.url)` so a site's Vite build emits them beside its own files.
+- **`useVoiceSession`** asks for `endpointing: "harness"` when the browser can run the detector and loads it before opening,
+  so a detector that cannot load asks for none; `endpointing: false` asks for none, and `detector` brings a surface's own.
+  `mic` gains `endpointing`, `activity`, `onQuiet` and `onActivityFailed`; a detector that stops working opens the session
+  again without endpointing.
+- **`useHandsFree`**'s `session` takes `endpointing`, `activity`, `onQuiet` and `onActivityFailed`.
+- **`createAssistantClient`'s `utterance`** takes `opts.continues` for a recording and `continues` in a JSON body; `{ continues }`
+  alone is a settle. `VoiceOutcome.became` includes `pending` and `settled`; `VoiceSession` has `endpointing`.
+
+### Changed
+- The service worker's list leaves out every `.wasm` and `.onnx` file of a build.
+
 ## [28.4.0]
 
 ### Added

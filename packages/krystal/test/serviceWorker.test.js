@@ -281,6 +281,14 @@ describe("the plugin", () => {
     expect(listBuild(dir, ["assets/"])).not.toContain("assets/app-1.js");
   });
 
+  it("leaves out the models and wasm modules a feature fetches when it needs them", () => {
+    put("assets/silero_vad-1.onnx");
+    put("assets/ort-wasm-simd-threaded-2.wasm");
+    expect(listBuild(dir)).not.toContain("assets/silero_vad-1.onnx");
+    expect(listBuild(dir)).not.toContain("assets/ort-wasm-simd-threaded-2.wasm");
+    expect(listBuild(dir)).toContain("assets/app-1.js");
+  });
+
   it("versions the build by its files, so the worker changes exactly when something it serves does", () => {
     const listed = listBuild(dir);
     const before = buildVersion(dir, listed);

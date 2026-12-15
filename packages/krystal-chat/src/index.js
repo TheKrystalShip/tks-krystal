@@ -61,6 +61,8 @@ export { LIMITS as HANDS_FREE_LIMITS, SESSION_LIMITS as VOICE_SESSION_LIMITS, cr
 export { armAudio, createSpokenReply } from "./chat/spokenReply.js";
 export { ChatPresence } from "./chat/ChatPresence.jsx";
 export { useConversationStream } from "./chat/useConversationStream.js";
+export { SEGMENT_LIMITS, createSegmentListener } from "./lib/segmentListener.js";
+export { loadVoiceActivity, voiceActivitySupported } from "./lib/voiceActivity.js";
 export { KEEP_ALIVE_MS, useVoiceSession } from "./chat/useVoiceSession.js";
 export {
   NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
