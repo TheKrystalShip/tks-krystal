@@ -61,7 +61,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   }, []);
 
   // What the person said goes one at a time and in order: an answer to "stop" must not overtake the request before it.
-  const send = React.useCallback((input) => {
+  const send = React.useCallback(/** @param {ArrayBuffer | { text: string, language?: string }} input */ (input) => {
     const run = chain.current.then(async () => {
       if (!client || !heldRef.current.mine) return;
       try {
@@ -176,6 +176,11 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     mine,
     open,
     close,
+    /**
+     * Sends an utterance into the session this surface holds: a recording (16 kHz mono signed 16-bit PCM) or text
+     * already read (`{ text, language? }`, a tapped quick reply or a typed line). In order with the microphone's.
+     */
+    send,
     refresh,
     handleEvent,
     /** What the listener takes: whether the session is open here, and where an utterance goes. */

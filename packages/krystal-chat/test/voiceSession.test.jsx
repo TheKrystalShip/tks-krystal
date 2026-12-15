@@ -61,6 +61,17 @@ describe("useVoiceSession", () => {
     expect(r.client.utterance).not.toHaveBeenCalled();
   });
 
+  it("sends text the page already holds (a tapped reply, a typed line) into the session, in order with the microphone", async () => {
+    const r = rig();
+    await act(async () => { await r.result.current.open({ opener: "button" }); });
+    await act(async () => {
+      r.result.current.mic.onUtterance(new ArrayBuffer(8));
+      await r.result.current.send({ text: "next step" });
+    });
+    expect(r.client.utterance.mock.calls.map(c => c[0] instanceof ArrayBuffer ? "audio" : c[0])).toEqual(["audio", { text: "next step" }]);
+    expect(r.onOutcome).toHaveBeenCalledTimes(2);
+  });
+
   it("offers no session to a client without the voice calls", () => {
     const r = rig({ openVoice: undefined });
     expect(r.result.current.offered).toBe(false);

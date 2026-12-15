@@ -1282,7 +1282,8 @@ The pieces are exports for a surface of its own. `useHandsFree({ client, trigger
 hands each request to `onCommand` as text and returns `{ state, level }`, `level()` being the microphone's loudness now;
 with `session: { open, onUtterance }` it scans for the trigger while `open` is false and hands each utterance, as 16 kHz
 PCM, to `onUtterance` while it is true. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
-holds the session (open, close, keep-alive, the `voice.*` frames through `handleEvent`) and gives the listener its `mic`.
+holds the session (open, close, keep-alive, the `voice.*` frames through `handleEvent`), gives the listener its `mic`,
+and sends what the page already holds as text (a tapped reply, a typed line) through `send({ text })`.
 `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows of three seconds every
 half second of speech, a command captured from the end of the word before the trigger until 600 ms of quiet, eight
 seconds at most); `createUtteranceListener` cuts a session's utterances with the same gate and quiet, up to

@@ -1,5 +1,12 @@
 # Changelog
 
+## [28.4.0]
+
+### Added
+- **`useVoiceSession`'s `send`**: an utterance the page already holds as text (`{ text, language? }`, a tapped quick reply
+  or a typed line) or as a recording, sent into the session in order with the microphone's. The microphone's
+  `onUtterance` takes recordings alone.
+
 ## [28.3.0]
 
 A hands-free voice session in the chat: open it once and talk until it is closed.
