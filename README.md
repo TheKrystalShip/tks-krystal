@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening (`useHandsFree`, `createTriggerListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening and the voice session (`useHandsFree`, `useVoiceSession`, `createTriggerListener`, `createUtteranceListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1262,23 +1262,37 @@ surface.
 A `question` frame is drawn as choices and a field for the person's own words, and the answers go out
 as the next turn's `answers`.
 
-**Hands-free.** Where the assistant's speech can scan (`speech()` answers `scan`), the chat's options
-offer *Hands-free*: the microphone stays open, and a request that opens with one of `triggers` (default
-`"hey assistant, hay assistant"`, a list because the trigger is matched in what the recogniser wrote) is
-sent as the person's message and answered aloud. Listening holds while an answer is being written. A
-voice note is still a draft the person looks at; a hands-free request is sent as heard, because the
-trigger is the person addressing the assistant. The pieces are exports for a surface of its own:
-`useHandsFree({ client, triggers, enabled, paused, onCommand })` hands each request to `onCommand` as
-text and returns `{ state, level }`, `level()` being the microphone's loudness now; `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows
-of three seconds every half second of speech, a command captured from the end of the word before the
-trigger until 600 ms of quiet, eight seconds at most); `matchTrigger`, `triggerInScan` and
-`recoverRequest` find the trigger in a transcript and in a scan's timed words; `openMicrophone(onPcm, onMeter)`
-is the microphone as 16 kHz PCM and, through `onMeter`, its loudness, which `micMeter` reads against the loudest
-moment of the last few seconds. The client's `scan(pcm)` and `say(text, { format })` are `/speech/scan` and
-`/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
+**Hands-free and the voice session.** Where the assistant's speech hears (`speech()` answers `hear`), the chat's options
+offer a *Voice session* switch beside *Hands-free* (which also needs `scan`). *Hands-free* keeps the microphone open for
+a request that opens with one of `triggers` (default `"hey assistant, hay assistant"`, a list because the trigger is
+matched in what the recogniser wrote); it is sent as the person's message and answered aloud, as heard, because the
+trigger is the person addressing the assistant. A voice session is open until the person closes it, by the switch or by
+speaking a close phrase: every utterance goes to the assistant (`client.openVoice`, `utterance`, `voiceAlive`,
+`closeVoice`, `voice`), which says what it became, and the chat acts on that. *stop* stops what the page plays, *repeat*
+reads the last answer again, a line the assistant says is said, a spoken close ends the session, and a command is handed
+to `onVoiceCommand({ name, args })` for the page to carry out. A request, a steer, a question or an answer is a turn the
+chat follows and speaks as any other. The trigger, heard while *Hands-free* is on, opens the session with the request
+as its first utterance; where the assistant offers no session it is sent as a message. The chat keeps the session alive
+every 25 s, moves it to the conversation on screen and ends it when the chat goes away. A surface of the person's that did
+not open it shows the session and the words heard in it, listens to nothing and closes it with the same switch. An
+utterance the assistant refuses is a notice in the conversation, and the session stays open. Listening holds while a
+voice plays; speech over a running turn is the assistant's to steer.
 
-**The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row)
-and while hands-free listening is on, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's accent
+The pieces are exports for a surface of its own. `useHandsFree({ client, triggers, enabled, paused, onCommand, session })`
+hands each request to `onCommand` as text and returns `{ state, level }`, `level()` being the microphone's loudness now;
+with `session: { open, onUtterance }` it scans for the trigger while `open` is false and hands each utterance, as 16 kHz
+PCM, to `onUtterance` while it is true. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
+holds the session (open, close, keep-alive, the `voice.*` frames through `handleEvent`) and gives the listener its `mic`.
+`createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows of three seconds every
+half second of speech, a command captured from the end of the word before the trigger until 600 ms of quiet, eight
+seconds at most); `createUtteranceListener` cuts a session's utterances with the same gate and quiet, up to
+`VOICE_SESSION_LIMITS.maxUtterance`; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
+and in a scan's timed words; `openMicrophone(onPcm, onMeter)` is the microphone as 16 kHz PCM and, through `onMeter`, its
+loudness, which `micMeter` reads against the loudest moment of the last few seconds. The client's `scan(pcm)` and
+`say(text, { format })` are `/speech/scan` and `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
+
+**The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row),
+while hands-free listening is on and while a voice session is open, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's accent
 that moves with the loudness heard, and a shadow hung from the header, drawn over the thread, which does not move. It
 stays between listening and speaking, moving with the microphone while it listens and with the voice while one plays.
 `<ChatPresence active level />` takes whether it is shown and a function returning the loudness now, 0..1, read once

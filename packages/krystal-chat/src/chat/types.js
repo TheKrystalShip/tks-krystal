@@ -1071,6 +1071,35 @@ export {};
  * @typedef {{ text: string }} Transcript
  */
 
+/**
+ * What the person may say beside requests: a name and the phrases that mean it.
+ * @typedef {{ name: string, phrases: string[] }} VoiceCommandInfo
+ */
+/**
+ * An open hands-free session (`PUT /voice`, `voice.opened`).
+ * @typedef {object} VoiceSession
+ * @property {string} sessionId
+ * @property {string} conversationId the conversation every utterance of the session is spoken into
+ * @property {"button" | "trigger"} opener
+ * @property {string} openedAt
+ * @property {boolean} speak
+ * @property {"wav" | "pcm"} [speechFormat]
+ * @property {boolean} acknowledge
+ * @property {VoiceCommandInfo[]} commands
+ */
+/**
+ * What one utterance became (`POST /voice/utterances`, `voice.heard`); `say` is only in the answer to the call.
+ * @typedef {object} VoiceOutcome
+ * @property {string} utteranceId
+ * @property {string} heard the transcript, or the text as sent
+ * @property {"empty" | "close" | "stop" | "repeat" | "cancel" | "command" | "answer" | "unclear" | "question" | "steer" | "turn"} became
+ * @property {string} [turnId]
+ * @property {string} [inputId]
+ * @property {string} [requestId]
+ * @property {{ name: string, args: Record<string, any> }} [command] a page's command to carry out
+ * @property {string} [say] a short line for the client to say
+ */
+
 // ---------- confirmation ----------
 
 /**
@@ -1585,6 +1614,11 @@ export {};
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<ScanResult>} scan a window of at most ten seconds of the same audio, read for what it holds
  * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm", markdown?: boolean }) => Promise<Blob>} say a line in the assistant's voice; `markdown` says the text is a reply as written, which the assistant reduces to speech
+ * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", acknowledge?: boolean }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
+ * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is
+ * @property {() => Promise<null>} [closeVoice] closes the session
+ * @property {() => Promise<null>} [voiceAlive] says the page is still there; sent at least every 30 s while a session is open
+ * @property {(input: ArrayBuffer | ArrayBufferView | { text: string, language?: string }, opts?: CallOptions) => Promise<VoiceOutcome>} [utterance] what the person said, as 16 kHz mono signed 16-bit PCM or as text; answers what it became. An error with `envCode` `voice-closed` says the session is gone
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} deleteConversation

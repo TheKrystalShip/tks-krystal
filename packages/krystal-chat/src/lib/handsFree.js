@@ -17,6 +17,9 @@
 // renders the same way every time is matchable, and a variant seen in practice is added to the list.
 // The trigger is never put in the recogniser's priming, which would make a breath sound like it.
 //
+// In an open voice session nothing is scanned: every utterance is cut from the microphone by the same loudness gate
+// and quiet rule (`createUtteranceListener`) and handed on whole, to the assistant's session.
+//
 // Three layers, so the rules are tested without a microphone or a clock:
 //   matchTrigger(text, triggers)        where a trigger is in a transcript, and what was asked after it
 //   createTriggerListener(options)      the scanning and capturing, fed PCM and told the time
@@ -35,6 +38,13 @@ export const LIMITS = Object.freeze({
   scanStride: 500,
   commandQuiet: 600,
   maxCommand: 8000,
+});
+
+/** The limits of an utterance in a voice session, in milliseconds: the quiet that ends it, its ceiling, and the lead kept before its first loud moment. */
+export const SESSION_LIMITS = Object.freeze({
+  quiet: LIMITS.commandQuiet,
+  maxUtterance: 30000,
+  lead: 300,
 });
 
 /** The loudness (RMS of 16-bit samples) above which a frame counts as somebody talking. */
@@ -259,6 +269,92 @@ export function createTriggerListener({ triggers, scan, onCommand, onState, now 
   };
 }
 
+/**
+ * @typedef {object} UtteranceListenerOptions
+ * @property {(pcm: Int16Array) => void} onUtterance an utterance cut: from just before its first loud moment to the quiet after it
+ * @property {(state: "listening" | "capturing") => void} [onState]
+ * @property {() => number} [now] the clock, in milliseconds
+ * @property {Partial<typeof SESSION_LIMITS>} [limits]
+ */
+
+/**
+ * The cutting of a voice session's utterances from one microphone: an utterance begins at the first loud frame
+ * (with a short lead before it), ends when the speaker has been quiet for `quiet` or at the ceiling, and is handed on
+ * whole. One with less loud audio than a word needs is a click or a breath and is dropped. Feed it PCM with `append`
+ * and call `tick` on a timer so an utterance ends on quiet.
+ * @param {UtteranceListenerOptions} options
+ */
+export function createUtteranceListener({ onUtterance, onState, now = () => Date.now(), limits = {} }) {
+  const L = { ...SESSION_LIMITS, ...limits };
+  const leadSamples = samplesOf(L.lead);
+  const ceiling = samplesOf(L.maxUtterance);
+  let lead = /** @type {Int16Array[]} */ ([]);
+  let leadLength = 0;
+  let chunks = /** @type {Int16Array[]} */ ([]);
+  let length = 0;
+  let voiced = 0;
+  let lastVoicedAt = 0;
+  let capturing = false;
+  let stopped = false;
+
+  const forget = () => {
+    capturing = false;
+    chunks = [];
+    length = 0;
+    voiced = 0;
+    lead = [];
+    leadLength = 0;
+  };
+
+  const finish = () => {
+    const pcm = new Int16Array(length);
+    let at = 0;
+    for (const c of chunks) { pcm.set(c, at); at += c.length; }
+    const heard = voiced;
+    forget();
+    if (onState) onState("listening");
+    if (heard >= samplesOf(MIN_VOICED_MS)) onUtterance(pcm);
+  };
+
+  return {
+    /** Adds 16 kHz mono PCM, as the microphone delivers it. */
+    append(samples) {
+      if (stopped || samples.length === 0) return;
+      const loud = rms(samples) >= VOICED_RMS;
+      if (!capturing) {
+        if (!loud) {
+          lead.push(samples);
+          leadLength += samples.length;
+          while (lead.length > 1 && leadLength - lead[0].length >= leadSamples) leadLength -= /** @type {Int16Array} */ (lead.shift()).length;
+          return;
+        }
+        capturing = true;
+        chunks = lead;
+        length = leadLength;
+        lead = [];
+        leadLength = 0;
+        voiced = 0;
+        if (onState) onState("capturing");
+      }
+      chunks.push(samples);
+      length += samples.length;
+      if (loud) {
+        voiced += samples.length;
+        lastVoicedAt = now();
+      }
+      if (length >= ceiling) finish();
+    },
+    /** Ends an utterance whose speaker has gone quiet. */
+    tick() {
+      if (capturing && now() - lastVoicedAt >= L.quiet) finish();
+    },
+    /** Forgets what was heard so far: what was said while the assistant spoke is not for it. */
+    reset() { forget(); },
+    stop() { stopped = true; },
+    get capturing() { return capturing; },
+  };
+}
+
 /** The quietest peak the microphone's loudness is measured against, so room noise never fills the scale. */
 const MIC_FLOOR = 0.04;
 /** How long a loud moment keeps setting the scale, in seconds. */
@@ -376,22 +472,40 @@ export function ticksOn(before, after) {
  *
  * `level()` is the microphone's loudness now, 0..1, read once per drawn frame by whatever shows it; it
  * reads 0 while listening is paused or the microphone is closed.
+ *
+ * With a `session`, the listener is in one of two modes that `session.open` switches between without
+ * closing the microphone: closed, it scans for the trigger as above; open, it scans nothing and hands each
+ * utterance, cut by the same loudness gate and quiet rule, to `session.onUtterance` as 16 kHz mono signed
+ * 16-bit PCM. The state is `reading` while an utterance's answer is pending.
  * @param {{ client: any, triggers: string | string[], enabled: boolean, paused?: boolean,
- *   onCommand: (text: string) => void }} options
+ *   onCommand: (text: string) => void,
+ *   session?: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void } | null }} options
  * @returns {{ state: HandsFreeState, level: () => number }}
  */
-export function useHandsFree({ client, triggers, enabled, paused = false, onCommand }) {
+export function useHandsFree({ client, triggers, enabled, paused = false, onCommand, session = null }) {
   const [state, setState] = React.useState(/** @type {HandsFreeState} */ ("off"));
   const commandRef = React.useRef(onCommand);
   React.useEffect(() => { commandRef.current = onCommand; }, [onCommand]);
   const pausedRef = React.useRef(paused);
+  const sessionRef = React.useRef(session);
+  sessionRef.current = session;
+  const sessionOpen = !!(session && session.open);
   const listenerRef = React.useRef(/** @type {ReturnType<typeof createTriggerListener> | null} */ (null));
+  const utterancesRef = React.useRef(/** @type {ReturnType<typeof createUtteranceListener> | null} */ (null));
   const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
   const level = React.useCallback(() => (pausedRef.current ? 0 : meterRef.current()), []);
   React.useEffect(() => {
     pausedRef.current = paused;
-    if (paused && listenerRef.current) listenerRef.current.reset();
+    if (paused) {
+      if (listenerRef.current) listenerRef.current.reset();
+      if (utterancesRef.current) utterancesRef.current.reset();
+    }
   }, [paused]);
+  // What was heard in one mode is not carried into the other.
+  React.useEffect(() => {
+    if (listenerRef.current) listenerRef.current.reset();
+    if (utterancesRef.current) utterancesRef.current.reset();
+  }, [sessionOpen]);
   const key = Array.isArray(triggers) ? triggers.join(",") : String(triggers || "");
 
   const lastState = React.useRef(state);
@@ -410,7 +524,8 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       let can = null;
       try { can = await client.speech(); } catch { can = null; }
       if (gone) return;
-      if (!can || !can.scan || !can.hear) { setState("unavailable"); return; }
+      // A session needs only to be heard; scanning for the trigger needs the scan route besides.
+      if (!can || !can.hear || (!can.scan && !sessionRef.current)) { setState("unavailable"); return; }
       client.wakeSpeech().catch(() => {});
       const listener = createTriggerListener({
         triggers: key,
@@ -435,9 +550,30 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
         },
       });
       listenerRef.current = listener;
+      let pending = 0;
+      const utterances = createUtteranceListener({
+        onState: (s) => { if (!gone) setState(s === "listening" && pending > 0 ? "reading" : s); },
+        onUtterance: (pcm) => {
+          const current = sessionRef.current;
+          if (gone || !current || !current.open) return;
+          pending++;
+          setState("reading");
+          Promise.resolve(current.onUtterance(/** @type {ArrayBuffer} */ (pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength))))
+            .catch(() => {})
+            .finally(() => {
+              pending--;
+              if (!gone && pending === 0) setState(utterances.capturing ? "capturing" : "listening");
+            });
+        },
+      });
+      utterancesRef.current = utterances;
       try {
         close = await openMicrophone(
-          (pcm) => { if (!pausedRef.current) listener.append(pcm); },
+          (pcm) => {
+            if (pausedRef.current) return;
+            const current = sessionRef.current;
+            if (current && current.open) utterances.append(pcm); else if (can.scan) listener.append(pcm);
+          },
           (read) => { meterRef.current = read; },
         );
       } catch (e) {
@@ -445,13 +581,15 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
         return;
       }
       if (gone) { close(); return; }
-      timer = setInterval(() => listener.tick(), 100);
+      timer = setInterval(() => { listener.tick(); utterances.tick(); }, 100);
       setState("listening");
     })();
     return () => {
       gone = true;
       if (listenerRef.current) listenerRef.current.stop();
       listenerRef.current = null;
+      if (utterancesRef.current) utterancesRef.current.stop();
+      utterancesRef.current = null;
       if (timer) clearInterval(timer);
       if (close) close();
     };

@@ -57,10 +57,11 @@ export { AssistantPageSlot, AssistantSurface, useAssistantSurface } from "./assi
 export { HANDOFF_MS, askAssistant, openConversation } from "./assistant/assistantAsk.js";
 export { createAssistantClient } from "./lib/assistantClient.js";
 export { HEALTH_INTERVAL_MS, assistantHealthOf, useAssistantStanding } from "./lib/assistantHealth.js";
-export { LIMITS as HANDS_FREE_LIMITS, createTriggerListener, matchTrigger, micMeter, openMicrophone, parseTriggers, recoverRequest, triggerInScan, useHandsFree } from "./lib/handsFree.js";
+export { LIMITS as HANDS_FREE_LIMITS, SESSION_LIMITS as VOICE_SESSION_LIMITS, createTriggerListener, createUtteranceListener, matchTrigger, micMeter, openMicrophone, parseTriggers, recoverRequest, triggerInScan, useHandsFree } from "./lib/handsFree.js";
 export { armAudio, createSpokenReply } from "./chat/spokenReply.js";
 export { ChatPresence } from "./chat/ChatPresence.jsx";
 export { useConversationStream } from "./chat/useConversationStream.js";
+export { KEEP_ALIVE_MS, useVoiceSession } from "./chat/useVoiceSession.js";
 export {
   NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
   proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,

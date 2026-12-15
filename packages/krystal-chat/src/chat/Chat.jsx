@@ -13,6 +13,7 @@ import { createSpokenReply, armAudio } from "./spokenReply.js";
 import { useReadAloud } from "./readAloud.js";
 import { ChatPresence } from "./ChatPresence.jsx";
 import { useHandsFree } from "../lib/handsFree.js";
+import { useVoiceSession } from "./useVoiceSession.js";
 import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
   NEW_CHAT_TITLE, conversationTitle,
@@ -89,6 +90,8 @@ import { useConversationStream } from "./useConversationStream.js";
 //                                    row opens to the text the model read
 //   renderCards(msg, api)          the cards that stand under an answer
 //   turnExtras()                   extra fields the next turn carries (a draft open for review)
+//   onVoiceCommand(command)        carries out one of the agent's spoken commands, `{ name, args }`, that a voice session hands
+//                                    to the page
 //
 // `api` is what those renderers may do to the conversation: `run(msg)` confirms a proposal,
 // `setMessages(updater)` patches the open transcript, `client()` is the open assistant's client.
@@ -397,6 +400,7 @@ function connectionOf(standing, labels) {
  * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards that stand under an answer
  * @param {() => Record<string, any> | null} [props.turnExtras] extra fields the next turn carries (a draft open for review)
  * @param {string | string[]} [props.triggers] what a person says to address the assistant hands-free; several, comma-separated or a list, all equal
+ * @param {(command: { name: string, args: Record<string, any> }) => void} [props.onVoiceCommand] carries out one of the agent's own spoken commands, which a voice session hands to the page (a cooking page's next step, a timer)
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
  * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether a conversation's messages have their row of actions (Fork, Edit, Retry, Copy); every conversation has them, and a site excludes the ones keyed to a room. Fork also needs a client that can fork (`branchConversation`).
  */
@@ -454,7 +458,7 @@ function Chat({
   triggers = "hey assistant, hay assistant",
   // What the empty screen says when there is no assistant to talk to.
   noAssistant = "No assistant is available right now.",
-  renderEntry, renderCallCard, renderCards, turnExtras,
+  renderEntry, renderCallCard, renderCards, turnExtras, onVoiceCommand,
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
   MemoryBodyEditor,
@@ -618,10 +622,6 @@ function Chat({
   const readAloud = useReadAloud({ client: canReadAloud ? hostClient : null, scope: activeId });
   const canHandsFree = !!(hostSpeech && hostSpeech.scan && hostSpeech.hear);
   const handsFreeSendRef = React.useRef((/** @type {string} */ _text) => {});
-  const handsFreeClient = React.useMemo(
-    () => (handsFree && canHandsFree && assistantHost ? clientFor(assistantHost.id) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used
-    [handsFree, canHandsFree, assistantHost && assistantHost.id]);
   // What a message may carry, as this assistant says (`wire-contract.md` §2.2), or null: nothing to
   // attach, and no `+`. A client without the attachment calls, or an assistant that cannot be asked,
   // offers none.
@@ -924,6 +924,11 @@ function Chat({
   const [endedBadly, setEndedBadly] = React.useState(/** @type {Record<string, string>} */ ({}));
   const activeIdRef = React.useRef(activeId);
   activeIdRef.current = activeId;
+  // The voice session is held further down, where what it acts with is in scope; the event stream and the followed turn
+  // reach it through these.
+  const voiceEventRef = React.useRef(/** @type {(evt: any) => boolean} */ (() => false));
+  const voiceRefreshRef = React.useRef(() => {});
+  const voiceMineRef = React.useRef(false);
   const noteTurnStarted = React.useCallback((evt) => {
     setOpenTurns(prev => (prev.some(t => t.turnId === evt.turnId) ? prev : [...prev, {
       turnId: evt.turnId, conversationId: evt.conversationId, prompt: evt.prompt || "",
@@ -950,6 +955,9 @@ function Chat({
 
   const applyAssistantEvent = React.useCallback((evt) => {
     const id = evt.conversationId;
+
+    // ---- the person's hands-free session opened, ended, or heard something, on any surface ----
+    if (voiceEventRef.current(evt)) return;
 
     // ---- a turn opened, or ended, on any surface of the person's ----
     if (evt.type === "turn.started" && evt.turnId) {
@@ -1189,6 +1197,11 @@ function Chat({
     const convId = want.conversationId;
     followRef.current = { turnId: want.turnId, convId, ctrl };
     followedIds.current.add(want.turnId);
+    // A turn a voice session this surface holds opened is spoken as it is written, as one asked for here would be.
+    if (voiceMineRef.current) {
+      if (spokenRef.current) spokenRef.current.stop();
+      spokenRef.current = createSpokenReply({ onIdle: () => setSaying(false) });
+    }
     const began = Date.parse(want.startedAt) || Date.now();
     setConvos(prev => prev.map(c => (c.id !== convId ? c : {
       ...c,
@@ -1206,7 +1219,11 @@ function Chat({
           setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: markRun(c.messages, run) } : c)));
           return;
         }
-        if (ev.type === "audio.delta" || ev.type === "log.gap") return;
+        if (ev.type === "audio.delta") {
+          if (voiceMineRef.current && spokenRef.current) { setSaying(true); spokenRef.current.push(ev); }
+          return;
+        }
+        if (ev.type === "log.gap") return;
         setConvos(prev => prev.map(c =>
           c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
       },
@@ -1351,7 +1368,7 @@ function Chat({
     && typeof liveClient.removeEventSubscription === "function");
 
   const resyncAfterGap = React.useCallback(() => {
-    loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1);
+    loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1); voiceRefreshRef.current();
   }, [loadServerHistory, loadTurns]);
   resyncRef.current = resyncAfterGap;
 
@@ -1822,8 +1839,9 @@ function Chat({
       return;
     }
 
-    // A turn runs on the conversation: the message goes to its inbox, steered into that turn before its next model call.
-    // It shows as a row above the composer until it is delivered, and then as the person's message within the answer.
+    // A turn runs on the conversation: the message goes to its inbox with the default delivery, queued for a turn of its
+    // own after the running one. It shows as a row above the composer, which can send it to the running turn as a steer
+    // instead, until it is delivered.
     if (turnRunningOn(convId)) {
       sendInput(convId, text, carrying.map(a => a.info.id));
       return;
@@ -1859,22 +1877,99 @@ function Chat({
     if (hostId && activeId) clientFor(hostId).cancelInput(activeId, inputId).catch(() => {});
   };
 
-  // A request heard hands-free is sent as the person's message. Listening holds while an answer is
-  // being written and read, so the assistant's own voice is never taken for the person's.
-  handsFreeSendRef.current = (heard) => { if (heard) send(heard); };
+  // The hands-free session. Opened by its button or by the trigger; every utterance in it goes to the assistant, which
+  // says what it became, and the page does what is its own to do: stop what it plays, read the last answer again, say a
+  // line, hand a command to the product. A turn the session opens is followed from the event stream like any turn.
+  const activeMessagesRef = React.useRef(/** @type {any[]} */ ([]));
+  activeMessagesRef.current = active ? active.messages : [];
+  const voiceClient = React.useMemo(
+    () => (hostSpeech && hostSpeech.hear && assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used
+    [hostSpeech && hostSpeech.hear, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+  const sayCount = React.useRef(0);
+  const stopPlayback = () => {
+    if (spokenRef.current) spokenRef.current.stop();
+    readAloud.stop();
+  };
+  // A spoken line has a key of its own, below every message index, so it is never taken for an answer being read.
+  const sayLine = (text) => readAloud.toggle(-(++sayCount.current), text);
+  const repeatAnswer = (turnId) => {
+    const messages = activeMessagesRef.current;
+    const answered = (m) => m.role === "assistant" && !!m.content;
+    let at = -1;
+    for (let i = messages.length - 1; i >= 0 && at < 0; i--) if (answered(messages[i]) && turnId && messages[i].turnId === turnId) at = i;
+    for (let i = messages.length - 1; i >= 0 && at < 0; i--) if (answered(messages[i])) at = i;
+    if (at < 0) return;
+    readAloud.stop();
+    readAloud.toggle(at, messages[at].content);
+  };
+  const actOnVoice = (outcome) => {
+    if (outcome.became === "stop") stopPlayback();
+    else if (outcome.became === "repeat") repeatAnswer(outcome.turnId);
+    else if (outcome.became === "command" && outcome.command && onVoiceCommand) onVoiceCommand(outcome.command);
+    if (outcome.say) sayLine(outcome.say);
+  };
+  // What the person said stands in the transcript as their own message when it became one (a turn, a steer, a
+  // question or an answer); anything else (a command, a stop) is shown as the words heard, on every surface.
+  const showHeard = (outcome) => {
+    if (!outcome.heard || ["turn", "steer", "question", "answer"].includes(outcome.became)) return;
+    const id = activeIdRef.current;
+    if (!id) return;
+    setConvos(prev => prev.map(c => (c.id !== id ? c : {
+      ...c, messages: [...c.messages, { role: "notice", label: "\u201c" + outcome.heard + "\u201d", at: Date.now() }],
+    })));
+  };
+  // An utterance the assistant refused, or could not be reached with, is a notice in the conversation, in the words a
+  // failed send is shown in.
+  const voiceFailed = (e) => {
+    const id = activeIdRef.current;
+    if (!id) return;
+    const why = refusalWords(e, assistantHost);
+    setConvos(prev => prev.map(c => (c.id !== id ? c : { ...c, messages: [...c.messages, { role: "notice", label: why, at: Date.now() }] })));
+  };
+  const prepareVoiceConversation = async () => {
+    if (activeIdRef.current) return activeIdRef.current;
+    const id = uid();
+    activeIdRef.current = id;
+    setConvos(prev => [{ id, title: NEW_CHAT_TITLE, messages: [], created: Date.now(), hostId: assistantHost && assistantHost.id }, ...prev]);
+    setActiveId(id);
+    return id;
+  };
+  const voiceSession = useVoiceSession({
+    client: voiceClient, conversationId: activeId, prepare: prepareVoiceConversation,
+    onOutcome: actOnVoice, onHeard: showHeard, onFailed: voiceFailed,
+  });
+  voiceEventRef.current = voiceSession.handleEvent;
+  voiceRefreshRef.current = voiceSession.refresh;
+  voiceMineRef.current = voiceSession.mine;
+
+  // A request heard hands-free is sent as the person's message, or opens the session when the assistant offers one,
+  // with the request as its first utterance. Listening holds while an answer is being read, so the assistant's own
+  // voice is never taken for the person's.
+  handsFreeSendRef.current = (heard) => {
+    if (!heard) return;
+    if (!voiceSession.offered || voiceSession.mine) { send(heard); return; }
+    voiceSession.open({ opener: "trigger", speak: speakRef.current, text: heard }).then((opened) => { if (!opened) send(heard); });
+  };
+  const handsFreeClient = React.useMemo(
+    () => (((handsFree && canHandsFree) || voiceSession.mine) && assistantHost ? clientFor(assistantHost.id) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used
+    [handsFree, canHandsFree, voiceSession.mine, assistantHost && assistantHost.id]);
   const { state: handsFreeState, level: handsFreeLevel } = useHandsFree({
     client: handsFreeClient,
     triggers,
     enabled: !!handsFreeClient,
-    paused: !!liveTurn || saying,
+    // In a session the page speaks only while a voice plays: a person talking over a running turn is steering it.
+    paused: voiceSession.mine ? (saying || readAloud.speaking) : (!!liveTurn || saying),
     onCommand: (heard) => handsFreeSendRef.current(heard),
+    session: voiceSession.mic,
   });
 
-  // The bubble under the header shows while a voice plays and while hands-free listening is on, and stays
-  // between the two, so a request heard, its answer being written and the answer read aloud are one
+  // The bubble under the header shows while a voice plays, while hands-free listening is on and while a voice session
+  // is open, and stays between them, so a request heard, its answer being written and the answer read aloud are one
   // presence. It moves with the voice while one plays and with the microphone while it listens.
   const voicePlaying = readAloud.speaking || saying;
-  const presenceActive = voicePlaying
+  const presenceActive = voicePlaying || !!voiceSession.session
     || handsFreeState === "listening" || handsFreeState === "capturing" || handsFreeState === "reading";
   const voicePlayingRef = React.useRef(voicePlaying);
   voicePlayingRef.current = voicePlaying;
@@ -1912,6 +2007,16 @@ function Chat({
       setSpeakBlocked(!ready);
     }
     setHandsFree(true);
+  };
+
+  // The session button opens a session, or closes the one that stands, wherever it was opened. Opening is a gesture, so it
+  // arms the audio too: the replies of a session are spoken.
+  const toggleVoiceSession = async () => {
+    if (voiceSession.session) { voiceSession.close(); return; }
+    const ready = speak ? true : await armAudio();
+    setSpeak(ready);
+    setSpeakBlocked(!ready);
+    await voiceSession.open({ opener: "button", speak: ready });
   };
 
   const stop = () => {
@@ -3340,7 +3445,7 @@ function Chat({
                 {assistantHost && (
                   <div className="k-chat-composer__opts">
                     <IconButton ref={optsRef} icon="sliders-horizontal" variant="ghost" size="sm"
-                      label={"Chat options" + ([thinkOn && "Thinking on", speak && "Read aloud on", handsFree && "Hands-free on"]
+                      label={"Chat options" + ([thinkOn && "Thinking on", speak && "Read aloud on", handsFree && "Hands-free on", voiceSession.session && "Voice session on"]
                         .filter(Boolean).map((s, i) => (i ? ", " : ": ") + s).join(""))}
                       title="Chat options"
                       aria-haspopup="dialog" aria-expanded={optsOpen} onClick={() => setOptsOpen(o => !o)} />
@@ -3348,6 +3453,7 @@ function Chat({
                       {thinkOn && <i className="k-chat-composer__dot" />}
                       {speak && <i className="k-chat-composer__dot" />}
                       {handsFree && <i className="k-chat-composer__dot" />}
+                      {voiceSession.session && <i className="k-chat-composer__dot" />}
                     </span>
                   </div>
                 )}
@@ -3450,6 +3556,13 @@ function Chat({
                 <Icon name={handsFreeState === "denied" ? "mic-off" : "audio-lines"} size={14} className="k-chat-menu__icon" />
                 <span className="k-chat-menu__label">Hands-free</span>
                 <Toggle on={handsFree} label="Hands-free" onChange={toggleHandsFree} />
+              </div>
+            )}
+            {voiceSession.offered && (
+              <div className="k-chat-menu__row">
+                <Icon name="audio-waveform" size={14} className="k-chat-menu__icon" />
+                <span className="k-chat-menu__label">Voice session</span>
+                <Toggle on={!!voiceSession.session} label="Voice session" onChange={toggleVoiceSession} />
               </div>
             )}
             {/* Compacting is offered here, beside how full the conversation is, whenever there is a

@@ -447,6 +447,26 @@ function createAssistantClient({ baseUrl, session, agent }) {
     return res.blob();
   };
 
+  // The voice session's routes (`/voice`; authority: `kgsm-docs/reference/assistant-wire-contract.md`, "The voice session").
+  // The assistant's refusal carries a `code`, which is what a caller acts on: `voice-closed` says the session is not open,
+  // as `envCode` on the error. Nothing else is read from a status or a message.
+  const voiceCall = (method, path, body) => json(method, path, body);
+
+  // POST /voice/utterances — what the person said in an open session, as the recording (16 kHz mono signed 16-bit PCM,
+  // an ArrayBuffer) or as text already read (`{ text, language? }`); answered with what it became. A refused bearer is
+  // renewed and the utterance sent again: a refused call was never heard.
+  const utterance = async (input, opts) => {
+    const audio = input instanceof ArrayBuffer || ArrayBuffer.isView(input);
+    const res = await call("POST", "/voice/utterances", {
+      headers: { "Content-Type": audio ? "audio/L16; rate=16000" : "application/json", Accept: "application/json" },
+      body: /** @type {BodyInit} */ (audio ? input : JSON.stringify(input)),
+      signal: opts && opts.signal,
+    });
+    const payload = await payloadOf(res);
+    if (!res.ok) throw failure(res.status, payload);
+    return payload;
+  };
+
   // POST of a file's bytes to `path`, answered with the route's JSON. Sent with XMLHttpRequest, the one browser request
   // that reports how much of its body has gone: `onProgress(sent, total)`. Sent once.
   const uploadBytes = async (path, blob, opts) => {
@@ -543,6 +563,16 @@ function createAssistantClient({ baseUrl, session, agent }) {
     transcribe,
     scan,
     say,
+    // The hands-free session: opened on a conversation (moving the one that stood), read, kept alive (send at least every
+    // 30 s: the assistant ends a session 90 s without contact), closed, and spoken into.
+    openVoice: (body) => voiceCall("PUT", "/voice", body),
+    voice: (opts) => json("GET", "/voice", null, opts).catch((e) => {
+      if (e && (e.envCode === "voice-closed" || e.status === 404)) return null;
+      throw e;
+    }),
+    closeVoice: () => voiceCall("DELETE", "/voice"),
+    voiceAlive: () => voiceCall("POST", "/voice/alive"),
+    utterance,
     conversations: (opts) => json("GET", "/conversations", null, opts).then(listOf("conversations")),
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     deleteConversation: (id) => json("DELETE", "/conversations/" + enc(id)),

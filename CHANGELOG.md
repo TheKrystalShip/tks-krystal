@@ -1,5 +1,30 @@
 # Changelog
 
+## [28.3.0]
+
+A hands-free voice session in the chat: open it once and talk until it is closed.
+
+### Added
+- **The voice session in `Chat`**: a *Voice session* switch beside *Hands-free* in the chat's options, offered where the
+  assistant hears. Open, every utterance the microphone cuts (the loudness gate and the quiet that ends a trigger's
+  request, with a ceiling of 30 s) goes to the assistant, which says what it became; a request spoken after the trigger
+  while *Hands-free* is on opens the session and is its first utterance, and where the assistant offers no session it is
+  sent as a message as before. The page acts on the outcome: *stop* stops what it plays, *repeat* reads the last answer
+  again, a line the assistant says is said, a command is handed to **`onVoiceCommand({ name, args })`**, a spoken close
+  ends the session. A turn the session opens is followed like any other, shown and spoken. The session keeps alive
+  every 25 s, moves with the conversation on screen, and ends when the chat goes away. Another surface of the person's
+  shows the session and the words heard in it from `voice.opened`, `voice.heard` and `voice.closed`, listens to nothing,
+  and closes it with the same switch. The presence bubble shows while a session is open.
+- **`createAssistantClient`** gains `openVoice`, `voice`, `closeVoice`, `voiceAlive` and `utterance` (audio as 16 kHz mono
+  signed 16-bit PCM, or text); an error that says the session is gone carries `envCode: "voice-closed"`.
+- **`useHandsFree`** takes an optional `session` (`{ open, onUtterance }`): closed it scans for the trigger as before, open
+  it scans nothing and hands each utterance on. Without it nothing changes. `createUtteranceListener`,
+  `VOICE_SESSION_LIMITS` and `useVoiceSession` are exported.
+
+### Fixed
+- A comment in the chat's send path said a message sent while a turn runs is steered into it; it is queued, and the inbox
+  row offers the steer.
+
 ## [28.2.0]
 
 A call's card stands in the call's row of the Activity list, with the raw result one press away.
