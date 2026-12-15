@@ -10,10 +10,9 @@ import { loadVoiceActivity, voiceActivitySupported } from "../lib/voiceActivity.
 // what the person's other surfaces do with the session (`voice.opened`, `voice.closed`, `voice.heard`) in step.
 //
 // Where the assistant judges the end of a turn (the session answers `endpointing`), the microphone hands over segments,
-// each at a short pause, and one utterance may be several: while one is open (the last outcome was `pending`, or
-// opened a turn the assistant may still hold provisional), the next segment goes with `continues: <utteranceId>`, and
-// when the person stays quiet the page sends a settle. The outcome has no field that says a turn is provisional, so a
-// turn opened under endpointing is taken as open until a settle names it: a final one answers `empty`.
+// each at a short pause, and one utterance may be several: an utterance is open only while the last outcome says
+// `provisional`; then the next segment goes with `continues: <utteranceId>`, and when the person stays quiet the page
+// sends a settle. An outcome that is not provisional is final: no settle and no `continues` follow it.
 //
 // A session is MINE when this surface opened it: only it holds the microphone and sends the keep-alive. One a
 // different surface opened is shown, and the exchange in it, but never listened to from here, so two microphones
@@ -27,10 +26,6 @@ const SEEN = 200;
 
 // The voice detector a session judging its own speech listens with: whether this browser can run it, and the loading of it.
 const DETECTOR = { supported: voiceActivitySupported, load: loadVoiceActivity };
-
-// What a segment or a settle's outcome does to the utterance that is open.
-const HOLDS = new Set(["pending", "turn", "question", "steer"]);
-const ENDS = new Set(["settled", "stop", "cancel", "close"]);
 
 const closedBy = (e) => !!(e && e.envCode === "voice-closed");
 // A frame carries its payload flat, as the turn frames do; a nested `session` or `outcome` is read as well.
@@ -61,6 +56,9 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   const callbacks = React.useRef({ prepare, onOutcome, onHeard, onFailed });
   callbacks.current = { prepare, onOutcome, onHeard, onFailed };
   const ownId = React.useRef(/** @type {string | null} */ (null));
+  // The session this surface itself replaced by opening another (a move, or going on without the detector): its
+  // `voice.closed` is the end of what was replaced, not of the session now held.
+  const replacedId = React.useRef(/** @type {string | null} */ (null));
   const seen = React.useRef(/** @type {string[]} */ ([]));
   const chain = React.useRef(/** @type {Promise<unknown>} */ (Promise.resolve()));
   // The utterance a segment or a settle carries on, while one is open.
@@ -100,11 +98,10 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     if (outcome.became !== "empty" && outcome.became !== "settled" && callbacks.current.onHeard) callbacks.current.onHeard(outcome);
   }, []);
 
-  // What an outcome did to the open utterance. A settle's outcome closes it, whatever it became.
-  const track = (outcome, settle) => {
+  // What an outcome did to the open utterance: it is open while the assistant says the outcome is provisional.
+  const track = (outcome) => {
     const judging = !!(heldRef.current.session && heldRef.current.session.endpointing);
-    if (settle || ENDS.has(outcome.became) || !judging) openUtterance.current = null;
-    else if (HOLDS.has(outcome.became)) openUtterance.current = outcome.utteranceId;
+    openUtterance.current = judging && outcome.provisional === true ? outcome.utteranceId : null;
   };
 
   // What the person said goes one at a time and in order: an answer to "stop" must not overtake the request before it.
@@ -125,9 +122,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
         const body = settle ? { continues } : input;
         const outcome = !text && continues ? await client.utterance(body, { continues }) : await client.utterance(body);
         if (!outcome) return;
-        track(outcome, settle);
-        // Text is complete: whatever was open is finished by it, and the turn it opens is final.
-        if (text) openUtterance.current = null;
+        track(outcome);
         if (outcome.became === "close") end();
         heard(outcome);
         callbacks.current.onOutcome(outcome);
@@ -202,6 +197,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     } else if (evt.type === "voice.closed") {
       const current = heldRef.current.session;
       // A close that names another session than the one standing is the end of an earlier one.
+      if (evt.sessionId && evt.sessionId === replacedId.current) return true;
       if (!evt.sessionId || !current || evt.sessionId === current.sessionId) end();
     } else if (evt.type === "voice.heard") {
       heard(outcomeOf(evt));
@@ -224,6 +220,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     ? held.session : null;
   React.useEffect(() => {
     if (!movedFrom || !client) return;
+    replacedId.current = movedFrom.sessionId;
     client.openVoice({
       conversationId, opener: movedFrom.opener, speak: movedFrom.speak, acknowledge: movedFrom.acknowledge,
       ...(movedFrom.speechFormat ? { speechFormat: movedFrom.speechFormat } : {}),
@@ -255,6 +252,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     dropActivity();
     openUtterance.current = null;
     const { session: was } = current;
+    replacedId.current = was.sessionId;
     client.openVoice({
       conversationId: was.conversationId, opener: was.opener, speak: was.speak, acknowledge: was.acknowledge,
       ...(was.speechFormat ? { speechFormat: was.speechFormat } : {}),

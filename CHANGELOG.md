@@ -1,5 +1,17 @@
 # Changelog
 
+## [28.6.0]
+
+The voice session settles only what the assistant says is open.
+
+### Changed
+- **`useVoiceSession`** takes an utterance as open only while the newest outcome says `provisional`. It sends a settle, and
+  `X-Voice-Continues` on the next segment, only then; a final turn is followed by neither. The guess that every `turn`,
+  `question` or `steer` was open, and the settle after each one that the assistant answered `empty`, are gone.
+  `VoiceOutcome` has `provisional`.
+- **`useVoiceSession`** ignores the `voice.closed` of a session this surface replaced itself (a move, or going on without the
+  detector), so the session that took its place is not ended by it.
+
 ## [28.5.0]
 
 The voice session cuts its own segments where the assistant judges the end of a turn.

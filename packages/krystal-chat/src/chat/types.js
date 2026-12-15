@@ -1099,6 +1099,7 @@ export {};
  * @property {string} [requestId]
  * @property {{ name: string, args: Record<string, any> }} [command] a page's command to carry out
  * @property {string} [say] a short line for the client to say
+ * @property {boolean} [provisional] the utterance is still open: a settle, or a segment that continues it, is expected; absent when final
  */
 
 // ---------- confirmation ----------

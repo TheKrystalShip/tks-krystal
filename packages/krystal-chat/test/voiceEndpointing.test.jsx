@@ -80,7 +80,7 @@ describe("useVoiceSession with endpointing", () => {
   });
 
   it("sends a segment that follows a pending one with the utterance it carries on, and shows the words so far", async () => {
-    const r = rig({ answers: [outcome("u1", "pending", { heard: "pause the" }), outcome("u2", "turn", { heard: "pause the factorio server", turnId: "t1" })] });
+    const r = rig({ answers: [outcome("u1", "pending", { heard: "pause the", provisional: true }), outcome("u2", "turn", { heard: "pause the factorio server", turnId: "t1" })] });
     await act(async () => { await r.result.current.open({ opener: "button" }); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
@@ -88,8 +88,8 @@ describe("useVoiceSession with endpointing", () => {
     expect(r.onHeard.mock.calls.map(([o]) => o.became)).toEqual(["pending", "turn"]);
   });
 
-  it("carries on a turn the assistant opened, and settles it when the person stays quiet", async () => {
-    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1" }), outcome("u2", "settled", { turnId: "t1" })] });
+  it("carries on a provisional turn the assistant opened, and settles it when the person stays quiet", async () => {
+    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1", provisional: true }), outcome("u2", "settled", { turnId: "t1" })] });
     await act(async () => { await r.result.current.open({ opener: "button" }); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.mic.onQuiet(); });
@@ -103,8 +103,30 @@ describe("useVoiceSession with endpointing", () => {
     expect(sent(r)[2]).toEqual({ audio: true });
   });
 
+  it("sends no settle and no continuation after an outcome that is final, a turn opened by a verdict that was not provisional included", async () => {
+    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1" }), outcome("u2", "question", { turnId: "t2" }), outcome("u3", "steer", { turnId: "t2" })] });
+    await act(async () => { await r.result.current.open({ opener: "button" }); });
+    await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+    await act(async () => { await r.result.current.mic.onQuiet(); });
+    await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+    await act(async () => { await r.result.current.mic.onQuiet(); });
+    await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+    await act(async () => { await r.result.current.mic.onQuiet(); });
+    expect(sent(r)).toEqual([{ audio: true }, { audio: true }, { audio: true }]);
+  });
+
+  it("follows each outcome's own word: a steer into a provisional turn stays open, a settle's answer closes it", async () => {
+    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1", provisional: true }), outcome("u2", "steer", { turnId: "t1", provisional: true }), outcome("u3", "settled", { turnId: "t1" })] });
+    await act(async () => { await r.result.current.open({ opener: "button" }); });
+    await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+    await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+    await act(async () => { await r.result.current.mic.onQuiet(); });
+    await act(async () => { await r.result.current.mic.onQuiet(); });
+    expect(sent(r)).toEqual([{ audio: true }, { audio: true, continues: "u1" }, { continues: "u2" }]);
+  });
+
   it("settles a pending utterance, and sends nothing when none is open", async () => {
-    const r = rig({ answers: [outcome("u1", "pending"), outcome("u2", "turn", { turnId: "t1" })] });
+    const r = rig({ answers: [outcome("u1", "pending", { provisional: true }), outcome("u2", "turn", { turnId: "t1" })] });
     await act(async () => { await r.result.current.open({ opener: "button" }); });
     await act(async () => { await r.result.current.mic.onQuiet(); });
     expect(r.client.utterance).not.toHaveBeenCalled();
@@ -116,17 +138,17 @@ describe("useVoiceSession with endpointing", () => {
   });
 
   it("keeps the utterance open through a segment that adds nothing, and ends it on stop", async () => {
-    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1" }), outcome("u2", "empty"), outcome("u3", "stop", { turnId: "t1" })] });
+    const r = rig({ answers: [outcome("u1", "turn", { turnId: "t1", provisional: true }), outcome("u2", "empty", { provisional: true }), outcome("u3", "stop", { turnId: "t1" })] });
     await act(async () => { await r.result.current.open({ opener: "button" }); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
-    expect(sent(r).map((s) => s.continues)).toEqual([undefined, "u1", "u1", undefined]);
+    expect(sent(r).map((s) => s.continues)).toEqual([undefined, "u1", "u2", undefined]);
   });
 
   it("sends typed text as it always did: complete, with no continuation, and it ends what was open", async () => {
-    const r = rig({ answers: [outcome("u1", "pending"), outcome("u2", "turn", { turnId: "t1" }), outcome("u3", "turn", { turnId: "t2" })] });
+    const r = rig({ answers: [outcome("u1", "pending", { provisional: true }), outcome("u2", "turn", { turnId: "t1" }), outcome("u3", "turn", { turnId: "t2" })] });
     await act(async () => { await r.result.current.open({ opener: "button" }); });
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { await r.result.current.send({ text: "next step" }); });
@@ -157,6 +179,18 @@ describe("useVoiceSession with endpointing", () => {
     expect(r.result.current.mic.activity).toBeNull();
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     expect(sent(r)[1]).toEqual({ audio: true });
+  });
+
+  it("keeps the session it opened in place of one when the closing of the replaced one is told", async () => {
+    let opened = 0;
+    const r = rig({ openAnswer: (body) => session({ sessionId: "vs" + ++opened, ...(body.endpointing ? {} : { endpointing: undefined }) }) });
+    await act(async () => { await r.result.current.open({ opener: "button" }); });
+    await act(async () => { r.result.current.mic.onActivityFailed(); });
+    await act(async () => { r.result.current.handleEvent({ type: "voice.closed", sessionId: "vs1", reason: "moved" }); });
+    expect(r.result.current.mine).toBe(true);
+    expect(r.result.current.session.sessionId).toBe("vs2");
+    await act(async () => { r.result.current.handleEvent({ type: "voice.closed", sessionId: "vs2", reason: "button" }); });
+    expect(r.result.current.mine).toBe(false);
   });
 
   it("lets the detector go when the session ends", async () => {
