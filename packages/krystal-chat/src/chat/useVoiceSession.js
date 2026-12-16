@@ -151,7 +151,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     let activity = await loadActivity();
     try {
       const id = await callbacks.current.prepare();
-      session = await client.openVoice({ conversationId: id, opener: "button", speak: !!speak, acknowledge: true, ...(activity ? { endpointing: "harness" } : {}) });
+      session = await client.openVoice({ conversationId: id, opener: "button", speak: !!speak, ...(activity ? { endpointing: "harness" } : {}) });
     } catch {
       if (activity) activity.close();
       return false;
@@ -223,7 +223,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     if (!movedFrom || !client) return;
     replacedId.current = movedFrom.sessionId;
     client.openVoice({
-      conversationId, opener: movedFrom.opener, speak: movedFrom.speak, acknowledge: movedFrom.acknowledge,
+      conversationId, opener: movedFrom.opener, speak: movedFrom.speak,
       ...(movedFrom.speechFormat ? { speechFormat: movedFrom.speechFormat } : {}),
       ...(movedFrom.endpointing && activityRef.current ? { endpointing: "harness" } : {}),
     }).then(
@@ -255,7 +255,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     const { session: was } = current;
     replacedId.current = was.sessionId;
     client.openVoice({
-      conversationId: was.conversationId, opener: was.opener, speak: was.speak, acknowledge: was.acknowledge,
+      conversationId: was.conversationId, opener: was.opener, speak: was.speak,
       ...(was.speechFormat ? { speechFormat: was.speechFormat } : {}),
     }).then(
       (session) => {

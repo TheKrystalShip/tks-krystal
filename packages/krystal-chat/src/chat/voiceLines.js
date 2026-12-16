@@ -1,6 +1,6 @@
 // voiceLines.js — the lines a voice session that does not speak shows as text.
 //
-// A line the assistant would have said (an acknowledgement, a re-ask) is a message in the thread when the session is
+// A line the assistant would have said (a re-ask, a close's confirmation) is a message in the thread when the session is
 // silent. The assistant's record holds turns and not these lines, so a conversation read again from it keeps the lines
 // this surface showed, each in its place by time.
 

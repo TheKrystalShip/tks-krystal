@@ -11,7 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const session = { sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z", speak: true, speechFormat: "wav", acknowledge: true, commands: [] };
+const session = { sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z", speak: true, speechFormat: "wav", commands: [] };
 
 describe("assistant client: the voice session's routes", () => {
   it("opens the session with PUT /voice and reads it with GET /voice", async () => {

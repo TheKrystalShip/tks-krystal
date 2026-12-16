@@ -4,7 +4,7 @@ import { KEEP_ALIVE_MS, useVoiceSession } from "../src/chat/useVoiceSession.js";
 
 const session = (extra = {}) => ({
   sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z",
-  speak: true, speechFormat: "wav", acknowledge: true, commands: [], ...extra,
+  speak: true, speechFormat: "wav", commands: [], ...extra,
 });
 const closed = () => Object.assign(new Error("voice-closed"), { status: 409, envCode: "voice-closed" });
 
@@ -31,13 +31,13 @@ afterEach(() => { vi.useRealTimers(); });
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 
 describe("useVoiceSession", () => {
-  it("opens by the button on the conversation the page names, asking for speech and the acknowledgement", async () => {
+  it("opens by the button on the conversation the page names, asking for speech", async () => {
     const r = rig();
     await settle();
     let opened;
     await act(async () => { opened = await r.result.current.open({ opener: "button", speak: true }); });
     expect(opened).toBe(true);
-    expect(r.client.openVoice).toHaveBeenCalledWith({ conversationId: "c1", opener: "button", speak: true, acknowledge: true });
+    expect(r.client.openVoice).toHaveBeenCalledWith({ conversationId: "c1", opener: "button", speak: true });
     expect(r.result.current.session.sessionId).toBe("s1");
     expect(r.result.current.mine).toBe(true);
     expect(r.result.current.mic.open).toBe(true);

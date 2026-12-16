@@ -11,7 +11,7 @@ const quiet = (ms) => new Int16Array((ms * RATE) / 1000);
 const ENDPOINTING = { stopMs: 200, fallbackMs: 2000 };
 const session = (extra = {}) => ({
   sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z",
-  speak: true, acknowledge: true, commands: [], endpointing: ENDPOINTING, ...extra,
+  speak: true, commands: [], endpointing: ENDPOINTING, ...extra,
 });
 
 // A detector that reads loudness as a probability.
@@ -53,7 +53,7 @@ describe("useVoiceSession with endpointing", () => {
     const r = rig();
     await act(async () => { await r.result.current.open({ opener: "button", speak: true }); });
     expect(r.detector.load).toHaveBeenCalledTimes(1);
-    expect(r.client.openVoice).toHaveBeenCalledWith({ conversationId: "c1", opener: "button", speak: true, acknowledge: true, endpointing: "harness" });
+    expect(r.client.openVoice).toHaveBeenCalledWith({ conversationId: "c1", opener: "button", speak: true, endpointing: "harness" });
     expect(r.result.current.mic.endpointing).toEqual(ENDPOINTING);
     expect(r.result.current.mic.activity).toBe(r.activity);
   });
@@ -173,7 +173,7 @@ describe("useVoiceSession with endpointing", () => {
     await act(async () => { await r.result.current.mic.onUtterance(pcm()); });
     await act(async () => { r.result.current.mic.onActivityFailed(); });
     expect(r.client.openVoice).toHaveBeenCalledTimes(2);
-    expect(r.client.openVoice.mock.calls[1][0]).toEqual({ conversationId: "c1", opener: "button", speak: true, acknowledge: true });
+    expect(r.client.openVoice.mock.calls[1][0]).toEqual({ conversationId: "c1", opener: "button", speak: true });
     expect(r.activity.close).toHaveBeenCalled();
     expect(r.result.current.mic.endpointing).toBeNull();
     expect(r.result.current.mic.activity).toBeNull();

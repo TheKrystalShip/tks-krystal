@@ -17,7 +17,7 @@ beforeEach(() => { listener = null; });
 
 const session = (extra = {}) => ({
   sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z",
-  speak: false, speechFormat: "wav", acknowledge: true, commands: [], ...extra,
+  speak: false, speechFormat: "wav", commands: [], ...extra,
 });
 
 // An assistant that hears and speaks, and offers the voice session. `say` never answers, so nothing plays.
@@ -120,7 +120,7 @@ describe("Chat's voice session", () => {
     const c = client();
     const { container } = draw(c);
     await choose("We both talk");
-    await waitFor(() => expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c1", opener: "button", speak: true, acknowledge: true })));
+    await waitFor(() => expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c1", opener: "button", speak: true })));
     await waitFor(() => expect(bar()).not.toBeNull());
     expect(screen.getByRole("status").textContent).toBe("Listening");
     expect(listener.session.open).toBe(true);

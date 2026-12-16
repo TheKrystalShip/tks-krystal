@@ -1,5 +1,11 @@
 # Changelog
 
+## [29.0.3]
+
+### Changed
+- A hands-free session opens without asking the assistant for a spoken acknowledgement; the assistant says no line when a
+  turn opens, only a re-ask or a close's confirmation. `openVoice` takes no `acknowledge`, and `VoiceSession` has none.
+
 ## [29.0.2]
 
 ### Fixed

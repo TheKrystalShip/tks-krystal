@@ -1078,7 +1078,6 @@ export {};
  * @property {string} openedAt
  * @property {boolean} speak
  * @property {"wav" | "pcm"} [speechFormat]
- * @property {boolean} acknowledge
  * @property {VoiceCommandInfo[]} commands
  * @property {{ stopMs: number, fallbackMs: number }} [endpointing] present when the assistant judges where a turn ends: the page sends segments cut after `stopMs` of silence, and a settle after `fallbackMs` of quiet
  */
@@ -1602,7 +1601,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM
  * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm", markdown?: boolean }) => Promise<Blob>} say a line in the assistant's voice; `markdown` says the text is a reply as written, which the assistant reduces to speech
- * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", acknowledge?: boolean, endpointing?: "harness" }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
+ * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", endpointing?: "harness" }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
  * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is
  * @property {() => Promise<null>} [closeVoice] closes the session
  * @property {() => Promise<null>} [voiceAlive] says the page is still there; sent at least every 30 s while a session is open
