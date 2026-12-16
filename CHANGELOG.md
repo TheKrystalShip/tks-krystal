@@ -1,5 +1,12 @@
 # Changelog
 
+## [29.0.1]
+
+### Fixed
+- The voice bar fills the composer's box, with its buttons at the end of the bar.
+- The options menu closes once a choice of who talks is made, so it is never left open over the voice bar that replaces its
+  button.
+
 ## [29.0.0]
 
 The chat's voice controls are one choice, *Who talks*, and the composer becomes a voice bar while a session listens.

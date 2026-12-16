@@ -1989,6 +1989,8 @@ function Chat({
   // microphone and the audio, so the audio context is created and resumed here, in the press.
   const chooseWho = async (next) => {
     setWho(next);
+    // The choice is made: the menu is done, and its button may be replaced by the voice bar.
+    setOptsOpen(false);
     const loud = assistantTalks(next);
     const ready = loud ? await armAudio() : true;
     setSpeakBlocked(loud && !ready);

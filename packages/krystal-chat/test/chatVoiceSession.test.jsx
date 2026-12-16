@@ -100,10 +100,17 @@ describe("Chat's options for who talks", () => {
     await waitFor(() => expect(screen.getByRole("radio", { name: "We both talk" }).disabled).toBe(true));
   });
 
+  it("close once a choice is made", async () => {
+    draw(client());
+    await choose("I talk, you type");
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "We both type" })).toBeNull());
+  });
+
   it("keep the choice for the person", async () => {
     draw(client());
     await choose("I type, you talk");
     expect(localStorage.getItem("krystal:chat:who-talks:p")).toBe("you-talk");
+    await openOptions();
     expect(screen.getByRole("radio", { name: "I type, you talk" }).getAttribute("aria-checked")).toBe("true");
   });
 });
@@ -171,6 +178,7 @@ describe("Chat's voice session", () => {
     draw(c);
     await choose("We both talk");
     await waitFor(() => expect(bar()).not.toBeNull());
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Type" })); });
     await choose("We both type");
     expect(c.closeVoice).toHaveBeenCalledTimes(1);
     expect(bar()).toBeNull();
