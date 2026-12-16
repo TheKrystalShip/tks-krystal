@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createChatAudio, LOUD } from "../src/chat/chatAudio.js";
 
 // A context whose analyser reports `samples`, and whose clock a test moves.
@@ -10,7 +10,36 @@ function fakeContext(state = "running") {
     samples: [],
     analysers: [],
     resumed: 0,
+    suspended: 0,
+    gains: [],
+    sources: [],
     resume() { ctx.resumed++; ctx.state = "running"; return Promise.resolve(); },
+    suspend() { ctx.suspended++; ctx.state = "suspended"; return Promise.resolve(); },
+    // A gain whose schedule is a record: what it was told, and the value it holds now.
+    createGain() {
+      const calls = [];
+      const param = {
+        value: 1,
+        calls,
+        cancelScheduledValues(at) { calls.push(["cancel", at]); },
+        setValueAtTime(v, at) { calls.push(["set", v, at]); param.value = v; },
+        linearRampToValueAtTime(v, at) { calls.push(["ramp", v, at]); param.value = v; },
+      };
+      const node = { gain: param, connected: null, connect(to) { node.connected = to; } };
+      ctx.gains.push(node);
+      return node;
+    },
+    decodeAudioData: async () => ({ duration: 1 }),
+    createBufferSource() {
+      const node = {
+        buffer: null, connected: null, started: false, stopped: false, onended: null,
+        connect(to) { node.connected = to; },
+        start() { node.started = true; },
+        stop() { node.stopped = true; if (node.onended) node.onended(); },
+      };
+      ctx.sources.push(node);
+      return node;
+    },
     createAnalyser() {
       const node = {
         fftSize: 0,
@@ -62,8 +91,11 @@ describe("the chat's audio graph", () => {
     expect(audio.route(source)).toBe(true);
     audio.route({ connect: (to) => seen.push(to) });
     expect(ctx.analysers).toHaveLength(1);
-    expect(seen[0]).toBe(ctx.analysers[0]);
-    expect(seen[1]).toBe(ctx.analysers[0]);
+    // Every source meets one gain, which feeds the meter, which feeds the speakers.
+    expect(ctx.gains).toHaveLength(1);
+    expect(seen[0]).toBe(ctx.gains[0]);
+    expect(seen[1]).toBe(ctx.gains[0]);
+    expect(ctx.gains[0].connected).toBe(ctx.analysers[0]);
     expect(ctx.analysers[0].connected).toBe(ctx.destination);
   });
 
@@ -91,6 +123,105 @@ describe("the chat's audio graph", () => {
     expect(await audio.arm()).toBe(false);
     expect(audio.route({ connect() { throw new Error("connected"); } })).toBe(false);
     expect(audio.level()).toBe(0);
+  });
+});
+
+describe("the chat's playback control", () => {
+  const rig = (state = "running") => {
+    const ctx = fakeContext(state);
+    const audio = createChatAudio({ create: () => ctx });
+    audio.route({ connect() {} });
+    return { ctx, audio, gain: () => ctx.gains[0].gain };
+  };
+  const lastRamp = (gain) => [...gain.calls].reverse().find((c) => c[0] === "ramp");
+
+  it("ducks to a fifth over about 80 ms, and restores to full over about 300 ms", () => {
+    const { audio, gain, ctx } = rig();
+    ctx.currentTime = 10;
+    audio.duck();
+    expect(audio.yielded).toBe("ducked");
+    expect(lastRamp(gain())).toEqual(["ramp", 0.2, 10.08]);
+    ctx.currentTime = 11;
+    audio.restore();
+    expect(audio.yielded).toBe("normal");
+    const [, to, at] = lastRamp(gain());
+    expect(to).toBe(1);
+    expect(at).toBeCloseTo(11.3, 5);
+  });
+
+  it("starts a ramp from where the gain stands, dropping the one before it", () => {
+    const { audio, gain, ctx } = rig();
+    audio.duck();
+    gain().value = 0.6;
+    ctx.currentTime = 0.04;
+    audio.restore();
+    const calls = gain().calls.slice(-3);
+    expect(calls[0]).toEqual(["cancel", 0.04]);
+    expect(calls[1]).toEqual(["set", 0.6, 0.04]);
+    expect(calls[2][0]).toBe("ramp");
+  });
+
+  it("pauses by suspending the context and resumes it, and does not wake a paused context for a piece", async () => {
+    const { audio, ctx } = rig();
+    await audio.pause();
+    expect(ctx.state).toBe("suspended");
+    expect(audio.yielded).toBe("paused");
+    await audio.ready();
+    expect(ctx.resumed).toBe(0);
+    await audio.resume();
+    expect(ctx.state).toBe("running");
+    expect(audio.yielded).toBe("normal");
+  });
+
+  it("counts a registered voice as playing while it is active, and stops it", () => {
+    const { audio } = rig();
+    let active = true;
+    let stops = 0;
+    const off = audio.register({ stop: () => { stops++; active = false; }, active: () => active });
+    expect(audio.playing()).toBe(true);
+    audio.stop();
+    expect(stops).toBe(1);
+    expect(audio.playing()).toBe(false);
+    off();
+  });
+
+  it("makes the graph whole when it stops: full gain, running", async () => {
+    const { audio, gain, ctx } = rig();
+    audio.duck();
+    await audio.pause();
+    audio.stop();
+    expect(gain().value).toBe(1);
+    expect(audio.yielded).toBe("normal");
+    await Promise.resolve();
+    expect(ctx.state).toBe("running");
+  });
+
+  it("plays a clip through the graph, resolving when it ends, and ends it on stop", async () => {
+    const { audio, ctx } = rig();
+    let done = false;
+    const played = audio.playClip(new ArrayBuffer(8)).then(() => { done = true; });
+    await vi.waitFor(() => expect(ctx.sources).toHaveLength(1));
+    expect(ctx.sources[0].started).toBe(true);
+    expect(ctx.sources[0].connected).toBe(ctx.gains[0]);
+    expect(audio.playing()).toBe(true);
+    await Promise.resolve();
+    expect(done).toBe(false);
+    audio.stop();
+    await played;
+    expect(ctx.sources[0].stopped).toBe(true);
+    expect(audio.playing()).toBe(false);
+  });
+
+  it("ends the clip before when another starts", async () => {
+    const { audio, ctx } = rig();
+    const first = audio.playClip(new ArrayBuffer(8));
+    await vi.waitFor(() => expect(ctx.sources).toHaveLength(1));
+    const second = audio.playClip(new ArrayBuffer(8));
+    await first;
+    expect(ctx.sources[0].stopped).toBe(true);
+    await vi.waitFor(() => expect(ctx.sources).toHaveLength(2));
+    audio.stopClip();
+    await second;
   });
 });
 

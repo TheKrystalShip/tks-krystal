@@ -95,7 +95,7 @@ beforeEach(() => {
   vi.stubGlobal("AudioContext", FakeContext);
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: () => Promise.resolve({ getTracks: () => [mic] }) },
+    value: { getUserMedia: () => Promise.resolve({ getTracks: () => [mic], getAudioTracks: () => [{ getSettings: () => ({ echoCancellation: false }) }] }) },
   });
   vi.useFakeTimers();
 });

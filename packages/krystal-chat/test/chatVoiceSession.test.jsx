@@ -7,7 +7,7 @@ import { conversationsKey } from "../src/chat/conversation.js";
 let listener;
 vi.mock("../src/lib/handsFree.js", async (original) => ({
   ...(await original()),
-  useHandsFree: (options) => { listener = options; return { state: options.client ? "listening" : "off", level: () => 0 }; },
+  useHandsFree: (options) => { listener = options; return { state: options.client ? "listening" : "off", level: () => 0, echoCancelled: false }; },
 }));
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
@@ -261,5 +261,106 @@ describe("Chat's voice session", () => {
       await openOptions();
       await waitFor(() => expect(on()).toBe(true));
     });
+  });
+});
+
+describe("Chat's voice session, talked over", () => {
+  // A voice that plays, as the graph sees it, and the graph's controls as a record.
+  let voice;
+  let calls;
+  beforeEach(async () => {
+    const { chatAudio } = await import("../src/chat/chatAudio.js");
+    calls = [];
+    voice = { active: true, stop: vi.fn(() => { voice.active = false; }) };
+    const off = chatAudio.register({ stop: voice.stop, active: () => voice.active });
+    for (const name of ["duck", "restore", "pause", "resume"]) vi.spyOn(chatAudio, name).mockImplementation(() => { calls.push(name); });
+    vi.spyOn(chatAudio, "stop").mockImplementation(() => { calls.push("stop"); voice.stop(); });
+    voice.off = off;
+  });
+  afterEach(() => { voice.off(); });
+
+  async function openSession(c) {
+    draw(c);
+    await openOptions();
+    await act(async () => { fireEvent.click(sessionSwitch()); });
+    await waitFor(() => expect(on()).toBe(true));
+  }
+
+  it("offers the choice in the options, lowering the voice until the person chooses to pause it", async () => {
+    const c = client();
+    draw(c);
+    await openOptions();
+    const lower = screen.getByRole("radio", { name: "Lower its voice" });
+    const pause = screen.getByRole("radio", { name: "Pause it" });
+    expect(lower.getAttribute("aria-checked")).toBe("true");
+    expect(pause.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(pause);
+    expect(screen.getByRole("radio", { name: "Pause it" }).getAttribute("aria-checked")).toBe("true");
+    expect(localStorage.getItem("krystal:voice:talk-over:p")).toBe("pause");
+  });
+
+  it("is not offered where there is no voice session", async () => {
+    draw(client({ openVoice: undefined }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
+    await screen.findByRole("switch", { name: "Read aloud" });
+    expect(screen.queryByRole("radio", { name: "Pause it" })).toBeNull();
+  });
+
+  it("listens while a voice plays and says so to the listener, which holds where the echo is not cancelled", async () => {
+    const c = client();
+    await openSession(c);
+    expect(listener.paused).toBe(false);
+    expect(listener.playing).toBe(false);
+  });
+
+  it("lowers the voice at the onset, and brings it back on empty", async () => {
+    const c = client();
+    await openSession(c);
+    await act(async () => { listener.session.onOnset(); });
+    expect(calls).toEqual(["duck"]);
+    await act(async () => { listener.session.onSpeechEnd(); });
+    await said(c, { became: "empty" });
+    expect(calls).toEqual(["duck", "restore"]);
+    expect(voice.stop).not.toHaveBeenCalled();
+  });
+
+  it("pauses the voice at the onset when the person chose to, and stops it on stop", async () => {
+    localStorage.setItem("krystal:voice:talk-over:p", "pause");
+    const c = client();
+    await openSession(c);
+    await act(async () => { listener.session.onOnset(); });
+    expect(calls).toEqual(["pause"]);
+    await said(c, { became: "stop" });
+    expect(calls).toEqual(["pause", "stop"]);
+    expect(voice.stop).toHaveBeenCalled();
+  });
+
+  it("holds the voice out of the way on pending, then stops it when the next segment became a turn", async () => {
+    const c = client();
+    await openSession(c);
+    await act(async () => { listener.session.onOnset(); });
+    await said(c, { became: "pending", provisional: true });
+    expect(calls).toEqual(["duck"]);
+    await said(c, { became: "turn", turnId: "t7" });
+    expect(calls).toEqual(["duck", "stop"]);
+  });
+
+  it("stops the voice for a steer, and leaves a voice nobody talked over alone", async () => {
+    const c = client();
+    await openSession(c);
+    await said(c, { became: "turn", turnId: "t8" });
+    expect(calls).toEqual([]);
+    await act(async () => { listener.session.onOnset(); });
+    await said(c, { became: "steer", turnId: "t8" });
+    expect(calls).toEqual(["duck", "stop"]);
+  });
+
+  it("stops the voice on repeat before the answer is read again", async () => {
+    const c = client();
+    await openSession(c);
+    await act(async () => { listener.session.onOnset(); });
+    await said(c, { became: "repeat" });
+    expect(calls).toEqual(["duck", "stop"]);
+    expect(c.say).toHaveBeenLastCalledWith("Valheim is down.", expect.objectContaining({ markdown: true }));
   });
 });

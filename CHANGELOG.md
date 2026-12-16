@@ -1,5 +1,30 @@
 # Changelog
 
+## [28.7.0]
+
+The microphone stays open while the assistant speaks, and the voice gets out of the way of the person talking over it.
+
+### Added
+- **Listening while a voice plays.** `openMicrophone` takes `onSettings` and reports whether the browser applied echo
+  cancellation to the track. `useHandsFree` takes `playing` and returns `echoCancelled`: where echo cancellation was applied,
+  listening no longer holds while a voice plays; where it was not, it holds as it did. `paused` is a page's own hold.
+- **A playback control on `chatAudio`** (exported): `duck()` (gain to a fifth over 80 ms), `restore()` (back to 1 over
+  300 ms), `pause()` and `resume()` (the playback context is suspended and resumed, so a voice goes on mid-word), `stop()`,
+  `register({ stop, active })` and `playing()`. Every voice the chat plays registers, and every voice runs through one gain
+  node. `playClip(blob)` plays a short line a page says of its own through the same graph.
+- **An onset signal.** `createSegmentListener` takes `onOnset`, after `SEGMENT_LIMITS.onsetFrames` (3) frames of speech, and
+  `onSpeechEnd`, when that speech stops short of a segment or its segment is cut. `useVoiceSession` and the `session` of
+  `useHandsFree` carry both.
+- **`createTalkOver`, `useTalkOver`, `useTalkOverMode`, `TALK_OVER_RESTORE_MS`.** The voice ducks or pauses at the onset by the
+  person's choice; `stop`, `cancel`, `close`, `answer`, `turn`, `steer`, `question`, `command` and `settled` stop it, `repeat`
+  stops it for the page to read again, `empty` and `unclear` bring it back, `pending` holds it, and no outcome within
+  `TALK_OVER_RESTORE_MS` of the speech ending brings it back.
+- **The chat's options** offer *When I talk over it*: *Lower its voice* (the default) or *Pause it*, kept per person in the browser.
+
+### Changed
+- In a voice session `Chat` listens while an answer or a line plays where the echo is cancelled; a hands-free request outside a
+  session still holds while an answer plays.
+
 ## [28.6.0]
 
 The voice session settles only what the assistant says is open.

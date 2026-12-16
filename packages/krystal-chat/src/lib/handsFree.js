@@ -394,15 +394,23 @@ export function micMeter(analyser, clock) {
 /**
  * The microphone as 16 kHz mono signed 16-bit PCM, in short frames. Resolves to `close()`; rejects
  * when the browser has no microphone or the person refused it. `onMeter`, when given, is handed once a
- * function that reads the microphone's loudness now, 0..1 (`micMeter`).
+ * function that reads the microphone's loudness now, 0..1 (`micMeter`). `onSettings`, when given, is told once what
+ * the browser applied to the microphone's track: whether `echoCancellation` is on, which is whether the assistant's own
+ * voice leaves the microphone's audio (a browser or device that did not apply it leaves it in).
  * @param {(pcm: Int16Array) => void} onPcm
  * @param {(level: () => number) => void} [onMeter]
+ * @param {(applied: { echoCancellation: boolean }) => void} [onSettings]
  * @returns {Promise<() => void>}
  */
-export async function openMicrophone(onPcm, onMeter) {
+export async function openMicrophone(onPcm, onMeter, onSettings) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
+  if (onSettings) {
+    const [track] = stream.getAudioTracks();
+    const settings = track && typeof track.getSettings === "function" ? track.getSettings() : {};
+    onSettings({ echoCancellation: settings.echoCancellation === true });
+  }
   const Ctor = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
   const ctx = new Ctor();
   const source = ctx.createMediaStreamSource(stream);
@@ -466,7 +474,9 @@ export function ticksOn(before, after) {
 /**
  * Hands-free listening against an assistant client: while `enabled`, the microphone is open and
  * scanned for `triggers`, and each command heard is transcribed and handed to `onCommand` as text.
- * `paused` holds listening (while the assistant itself is speaking, say) and forgets what it heard.
+ * `paused` holds listening and forgets what it heard. `playing` says the assistant's own voice is playing: listening
+ * holds for it too, unless the browser applied echo cancellation to the microphone (`echoCancelled`), in which case the
+ * assistant's voice is not in what is heard and the person may speak over it.
  * A transcript is the person's words as heard: the caller decides what to do with them.
  *
  * States: `off`; `starting` (asking for the microphone); `listening`; `capturing` (the trigger was
@@ -485,19 +495,25 @@ export function ticksOn(before, after) {
  * instead: each goes to `onUtterance` as it is cut, `onQuiet` is told when the person has stayed quiet for the
  * session's `fallbackMs` after one, and `onActivityFailed` when the detector stops working, after which the
  * session is expected to go on without endpointing.
- * @param {{ client: any, triggers: string | string[], enabled: boolean, paused?: boolean,
+ * @param {{ client: any, triggers: string | string[], enabled: boolean, paused?: boolean, playing?: boolean,
  *   onCommand: (text: string) => void,
  *   session?: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void,
  *     endpointing?: { stopMs: number, fallbackMs: number } | null,
  *     activity?: import("./voiceActivity.js").VoiceActivity | null,
- *     onQuiet?: () => void, onActivityFailed?: () => void } | null }} options
- * @returns {{ state: HandsFreeState, level: () => number }}
+ *     onQuiet?: () => void, onActivityFailed?: () => void,
+ *     onOnset?: () => void, onSpeechEnd?: () => void } | null }} options
+ *   `session.onOnset` and `session.onSpeechEnd` tell speech beginning and ending while a voice detector listens
+ *   (`createSegmentListener`).
+ * @returns {{ state: HandsFreeState, level: () => number, echoCancelled: boolean }} `echoCancelled` is whether the
+ *   browser applied echo cancellation to the open microphone; false while none is open
  */
-export function useHandsFree({ client, triggers, enabled, paused = false, onCommand, session = null }) {
+export function useHandsFree({ client, triggers, enabled, paused = false, playing = false, onCommand, session = null }) {
   const [state, setState] = React.useState(/** @type {HandsFreeState} */ ("off"));
   const commandRef = React.useRef(onCommand);
   React.useEffect(() => { commandRef.current = onCommand; }, [onCommand]);
-  const pausedRef = React.useRef(paused);
+  const [echoCancelled, setEchoCancelled] = React.useState(false);
+  const held = paused || (playing && !echoCancelled);
+  const pausedRef = React.useRef(held);
   const sessionRef = React.useRef(session);
   sessionRef.current = session;
   const sessionOpen = !!(session && session.open);
@@ -513,12 +529,12 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
   const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
   const level = React.useCallback(() => (pausedRef.current ? 0 : meterRef.current()), []);
   React.useEffect(() => {
-    pausedRef.current = paused;
-    if (paused) {
+    pausedRef.current = held;
+    if (held) {
       if (listenerRef.current) listenerRef.current.reset();
       if (utterancesRef.current) utterancesRef.current.reset();
     }
-  }, [paused]);
+  }, [held]);
   // What was heard in one mode is not carried into the other.
   React.useEffect(() => {
     if (listenerRef.current) listenerRef.current.reset();
@@ -533,6 +549,8 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       onSegment: (pcm) => { if (bridgeRef.current) bridgeRef.current.deliver(pcm); },
       onState: (s) => { if (bridgeRef.current) bridgeRef.current.stated(s); },
       onQuiet: () => { const s = sessionRef.current; if (s && s.onQuiet) s.onQuiet(); },
+      onOnset: () => { const s = sessionRef.current; if (s && s.onOnset) s.onOnset(); },
+      onSpeechEnd: () => { const s = sessionRef.current; if (s && s.onSpeechEnd) s.onSpeechEnd(); },
       onFailed: () => { const s = sessionRef.current; if (s && s.onActivityFailed) s.onActivityFailed(); },
     });
     segmentsRef.current = segments;
@@ -611,6 +629,7 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
             } else if (can.scan) listener.append(pcm);
           },
           (read) => { meterRef.current = read; },
+          (applied) => { if (!gone) setEchoCancelled(applied.echoCancellation); },
         );
       } catch (e) {
         if (!gone) setState(e && e.name === "NotAllowedError" ? "denied" : "unavailable");
@@ -629,8 +648,9 @@ export function useHandsFree({ client, triggers, enabled, paused = false, onComm
       bridgeRef.current = null;
       if (timer) clearInterval(timer);
       if (close) close();
+      setEchoCancelled(false);
     };
   }, [enabled, client, key]);
 
-  return { state, level };
+  return { state, level, echoCancelled };
 }

@@ -217,7 +217,7 @@ beforeEach(() => {
   vi.stubGlobal("AudioContext", FakeContext);
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {} }] }) },
+    value: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {} }], getAudioTracks: () => [{ getSettings: () => ({ echoCancellation: false }) }] }) },
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); });

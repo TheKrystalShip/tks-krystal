@@ -84,10 +84,14 @@ function useReadAloud({ client, scope }) {
   const [speaking, setSpeaking] = React.useState(false);
   const [failed, setFailed] = React.useState(/** @type {number | null} */ (null));
   const run = React.useRef(null);
+  // The reading is one of the voices the graph can duck, pause and stop; `stop` is defined below, so it is reached through a ref.
+  const stopRef = React.useRef(() => {});
+  const unregister = React.useRef(/** @type {(() => void) | null} */ (null));
 
   const stop = React.useCallback(() => {
     const current = run.current;
     run.current = null;
+    if (unregister.current) { unregister.current(); unregister.current = null; }
     if (current) {
       current.ctrl.abort();
       if (current.audio) { current.audio.pause(); current.audio.removeAttribute("src"); }
@@ -96,6 +100,8 @@ function useReadAloud({ client, scope }) {
     setReading(null);
     setSpeaking(false);
   }, []);
+
+  stopRef.current = stop;
 
   const toggle = React.useCallback((key, markdown) => {
     const was = run.current && run.current.key;
@@ -107,6 +113,7 @@ function useReadAloud({ client, scope }) {
     chatAudio.arm();
     const state = { key, ctrl: new AbortController(), audio: null, urls: [] };
     run.current = state;
+    unregister.current = chatAudio.register({ stop: () => stopRef.current(), active: () => run.current === state });
     setReading(key);
 
     const fetchPiece = (text) =>

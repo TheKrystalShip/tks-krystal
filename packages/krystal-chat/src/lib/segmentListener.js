@@ -7,6 +7,9 @@
 //   - starts a segment after `startFrames` frames of speech, keeping the `lead` before them;
 //   - cuts it, and hands it on at once, when `stopMs` of non-speech has passed, or at the ceiling;
 //   - keeps listening, so the person's next words are a segment of their own;
+//   - says `onOnset` once speech has run for `onsetFrames` frames, well before a segment starts, and `onSpeechEnd` when that
+//     speech stops without becoming a segment or the segment it became is cut: what yields to a voice (an answer being
+//     played) can step aside at the first sign of one, since a false onset costs it only a dip;
 //   - says `onQuiet` once when `fallbackMs` have passed since a segment was cut and nobody has begun another: the page
 //     settles the turn it holds open then.
 //
@@ -20,6 +23,7 @@ export const SEGMENT_LIMITS = Object.freeze({
   speechAbove: 0.5,
   silenceBelow: 0.35,
   startFrames: 7,
+  onsetFrames: 3,
   lead: 300,
   maxSegment: 30000,
 });
@@ -32,6 +36,8 @@ const FRAME_MS = (FRAME * 1000) / 16000;
  * @property {number} stopMs how long the voice stops before a segment is cut
  * @property {number} fallbackMs how long the person stays quiet after a segment before `onQuiet`
  * @property {(pcm: Int16Array) => void} onSegment a segment, 16 kHz mono signed 16-bit
+ * @property {() => void} [onOnset] speech has run for `onsetFrames` frames, once per stretch of speech
+ * @property {() => void} [onSpeechEnd] a stretch of speech that raised `onOnset` is over: it stopped short of a segment, or its segment was cut
  * @property {() => void} onQuiet the person has stayed quiet for `fallbackMs` since the last segment
  * @property {(state: "listening" | "capturing") => void} [onState]
  * @property {(error: Error) => void} [onFailed] the detector failed; the listener is stopped
@@ -42,7 +48,7 @@ const FRAME_MS = (FRAME * 1000) / 16000;
 /**
  * @param {SegmentListenerOptions} options
  */
-export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onState, onFailed, now = () => Date.now(), limits = {} }) {
+export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd, onState, onFailed, now = () => Date.now(), limits = {} }) {
   const L = { ...SEGMENT_LIMITS, ...limits };
   const leadFrames = Math.ceil(L.lead / FRAME_MS);
   const stopFrames = Math.max(1, Math.round(stopMs / FRAME_MS));
@@ -64,6 +70,14 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
   let silent = 0;
   // After a segment was cut: when, so the quiet that follows can be told.
   let armedAt = -1;
+  // Whether `onOnset` has been said for the speech under way.
+  let onset = false;
+
+  const endSpeech = () => {
+    if (!onset) return;
+    onset = false;
+    if (onSpeechEnd) onSpeechEnd();
+  };
 
   const forget = () => {
     ring = [];
@@ -81,6 +95,7 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
     const wasSegment = kept.length > 0;
     forget();
     if (onState) onState("listening");
+    endSpeech();
     if (wasSegment) {
       armedAt = now();
       onSegment(pcm);
@@ -92,7 +107,11 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
     if (!capturing) {
       ring.push(frame);
       if (p >= L.speechAbove) run++;
-      else if (p < L.silenceBelow) run = 0;
+      else if (p < L.silenceBelow) { run = 0; endSpeech(); }
+      if (run >= L.onsetFrames && !onset) {
+        onset = true;
+        if (onOnset) onOnset();
+      }
       const keep = leadFrames + L.startFrames + 1;
       while (ring.length > keep) ring.shift();
       if (run < L.startFrames) return;
@@ -118,6 +137,7 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
       // The ceiling: what was heard goes on, and what follows is a segment of its own.
       cut();
       capturing = true;
+      onset = true;
       speech = L.startFrames;
       armedAt = -1;
       if (onState) onState("capturing");
@@ -169,6 +189,7 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
       generation++;
       carry = new Int16Array(0);
       forget();
+      endSpeech();
       vad.reset();
     },
     stop() { stopped = true; },

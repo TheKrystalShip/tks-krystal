@@ -5,7 +5,7 @@ import { Button, IconButton, Pill } from "@thekrystalship/krystal";
 import { ConfirmDialog, Notice } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
-import { Toggle } from "@thekrystalship/krystal";
+import { RadioGroup, Toggle } from "@thekrystalship/krystal";
 import { createNotificationInbox, createNotificationsClient, createStore, useStore } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { VoiceComposerBar, useVoiceRecorder } from "./VoiceNote.jsx";
@@ -14,6 +14,7 @@ import { useReadAloud } from "./readAloud.js";
 import { ChatPresence } from "./ChatPresence.jsx";
 import { useHandsFree } from "../lib/handsFree.js";
 import { useVoiceSession } from "./useVoiceSession.js";
+import { useTalkOver, useTalkOverMode } from "./talkOver.js";
 import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
   NEW_CHAT_TITLE, conversationTitle,
@@ -1886,6 +1887,9 @@ function Chat({
     () => (hostSpeech && hostSpeech.hear && assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used
     [hostSpeech && hostSpeech.hear, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+  // What a voice does when the person talks over it, and the rule that acts on what they said (`talkOver.js`).
+  const [talkMode, setTalkMode] = useTalkOverMode(user && user.userId);
+  const talk = useTalkOver({ mode: talkMode });
   const sayCount = React.useRef(0);
   const stopPlayback = () => {
     if (spokenRef.current) spokenRef.current.stop();
@@ -1904,6 +1908,8 @@ function Chat({
     readAloud.toggle(at, messages[at].content);
   };
   const actOnVoice = (outcome) => {
+    // A voice the person's speech put out of the way is stopped, or brought back, by what the speech became.
+    talk.outcome(outcome.became);
     if (outcome.became === "stop") stopPlayback();
     else if (outcome.became === "repeat") repeatAnswer(outcome.turnId);
     else if (outcome.became === "command" && outcome.command && onVoiceCommand) onVoiceCommand(outcome.command);
@@ -1938,6 +1944,7 @@ function Chat({
   const voiceSession = useVoiceSession({
     client: voiceClient, conversationId: activeId, prepare: prepareVoiceConversation,
     onOutcome: actOnVoice, onHeard: showHeard, onFailed: voiceFailed,
+    onOnset: talk.onset, onSpeechEnd: talk.speechEnd,
   });
   voiceEventRef.current = voiceSession.handleEvent;
   voiceRefreshRef.current = voiceSession.refresh;
@@ -1959,8 +1966,10 @@ function Chat({
     client: handsFreeClient,
     triggers,
     enabled: !!handsFreeClient,
-    // In a session the page speaks only while a voice plays: a person talking over a running turn is steering it.
-    paused: voiceSession.mine ? (saying || readAloud.speaking) : (!!liveTurn || saying),
+    // In a session the microphone holds while a voice plays only where the browser did not cancel the echo: a person
+    // talking over a running turn is steering it, and over a voice that plays is getting it out of the way.
+    paused: voiceSession.mine ? false : (!!liveTurn || saying),
+    playing: voiceSession.mine && (saying || readAloud.speaking),
     onCommand: (heard) => handsFreeSendRef.current(heard),
     session: voiceSession.mic,
   });
@@ -3563,6 +3572,16 @@ function Chat({
                 <Icon name="audio-waveform" size={14} className="k-chat-menu__icon" />
                 <span className="k-chat-menu__label">Voice session</span>
                 <Toggle on={!!voiceSession.session} label="Voice session" onChange={toggleVoiceSession} />
+              </div>
+            )}
+            {voiceSession.offered && (
+              <div className="k-chat-menu__row k-chat-menu__row--stack">
+                <Icon name="volume-1" size={14} className="k-chat-menu__icon" />
+                <span className="k-chat-menu__label">When I talk over it</span>
+                <div className="k-chat-menu__choice">
+                  <RadioGroup variant="segmented" size="sm" fill label="When I talk over it" value={talkMode} onChange={setTalkMode}
+                    options={[{ value: "duck", label: "Lower its voice" }, { value: "pause", label: "Pause it" }]} />
+                </div>
               </div>
             )}
             {/* Compacting is offered here, beside how full the conversation is, whenever there is a

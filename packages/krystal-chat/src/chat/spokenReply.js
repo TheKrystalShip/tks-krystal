@@ -29,6 +29,15 @@ function createSpokenReply({ onIdle } = {}) {
   let playing = false;
   let source = null;
   let stopped = false;
+  // While a sentence plays or waits, the answer is one of the voices the graph can duck, pause and stop.
+  /** @type {(() => void) | null} */
+  let unregister = null;
+  const registered = () => {
+    if (!unregister) unregister = chatAudio.register({ stop: () => reply.stop(), active: () => playing || queue.length > 0 });
+  };
+  const unregistered = () => {
+    if (unregister) { unregister(); unregister = null; }
+  };
 
   const play = async () => {
     if (playing || stopped) return;
@@ -58,11 +67,14 @@ function createSpokenReply({ onIdle } = {}) {
     } finally {
       playing = false;
       if (!stopped) play();
-      if (!playing && queue.length === 0 && onIdle) onIdle();
+      if (!playing && queue.length === 0) {
+        unregistered();
+        if (onIdle) onIdle();
+      }
     }
   };
 
-  return {
+  const reply = {
     // Takes one `audio.delta` frame. Sentences arrive in order and are played in the order they arrive.
     push(frame) {
       if (stopped || !frame || !frame.data) return;
@@ -74,6 +86,7 @@ function createSpokenReply({ onIdle } = {}) {
       } catch {
         return;
       }
+      registered();
       play();
     },
 
@@ -82,6 +95,7 @@ function createSpokenReply({ onIdle } = {}) {
     // go on being read out.
     stop() {
       stopped = true;
+      unregistered();
       queue = [];
       if (source) {
         try { source.stop(); } catch { /* already ended */ }
@@ -96,6 +110,7 @@ function createSpokenReply({ onIdle } = {}) {
     // Whether a sentence is playing or waiting to.
     get speaking() { return playing || queue.length > 0; },
   };
+  return reply;
 }
 
 // Called on the gesture that asks for audio — the send — so the context exists and is running before

@@ -40,6 +40,8 @@ const outcomeOf = (evt) => (evt && evt.outcome && typeof evt.outcome === "object
  * @property {(outcome: import("./types.js").VoiceOutcome) => void} onOutcome what an utterance sent from here became, for the page to act on
  * @property {(error: any) => void} [onFailed] an utterance the assistant refused or could not be reached with; the session stays open
  * @property {(outcome: import("./types.js").VoiceOutcome) => void} [onHeard] an utterance heard in the session from any surface, once, but never one that heard nothing and never a settle
+ * @property {() => void} [onOnset] speech began while the voice detector listens (a few frames of it, before a segment starts)
+ * @property {() => void} [onSpeechEnd] that speech is over: it stopped short of a segment, or its segment was cut
  * @property {boolean} [endpointing] whether to ask the assistant to judge where a turn ends, when the browser can run the voice detector (default true)
  * @property {{ supported: () => boolean, load: () => Promise<import("../lib/voiceActivity.js").VoiceActivity> }} [detector] the voice detector, for a surface that brings its own
  */
@@ -48,13 +50,13 @@ const outcomeOf = (evt) => (evt && evt.outcome && typeof evt.outcome === "object
  * The voice session of the open assistant.
  * @param {VoiceSessionOptions} options
  */
-export function useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed, endpointing: wantsEndpointing = true, detector = DETECTOR }) {
+export function useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed, onOnset, onSpeechEnd, endpointing: wantsEndpointing = true, detector = DETECTOR }) {
   const offered = !!(client && typeof client.openVoice === "function" && typeof client.utterance === "function");
   const [held, setHeld] = React.useState(/** @type {{ session: import("./types.js").VoiceSession | null, mine: boolean }} */ ({ session: null, mine: false }));
   const heldRef = React.useRef(held);
   heldRef.current = held;
-  const callbacks = React.useRef({ prepare, onOutcome, onHeard, onFailed });
-  callbacks.current = { prepare, onOutcome, onHeard, onFailed };
+  const callbacks = React.useRef({ prepare, onOutcome, onHeard, onFailed, onOnset, onSpeechEnd });
+  callbacks.current = { prepare, onOutcome, onHeard, onFailed, onOnset, onSpeechEnd };
   const ownId = React.useRef(/** @type {string | null} */ (null));
   // The session this surface itself replaced by opening another (a move, or going on without the detector): its
   // `voice.closed` is the end of what was replaced, not of the session now held.
@@ -275,6 +277,8 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     activity,
     onQuiet: settle,
     onActivityFailed: activityFailed,
+    onOnset: () => { if (callbacks.current.onOnset) callbacks.current.onOnset(); },
+    onSpeechEnd: () => { if (callbacks.current.onSpeechEnd) callbacks.current.onSpeechEnd(); },
   }), [mine, send, settle, activity, endpointing, activityFailed]);
   return {
     offered,

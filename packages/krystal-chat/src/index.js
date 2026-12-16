@@ -59,6 +59,8 @@ export { createAssistantClient } from "./lib/assistantClient.js";
 export { HEALTH_INTERVAL_MS, assistantHealthOf, useAssistantStanding } from "./lib/assistantHealth.js";
 export { LIMITS as HANDS_FREE_LIMITS, SESSION_LIMITS as VOICE_SESSION_LIMITS, createTriggerListener, createUtteranceListener, matchTrigger, micMeter, openMicrophone, parseTriggers, recoverRequest, triggerInScan, useHandsFree } from "./lib/handsFree.js";
 export { armAudio, createSpokenReply } from "./chat/spokenReply.js";
+export { chatAudio } from "./chat/chatAudio.js";
+export { TALK_OVER_DEFAULT, TALK_OVER_MODES, TALK_OVER_RESTORE_MS, createTalkOver, useTalkOver, useTalkOverMode } from "./chat/talkOver.js";
 export { ChatPresence } from "./chat/ChatPresence.jsx";
 export { useConversationStream } from "./chat/useConversationStream.js";
 export { SEGMENT_LIMITS, createSegmentListener } from "./lib/segmentListener.js";

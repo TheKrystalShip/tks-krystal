@@ -249,6 +249,16 @@
   color: var(--fg-2);
 }
 
+/* A row whose control is a choice between words: it takes the line below its label. */
+.k-chat-menu__row--stack {
+  flex-wrap: wrap;
+}
+
+.k-chat-menu__choice {
+  flex: 1 0 100%;
+  padding-bottom: 4px;
+}
+
 .k-chat-menu__label {
   flex: 1;
   min-width: 0;

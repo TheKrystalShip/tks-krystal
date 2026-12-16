@@ -1275,8 +1275,27 @@ chat follows and speaks as any other. The trigger, heard while *Hands-free* is o
 as its first utterance; where the assistant offers no session it is sent as a message. The chat keeps the session alive
 every 25 s, moves it to the conversation on screen and ends it when the chat goes away. A surface of the person's that did
 not open it shows the session and the words heard in it, listens to nothing and closes it with the same switch. An
-utterance the assistant refuses is a notice in the conversation, and the session stays open. Listening holds while a
-voice plays; speech over a running turn is the assistant's to steer.
+utterance the assistant refuses is a notice in the conversation, and the session stays open. Where the browser applied
+echo cancellation to the microphone (`getSettings().echoCancellation`), listening goes on while a voice plays and the
+person may talk over it; where it did not, listening holds while a voice plays. Speech over a running turn is the
+assistant's to steer.
+
+**Talking over the voice.** Where listening goes on while a voice plays, the voice detector raises an onset after about
+three frames of speech, well before a segment starts, and the voice gets out of the way: it ducks (its gain falls to a
+fifth over about 80 ms) or pauses (the playback context is suspended, so it resumes mid-word). The options' *When I talk
+over it* chooses between *Lower its voice* (the default) and *Pause it*, kept in the browser per person. What the speech
+became decides what follows: `stop`, `cancel`, `close`, `answer`, `turn`, `steer`, `question` and `command` stop the voice,
+`repeat` stops it and reads the answer again, `empty` and `unclear` bring it back (the gain rises over about 300 ms, or the
+context resumes), and `pending` keeps it out of the way until the next segment decides. With no outcome within
+`TALK_OVER_RESTORE_MS` of the speech ending (a cough that never became a segment) it comes back. The graph every voice
+plays through is `chatAudio`: `duck()`, `restore()`, `pause()`, `resume()` and `stop()` reach everything that registered
+as playing (`register({ stop, active })`: a spoken reply, an answer read aloud, a clip), `playing()` says whether anything
+does, and `playClip(blob)` plays a short line a page says of its own through it, so a page's lines duck and pause with the
+chat's answers. `createTalkOver` is the rule over the graph and a timer, `useTalkOver({ mode })` a page's handle on it
+(`onset`, `speechEnd`, `outcome(became)`), and `useTalkOverMode(person)` the person's choice. A page gives `useVoiceSession`
+`onOnset: talk.onset` and `onSpeechEnd: talk.speechEnd`, gives `useHandsFree` `playing` where a voice plays (listening
+holds for it unless `echoCancelled`, which `useHandsFree` returns), and asks `talk.outcome(outcome.became)` of each outcome
+before it acts on it.
 
 Where the assistant judges the end of a turn (the session answers `endpointing: { stopMs, fallbackMs }`, which it does when
 the page asked with `endpointing: "harness"` and the speech host gives a verdict), the page only hears whether someone is
@@ -1291,8 +1310,8 @@ of 600 ms and sent whole. The detector's worker, the Silero model and the wasm a
 `dist/assets/vad/`, named by `new URL(..., import.meta.url)` so a site's Vite build emits them beside its own files,
 with their licences; they are fetched when a session first opens and are never part of the service worker's list.
 
-The pieces are exports for a surface of its own. `useHandsFree({ client, triggers, enabled, paused, onCommand, session })`
-hands each request to `onCommand` as text and returns `{ state, level }`, `level()` being the microphone's loudness now;
+The pieces are exports for a surface of its own. `useHandsFree({ client, triggers, enabled, paused, playing, onCommand, session })`
+hands each request to `onCommand` as text and returns `{ state, level, echoCancelled }`, `level()` being the microphone's loudness now;
 with `session: { open, onUtterance }` it scans for the trigger while `open` is false and hands each utterance, as 16 kHz
 PCM, to `onUtterance` while it is true. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
 holds the session (open, close, keep-alive, the `voice.*` frames through `handleEvent`), gives the listener its `mic`,
@@ -1300,12 +1319,12 @@ and sends what the page already holds as text (a tapped reply, a typed line) thr
 `createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows of three seconds every
 half second of speech, a command captured from the end of the word before the trigger until 600 ms of quiet, eight
 seconds at most); `createUtteranceListener` cuts a session's utterances with the same gate and quiet, up to
-`VOICE_SESSION_LIMITS.maxUtterance`; `createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet })` cuts a judging
+`VOICE_SESSION_LIMITS.maxUtterance`; `createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd })` cuts a judging
 session's segments from a `VoiceActivity` (`loadVoiceActivity()`, `voiceActivitySupported()`; `SEGMENT_LIMITS` holds the
 thresholds, 0.5 and 0.35, and the seven frames that start a segment), and a session handed to `useHandsFree` as
-`{ open, onUtterance, endpointing, activity, onQuiet, onActivityFailed }` is cut that way; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
-and in a scan's timed words; `openMicrophone(onPcm, onMeter)` is the microphone as 16 kHz PCM and, through `onMeter`, its
-loudness, which `micMeter` reads against the loudest moment of the last few seconds. The client's `scan(pcm)` and
+`{ open, onUtterance, endpointing, activity, onQuiet, onActivityFailed, onOnset, onSpeechEnd }` is cut that way; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
+and in a scan's timed words; `openMicrophone(onPcm, onMeter, onSettings)` is the microphone as 16 kHz PCM and, through `onMeter`, its
+loudness, which `micMeter` reads against the loudest moment of the last few seconds, and, through `onSettings`, whether echo cancellation was applied. The client's `scan(pcm)` and
 `say(text, { format })` are `/speech/scan` and `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
 
 **The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row),

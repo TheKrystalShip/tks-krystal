@@ -1,0 +1,148 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openMicrophone, useHandsFree } from "../src/lib/handsFree.js";
+
+const RATE = 16000;
+const FRAME = 512;
+const loud = (ms) => new Int16Array((ms * RATE) / 1000).fill(3000);
+const quiet = (ms) => new Int16Array((ms * RATE) / 1000);
+const ENDPOINTING = { stopMs: 200, fallbackMs: 2000 };
+
+// A voice detector that reads loudness as a probability.
+const fakeActivity = () => ({
+  run: vi.fn(async (frames) => Float32Array.from({ length: frames.length / FRAME }, (_, i) => (Math.abs(frames[i * FRAME]) * 32768 > 2000 ? 0.9 : 0.05))),
+  reset: vi.fn(),
+  close: vi.fn(),
+});
+
+// A microphone the test speaks into, whose track reports what the browser applied.
+let processor;
+let applied;
+beforeEach(() => {
+  processor = null;
+  applied = { echoCancellation: true };
+  const node = () => ({ connect() {}, disconnect() {} });
+  class FakeContext {
+    constructor() { this.sampleRate = RATE; this.destination = node(); this.currentTime = 0; }
+    createMediaStreamSource() { return node(); }
+    createScriptProcessor() { processor = { ...node() }; return processor; }
+    createGain() { return { ...node(), gain: { value: 1 } }; }
+    createAnalyser() { return { ...node(), fftSize: 1024, getFloatTimeDomainData() {} }; }
+    close() { return Promise.resolve(); }
+  }
+  vi.stubGlobal("AudioContext", FakeContext);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: () => Promise.resolve({
+        getTracks: () => [{ stop() {} }],
+        getAudioTracks: () => [{ getSettings: () => applied }],
+      }),
+    },
+  });
+  vi.useFakeTimers();
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const speak = async (samples) => {
+  const float = Float32Array.from(samples, (v) => v / 0x8000);
+  await act(async () => {
+    for (let i = 0; i < float.length; i += 1600) {
+      processor.onaudioprocess({ inputBuffer: { getChannelData: () => float.subarray(i, i + 1600) } });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+  });
+};
+
+const client = () => ({
+  speech: vi.fn(() => Promise.resolve({ hear: true, scan: true, speak: true })),
+  wakeSpeech: vi.fn(() => Promise.resolve(null)),
+  scan: vi.fn(() => Promise.resolve({ outcome: "ok", text: "", tokens: [] })),
+  transcribe: vi.fn(),
+});
+
+function mount({ playing }) {
+  const onUtterance = vi.fn(() => Promise.resolve(null));
+  const onOnset = vi.fn();
+  const onSpeechEnd = vi.fn();
+  const session = { open: true, onUtterance, endpointing: ENDPOINTING, activity: fakeActivity(), onQuiet: vi.fn(), onOnset, onSpeechEnd };
+  const speech = client();
+  const hook = renderHook((p) => useHandsFree(p), {
+    initialProps: { client: speech, triggers: "hey assistant", enabled: true, playing, onCommand: vi.fn(), session },
+  });
+  hook.client = speech;
+  const props = (playing) => ({ client: hook.client, triggers: "hey assistant", enabled: true, playing, onCommand: vi.fn(), session });
+  return { ...hook, onUtterance, onOnset, onSpeechEnd, props };
+}
+
+describe("listening while the assistant's voice plays", () => {
+  it("tells whether the browser applied echo cancellation to the microphone", async () => {
+    const on = mount({ playing: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(on.result.current.echoCancelled).toBe(true);
+    on.unmount();
+    applied = { echoCancellation: false };
+    const off = mount({ playing: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(off.result.current.echoCancelled).toBe(false);
+  });
+
+  it("tells a microphone whose track says nothing of echo cancellation as one without it", async () => {
+    applied = {};
+    const r = mount({ playing: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.echoCancelled).toBe(false);
+  });
+
+  it("goes on listening while a voice plays when the echo is cancelled: the onset, the segment and its end are told", async () => {
+    const r = mount({ playing: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await speak(quiet(300));
+    await speak(loud(1000));
+    expect(r.onOnset).toHaveBeenCalledTimes(1);
+    await speak(quiet(400));
+    expect(r.onSpeechEnd).toHaveBeenCalledTimes(1);
+    expect(r.onUtterance).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds while a voice plays where the echo is not cancelled, and listens again when it stops", async () => {
+    applied = { echoCancellation: false };
+    const r = mount({ playing: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await speak(loud(1000));
+    await speak(quiet(400));
+    expect(r.onOnset).not.toHaveBeenCalled();
+    expect(r.onUtterance).not.toHaveBeenCalled();
+    r.rerender(r.props(false));
+    await speak(loud(1000));
+    await speak(quiet(400));
+    expect(r.onOnset).toHaveBeenCalledTimes(1);
+    expect(r.onUtterance).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds for a page's own pause whatever the echo", async () => {
+    const onUtterance = vi.fn(() => Promise.resolve(null));
+    const onOnset = vi.fn();
+    const r = renderHook((p) => useHandsFree(p), {
+      initialProps: {
+        client: client(), triggers: "hey assistant", enabled: true, paused: true, onCommand: vi.fn(),
+        session: { open: true, onUtterance, endpointing: ENDPOINTING, activity: fakeActivity(), onQuiet: vi.fn(), onOnset },
+      },
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await speak(loud(1000));
+    await speak(quiet(400));
+    expect(onOnset).not.toHaveBeenCalled();
+    expect(onUtterance).not.toHaveBeenCalled();
+    r.unmount();
+  });
+});
+
+describe("openMicrophone", () => {
+  it("reports what the browser applied to the track", async () => {
+    const seen = vi.fn();
+    const close = await openMicrophone(() => {}, undefined, seen);
+    expect(seen).toHaveBeenCalledWith({ echoCancellation: true });
+    close();
+  });
+});

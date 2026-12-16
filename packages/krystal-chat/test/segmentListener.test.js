@@ -150,4 +150,49 @@ describe("createSegmentListener", () => {
     await r.feed(quiet(400));
     expect(r.segments).toEqual([]);
   });
+
+  describe("the onset of speech", () => {
+    it("is told after about three frames of speech, well before a segment starts, and once for the stretch", async () => {
+      const onOnset = vi.fn();
+      const onSpeechEnd = vi.fn();
+      const r = rig({ onOnset, onSpeechEnd });
+      await r.feed(quiet(512));
+      await r.feed(loud(200));
+      expect(onOnset).toHaveBeenCalledTimes(1);
+      expect(r.listener.capturing).toBe(false);
+      await r.feed(loud(700));
+      expect(onOnset).toHaveBeenCalledTimes(1);
+      expect(r.listener.capturing).toBe(true);
+      expect(onSpeechEnd).not.toHaveBeenCalled();
+    });
+
+    it("is not told for fewer frames than the onset needs", async () => {
+      const onOnset = vi.fn();
+      const r = rig({ onOnset });
+      await r.feed(loud(32 * 2));
+      await r.feed(quiet(500));
+      expect(onOnset).not.toHaveBeenCalled();
+    });
+
+    it("tells the speech over when it stops short of a segment, as a cough does", async () => {
+      const onOnset = vi.fn();
+      const onSpeechEnd = vi.fn();
+      const r = rig({ onOnset, onSpeechEnd });
+      await r.feed(loud(100));
+      await r.feed(quiet(500));
+      expect(onOnset).toHaveBeenCalledTimes(1);
+      expect(onSpeechEnd).toHaveBeenCalledTimes(1);
+      expect(r.segments).toEqual([]);
+    });
+
+    it("tells the speech over when its segment is cut, before the segment is handed on, and again for the next stretch", async () => {
+      const order = [];
+      const r = rig({ onOnset: () => order.push("onset"), onSpeechEnd: () => order.push("end"), onSegment: () => order.push("segment") });
+      await r.feed(loud(1000));
+      await r.feed(quiet(400));
+      await r.feed(loud(1000));
+      await r.feed(quiet(400));
+      expect(order).toEqual(["onset", "end", "segment", "onset", "end", "segment"]);
+    });
+  });
 });
