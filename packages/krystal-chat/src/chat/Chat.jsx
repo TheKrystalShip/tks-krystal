@@ -9,6 +9,7 @@ import { RadioGroup, Toggle } from "@thekrystalship/krystal";
 import { createNotificationInbox, createNotificationsClient, createStore, useStore } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { ChatVoiceBar } from "./ChatVoiceBar.jsx";
+import { keepVoiceLines, voiceLine } from "./voiceLines.js";
 import { WHO_TALKS, assistantTalks, personTalks, useWhoTalks } from "./whoTalks.js";
 import { createSpokenReply, armAudio } from "./spokenReply.js";
 import { useReadAloud } from "./readAloud.js";
@@ -1408,7 +1409,7 @@ function Chat({
           if (data && data.branchedFrom) next.branchedFrom = data.branchedFrom;
           if (data && data.subagent) next.subagent = data.subagent;
           return wantsHistory
-            ? { ...next, messages: scaffoldConversation(data, profile), loaded: true, stale: false }
+            ? { ...next, messages: keepVoiceLines(scaffoldConversation(data, profile), x.messages), loaded: true, stale: false }
             : next;
         }));
       },
@@ -1905,7 +1906,7 @@ function Chat({
     if (voiceSession.session && voiceSession.session.speak) { readAloud.toggle(-(++sayCount.current), text); return; }
     const id = activeIdRef.current;
     if (!id) return;
-    setConvos(prev => prev.map(c => (c.id !== id ? c : { ...c, messages: [...c.messages, { role: "assistant", content: text, ts: Date.now() }] })));
+    setConvos(prev => prev.map(c => (c.id !== id ? c : { ...c, messages: [...c.messages, voiceLine(text)] })));
   };
   const repeatAnswer = (turnId) => {
     const messages = activeMessagesRef.current;

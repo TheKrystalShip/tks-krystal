@@ -1,5 +1,11 @@
 # Changelog
 
+## [29.0.2]
+
+### Fixed
+- The lines a voice session that does not speak shows as text stay in the thread when the conversation is read again from
+  the assistant's record, each in its place by time.
+
 ## [29.0.1]
 
 ### Fixed

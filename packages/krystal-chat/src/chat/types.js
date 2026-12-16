@@ -1311,6 +1311,7 @@ export {};
  * @property {AttachmentInfo[]} [attachments] the pictures and files a user turn carries
  * @property {boolean} [edited] a user turn sent again after the conversation was rewound to it: drawn as Edited
  * @property {boolean} [commandReply] an answer that is a command's reply, which has no actions
+ * @property {boolean} [voiceLine] an assistant line a voice session that does not speak shows as text; this surface's own, kept when the conversation is read again
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
