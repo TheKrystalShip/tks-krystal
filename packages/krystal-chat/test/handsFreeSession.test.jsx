@@ -111,38 +111,34 @@ const speak = async (samples) => {
   });
 };
 
-const speechOptions = { hear: true, scan: true, speak: true };
+const speechOptions = { hear: true, speak: true };
 const fakeClient = (extra = {}) => ({
   speech: vi.fn(() => Promise.resolve(speechOptions)),
   wakeSpeech: vi.fn(() => Promise.resolve(null)),
-  scan: vi.fn(() => Promise.resolve({ outcome: "ok", text: "", tokens: [] })),
-  transcribe: vi.fn(() => Promise.resolve({ text: "hey assistant next" })),
   ...extra,
 });
 
 describe("useHandsFree with a session", () => {
-  it("scans for the trigger while the session is closed, and sends every utterance to the session once it is open", async () => {
+  it("sends every utterance to the session once it is open, and none while it is closed", async () => {
     const client = fakeClient();
     const onUtterance = vi.fn(() => Promise.resolve(null));
     const { result, rerender } = renderHook((p) => useHandsFree(p), {
-      initialProps: { client, triggers: "hey assistant", enabled: true, onCommand: vi.fn(), session: { open: false, onUtterance } },
+      initialProps: { client, enabled: true, session: { open: false, onUtterance } },
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(result.current.state).toBe("listening");
 
     await speak(loud(1500));
-    expect(client.scan).toHaveBeenCalled();
+    await speak(quiet(1000));
     expect(onUtterance).not.toHaveBeenCalled();
 
-    const scans = client.scan.mock.calls.length;
-    rerender({ client, triggers: "hey assistant", enabled: true, onCommand: vi.fn(), session: { open: true, onUtterance } });
+    rerender({ client, enabled: true, session: { open: true, onUtterance } });
     await speak(loud(1000));
     await speak(quiet(1000));
     expect(onUtterance).toHaveBeenCalledTimes(1);
     const sent = onUtterance.mock.calls[0][0];
     expect(sent).toBeInstanceOf(ArrayBuffer);
     expect(sent.byteLength).toBeGreaterThan(RATE * 2);
-    expect(client.scan.mock.calls.length).toBe(scans);
     expect(result.current.state).toBe("listening");
   });
 
@@ -150,13 +146,13 @@ describe("useHandsFree with a session", () => {
     const client = fakeClient();
     const onUtterance = vi.fn(() => Promise.resolve(null));
     const { rerender } = renderHook((p) => useHandsFree(p), {
-      initialProps: { client, triggers: "hey assistant", enabled: true, paused: true, onCommand: vi.fn(), session: { open: true, onUtterance } },
+      initialProps: { client, enabled: true, paused: true, session: { open: true, onUtterance } },
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await speak(loud(1000));
     await speak(quiet(1000));
     expect(onUtterance).not.toHaveBeenCalled();
-    rerender({ client, triggers: "hey assistant", enabled: true, paused: false, onCommand: vi.fn(), session: { open: true, onUtterance } });
+    rerender({ client, enabled: true, paused: false, session: { open: true, onUtterance } });
     await speak(loud(1000));
     await speak(quiet(1000));
     expect(onUtterance).toHaveBeenCalledTimes(1);
@@ -167,7 +163,7 @@ describe("useHandsFree with a session", () => {
     let answer;
     const onUtterance = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
     const { result } = renderHook((p) => useHandsFree(p), {
-      initialProps: { client, triggers: "hey assistant", enabled: true, onCommand: vi.fn(), session: { open: true, onUtterance } },
+      initialProps: { client, enabled: true, session: { open: true, onUtterance } },
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await speak(loud(1000));
@@ -177,17 +173,32 @@ describe("useHandsFree with a session", () => {
     expect(result.current.state).toBe("listening");
   });
 
-  it("is only a session's listener on a host that hears, scan or none", async () => {
-    const client = fakeClient({ speech: vi.fn(() => Promise.resolve({ hear: true, speak: true })) });
+  it("listens on a host that hears, and is unavailable on one that cannot", async () => {
+    const hears = fakeClient();
     const { result } = renderHook((p) => useHandsFree(p), {
-      initialProps: { client, triggers: "hey assistant", enabled: true, onCommand: vi.fn(), session: { open: true, onUtterance: vi.fn() } },
+      initialProps: { client: hears, enabled: true, session: { open: true, onUtterance: vi.fn() } },
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(result.current.state).toBe("listening");
+    const deaf = fakeClient({ speech: vi.fn(() => Promise.resolve({ hear: false, speak: true })) });
     const plain = renderHook((p) => useHandsFree(p), {
-      initialProps: { client, triggers: "hey assistant", enabled: true, onCommand: vi.fn() },
+      initialProps: { client: deaf, enabled: true, session: { open: true, onUtterance: vi.fn() } },
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(plain.result.current.state).toBe("unavailable");
+  });
+
+  it("closes the microphone when disabled, which is a mute, and listens again when enabled", async () => {
+    const client = fakeClient();
+    const onUtterance = vi.fn(() => Promise.resolve(null));
+    const session = { open: true, onUtterance };
+    const { result, rerender } = renderHook((p) => useHandsFree(p), { initialProps: { client, enabled: true, session } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.state).toBe("listening");
+    rerender({ client, enabled: false, session });
+    expect(result.current.state).toBe("off");
+    rerender({ client, enabled: true, session });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.state).toBe("listening");
   });
 });

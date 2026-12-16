@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `useVoiceRecorder`, …), hands-free listening and the voice session (`useHandsFree`, `useVoiceSession`, `createTriggerListener`, `createUtteranceListener`, `matchTrigger`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `ChatVoiceBar`, …), the voice session (`useVoiceSession`, `useHandsFree`, `useWhoTalks`, `createUtteranceListener`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1046,7 +1046,7 @@ const spatial = useSpatialFocus({ onBack: () => history.back() || true });
 `@thekrystalship/krystal-chat` holds it. `Chat` is a conversation with one assistant over the assistant wire contract
 (`kgsm-docs/reference/assistant-wire-contract.md`): turns streamed over Server-Sent Events, proposed actions
 confirmed or declined by their handle, questions the assistant asks answered as the next turn, the
-conversation list kept in step with the assistant's, voice notes, pictures and text files attached to
+conversation list kept in step with the assistant's, pictures and text files attached to
 a message, and a read-only review of somebody else's conversation. It holds no credential and knows no product:
 
 ```jsx
@@ -1135,7 +1135,7 @@ on the answer, and reads as ended when its turn ends unanswered. Always allow sa
 options menu's Permissions page (`AssistantPermissions`) lists and removes, beside what the assistant
 asks about. Switches, scope changes, compaction and the assistant coming and going
 are event rows (`ChatEvent`), with a day row where the date changes. The conversation's switches
-(Thinking, Read aloud, Hands-free), how full its context window is and Compact stand behind the
+(Thinking and Who talks), how full its context window is and Compact stand behind the
 composer's one options button, at every width. The context row opens the Context view in the conversation's place:
 the window's total (`≈ 13.0K / 34.8K`) and its percent, one stacked bar and a row per line (system prompt, product
 instructions, tools, skills, memory, summary, the person's messages, replies, tool calls, images, the reply reserve and the
@@ -1262,40 +1262,42 @@ surface.
 A `question` frame is drawn as choices and a field for the person's own words, and the answers go out
 as the next turn's `answers`.
 
-**Hands-free and the voice session.** Where the assistant's speech hears (`speech()` answers `hear`), the chat's options
-offer a *Voice session* switch beside *Hands-free* (which also needs `scan`). *Hands-free* keeps the microphone open for
-a request that opens with one of `triggers` (default `"hey assistant, hay assistant"`, a list because the trigger is
-matched in what the recogniser wrote); it is sent as the person's message and answered aloud, as heard, because the
-trigger is the person addressing the assistant. A voice session is open until the person closes it, by the switch or by
-speaking a close phrase: every utterance goes to the assistant (`client.openVoice`, `utterance`, `voiceAlive`,
-`closeVoice`, `voice`), which says what it became, and the chat acts on that. *stop* stops what the page plays, *repeat*
-reads the last answer again, a line the assistant says is said, a spoken close ends the session, and a command is handed
-to `onVoiceCommand({ name, args })` for the page to carry out. A request, a steer, a question or an answer is a turn the
-chat follows and speaks as any other. The trigger, heard while *Hands-free* is on, opens the session with the request
-as its first utterance; where the assistant offers no session it is sent as a message. The chat keeps the session alive
-every 25 s, moves it to the conversation on screen and ends it when the chat goes away. A surface of the person's that did
-not open it shows the session and the words heard in it, listens to nothing and closes it with the same switch. An
-utterance the assistant refuses is a notice in the conversation, and the session stays open. Where the browser applied
-echo cancellation to the microphone (`getSettings().echoCancellation`), listening goes on while a voice plays and the
-person may talk over it; where it did not, listening holds while a voice plays. Speech over a running turn is the
-assistant's to steer.
+**Who talks, and the voice session.** The chat's options hold *Thinking* and one choice, *Who talks*, kept in the browser
+per person (`useWhoTalks(person)`, `WHO_TALKS`): *We both type* (the default), *I type, you talk* (answers are read aloud as
+they are written), *I talk, you type* (a voice session that never speaks) and *We both talk* (a voice session that
+speaks). A talking mode is offered where the assistant's speech hears (`speech()` answers `hear`) and the client has the
+voice calls; the reading of answers where it speaks. Choosing a talking mode opens the session at once, the choice being the
+gesture a browser needs for the microphone and the audio. On a later visit, or after End, a talking mode shows *Talk* in
+Send's place while the field is empty; one press opens the session, and nothing opens a microphone by itself.
+
+A voice session is open until the person ends it, by End or by speaking a close phrase: every utterance goes to the
+assistant (`client.openVoice`, `utterance`, `voiceAlive`, `closeVoice`, `voice`), which says what it became, and the chat
+acts on that. While the session is open here the composer is the voice bar (`ChatVoiceBar`): a level meter, *Listening* or
+the words heard so far of a turn not yet settled, and three buttons. *Type* gives the field back while the session stays
+open, with a *Hands-free* chip and a button back to the bar; Enter sends the line into the session. *Mute* stops the
+microphone without ending the session, and the bar reads *Muted*. *End* closes the session and keeps the mode. *stop* stops
+what the page plays, *repeat* reads the last answer again, a line the assistant says is said where the session speaks and is
+a message in the thread where it does not, and a command is handed to `onVoiceCommand({ name, args })` for the page to carry
+out. A request, a steer, a question or an answer is a turn the chat follows and speaks as any other. The chat keeps the
+session alive every 25 s, moves it to the conversation on screen and ends it when the chat goes away. A surface of the
+person's that did not open it shows the words heard in it and listens to nothing. An utterance the assistant refuses is a
+notice in the conversation, and the session stays open. Where the browser applied echo cancellation to the microphone
+(`getSettings().echoCancellation`), listening goes on while a voice plays and the person may talk over it; where it did
+not, listening holds while a voice plays. Speech over a running turn is the assistant's to steer.
 
 **Talking over the voice.** Where listening goes on while a voice plays, the voice detector raises an onset after about
-three frames of speech, well before a segment starts, and the voice gets out of the way: it ducks (its gain falls to a
-fifth over about 80 ms) or pauses (the playback context is suspended, so it resumes mid-word). The options' *When I talk
-over it* chooses between *Lower its voice* (the default) and *Pause it*, kept in the browser per person. What the speech
-became decides what follows: `stop`, `cancel`, `close`, `answer`, `turn`, `steer`, `question` and `command` stop the voice,
-`repeat` stops it and reads the answer again, `empty` and `unclear` bring it back (the gain rises over about 300 ms, or the
-context resumes), and `pending` keeps it out of the way until the next segment decides. With no outcome within
-`TALK_OVER_RESTORE_MS` of the speech ending (a cough that never became a segment) it comes back. The graph every voice
-plays through is `chatAudio`: `duck()`, `restore()`, `pause()`, `resume()` and `stop()` reach everything that registered
-as playing (`register({ stop, active })`: a spoken reply, an answer read aloud, a clip), `playing()` says whether anything
-does, and `playClip(blob)` plays a short line a page says of its own through it, so a page's lines duck and pause with the
-chat's answers. `createTalkOver` is the rule over the graph and a timer, `useTalkOver({ mode })` a page's handle on it
-(`onset`, `speechEnd`, `outcome(became)`), and `useTalkOverMode(person)` the person's choice. A page gives `useVoiceSession`
-`onOnset: talk.onset` and `onSpeechEnd: talk.speechEnd`, gives `useHandsFree` `playing` where a voice plays (listening
-holds for it unless `echoCancelled`, which `useHandsFree` returns), and asks `talk.outcome(outcome.became)` of each outcome
-before it acts on it.
+three frames of speech, well before a segment starts, and the voice ducks: its gain falls to a fifth over about 80 ms. What
+the speech became decides what follows: `stop`, `cancel`, `close`, `answer`, `turn`, `steer`, `question` and `command` stop
+the voice, `repeat` stops it and reads the answer again, `empty` and `unclear` bring it back (the gain rises over about
+300 ms), and `pending` keeps it ducked until the next segment decides. With no outcome within `TALK_OVER_RESTORE_MS` of the
+speech ending (a cough that never became a segment) it comes back. The graph every voice plays through is `chatAudio`:
+`duck()`, `restore()` and `stop()` reach everything that registered as playing (`register({ stop, active })`: a spoken
+reply, an answer read aloud, a clip), `playing()` says whether anything does, and `playClip(blob)` plays a short line a page
+says of its own through it, so a page's lines duck with the chat's answers. `createTalkOver` is the rule over the graph and
+a timer, and `useTalkOver()` a page's handle on it (`onset`, `speechEnd`, `outcome(became)`). A page gives
+`useVoiceSession` `onOnset: talk.onset` and `onSpeechEnd: talk.speechEnd`, gives `useHandsFree` `playing` where a voice
+plays (listening holds for it unless `echoCancelled`, which `useHandsFree` returns), and asks `talk.outcome(outcome.became)`
+of each outcome before it acts on it.
 
 Where the assistant judges the end of a turn (the session answers `endpointing: { stopMs, fallbackMs }`, which it does when
 the page asked with `endpointing: "harness"` and the speech host gives a verdict), the page only hears whether someone is
@@ -1310,31 +1312,30 @@ of 600 ms and sent whole. The detector's worker, the Silero model and the wasm a
 `dist/assets/vad/`, named by `new URL(..., import.meta.url)` so a site's Vite build emits them beside its own files,
 with their licences; they are fetched when a session first opens and are never part of the service worker's list.
 
-The pieces are exports for a surface of its own. `useHandsFree({ client, triggers, enabled, paused, playing, onCommand, session })`
-hands each request to `onCommand` as text and returns `{ state, level, echoCancelled }`, `level()` being the microphone's loudness now;
-with `session: { open, onUtterance }` it scans for the trigger while `open` is false and hands each utterance, as 16 kHz
-PCM, to `onUtterance` while it is true. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
-holds the session (open, close, keep-alive, the `voice.*` frames through `handleEvent`), gives the listener its `mic`,
-and sends what the page already holds as text (a tapped reply, a typed line) through `send({ text })`.
-`createTriggerListener` is the scanning and capturing, fed 16 kHz PCM and told the time (windows of three seconds every
-half second of speech, a command captured from the end of the word before the trigger until 600 ms of quiet, eight
-seconds at most); `createUtteranceListener` cuts a session's utterances with the same gate and quiet, up to
+The pieces are exports for a surface of its own. `useHandsFree({ client, enabled, paused, playing, session })` is the
+microphone of an open session: it hands each utterance, as 16 kHz PCM, to `session.onUtterance` while `session.open` is
+true, closes the microphone when `enabled` is false (the session is untouched) and returns `{ state, level, echoCancelled }`,
+`level()` being the microphone's loudness now. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
+holds the session (`open({ speak })`, close, keep-alive, the `voice.*` frames through `handleEvent`), gives the listener its
+`mic`, and sends what the page already holds as text (a tapped reply, a typed line) through `send({ text })`.
+`createUtteranceListener` cuts a session's utterances with a loudness gate and a quiet of 600 ms, up to
 `VOICE_SESSION_LIMITS.maxUtterance`; `createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd })` cuts a judging
 session's segments from a `VoiceActivity` (`loadVoiceActivity()`, `voiceActivitySupported()`; `SEGMENT_LIMITS` holds the
 thresholds, 0.5 and 0.35, and the seven frames that start a segment), and a session handed to `useHandsFree` as
-`{ open, onUtterance, endpointing, activity, onQuiet, onActivityFailed, onOnset, onSpeechEnd }` is cut that way; `matchTrigger`, `triggerInScan` and `recoverRequest` find the trigger in a transcript
-and in a scan's timed words; `openMicrophone(onPcm, onMeter, onSettings)` is the microphone as 16 kHz PCM and, through `onMeter`, its
-loudness, which `micMeter` reads against the loudest moment of the last few seconds, and, through `onSettings`, whether echo cancellation was applied. The client's `scan(pcm)` and
-`say(text, { format })` are `/speech/scan` and `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
+`{ open, onUtterance, endpointing, activity, onQuiet, onActivityFailed, onOnset, onSpeechEnd }` is cut that way;
+`openMicrophone(onPcm, onMeter, onSettings)` is the microphone as 16 kHz PCM and, through `onMeter`, its
+loudness, which `micMeter` reads against the loudest moment of the last few seconds, and, through `onSettings`, whether echo cancellation was applied. The client's
+`say(text, { format })` is `/speech/say`, and `createSpokenReply`, `armAudio` play what is said.
 
-**The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row),
-while hands-free listening is on and while a voice session is open, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's accent
-that moves with the loudness heard, and a shadow hung from the header, drawn over the thread, which does not move. It
-stays between listening and speaking, moving with the microphone while it listens and with the voice while one plays.
-`<ChatPresence active level />` takes whether it is shown and a function returning the loudness now, 0..1, read once
-per drawn frame; `useReadAloud` returns `{ speaking, level }` and a spoken reply has `level()`, the measure of one audio
-context's analyser that every voice the chat plays goes through, and `useHandsFree`'s `level` is the microphone's. The shadow is cut from `--chat-ground`, which `.k-chat-main` sets. With
-reduced motion asked for the bubble and shadow appear and go without moving.
+**The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row) and for the
+whole of a session in which the assistant speaks, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's
+accent that rests and breathes until the assistant speaks, then moves with the voice, and a shadow hung from the header,
+drawn over the thread, which does not move. It draws back a little while the person talks (`drawnBack`). A session that does
+not speak shows none.
+`<ChatPresence active level drawnBack />` takes whether it is shown, a function returning the loudness now, 0..1, read once
+per drawn frame, and whether the person is talking; `useReadAloud` returns `{ speaking, level }` and a spoken reply has
+`level()`, the measure of one audio context's analyser that every voice the chat plays goes through. The shadow is cut from
+`--chat-ground`, which `.k-chat-main` sets. With reduced motion asked for the bubble and shadow appear and go without moving.
 
 **Attachments.** A client with `attachmentLimits()`, `uploadAttachment(blob, name, { onProgress, signal })`
 and `attachment(conversationId, id)` (a Promise of a Blob) lets a person attach files: `+` at the

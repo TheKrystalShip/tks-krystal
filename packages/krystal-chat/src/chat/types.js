@@ -1058,14 +1058,8 @@ export {};
 
 /**
  * What an assistant's speech can do: asked before a microphone is offered.
- * @typedef {{ hear: boolean, speak: boolean, scan?: boolean }} SpeechCapabilities
+ * @typedef {{ hear: boolean, speak: boolean }} SpeechCapabilities
  */
-/**
- * `POST /speech/scan`: `ok` with the words and their times, `busy` (offer the window again a moment
- * later), or `unavailable`.
- * @typedef {{ outcome: "ok" | "busy" | "unavailable", text?: string, tokens?: { text: string, startMs: number, endMs: number }[] }} ScanResult
- */
-
 /**
  * `POST /speech/transcribe`: the words in a recording. An empty text is a quiet room.
  * @typedef {{ text: string }} Transcript
@@ -1141,13 +1135,6 @@ export {};
  * @property {string} proposedContent
  * @property {string | null} [currentContent]
  * @property {"binary" | "unavailable" | string} [currentOmitted] why the "before" was held back
- */
-
-/**
- * @typedef {object} VoiceMeta The saved shape of a voice note.
- * @property {string} id
- * @property {number} duration seconds
- * @property {number[]} peaks bar heights, 0 to 1
  */
 
 /**
@@ -1300,7 +1287,7 @@ export {};
  * One entry of a transcript. `role` says which of the fields below it uses; a product's own roles are
  * drawn by `renderEntry` and carry whatever fields the product sets.
  *
- * - `user`: `content`, `ts`, `attachments`, `voice`.
+ * - `user`: `content`, `ts`, `attachments`.
  * - `assistant`: `content`, `thinking`, `tools`, `steps`, `steers`, `cards`, `pendingCards`, `memories`, `usage`, `turnId`,
  *   `feedback`, `ts`, `startedAt`, `endedAt`, `live`, `error`, `errorText`, `waiting`, `compacting`.
  * - `command`: a proposed action: `cmdId`, `verb`, `subject`, `target`, `summary`, `confirm`, `token`
@@ -1324,7 +1311,6 @@ export {};
  * @property {AttachmentInfo[]} [attachments] the pictures and files a user turn carries
  * @property {boolean} [edited] a user turn sent again after the conversation was rewound to it: drawn as Edited
  * @property {boolean} [commandReply] an answer that is a command's reply, which has no actions
- * @property {VoiceMeta} [voice] a voice note a user turn was spoken as
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
@@ -1614,7 +1600,6 @@ export {};
  * @property {(opts?: CallOptions) => Promise<SpeechCapabilities>} speech
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
  * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM
- * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<ScanResult>} scan a window of at most ten seconds of the same audio, read for what it holds
  * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm", markdown?: boolean }) => Promise<Blob>} say a line in the assistant's voice; `markdown` says the text is a reply as written, which the assistant reduces to speech
  * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", acknowledge?: boolean, endpointing?: "harness" }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
  * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is
@@ -1713,32 +1698,6 @@ export {};
 /**
  * One row of a line diff; a `skip` row stands for `count` unchanged lines folded away.
  * @typedef {{ type: "same" | "del" | "add" | "skip", text?: string, count?: number, line?: number }} DiffOp
- */
-
-/**
- * What `useVoiceRecorder` returns.
- * @typedef {object} VoiceRecorder
- * @property {"idle" | "recording" | "transcribing" | "error" | string} phase
- * @property {number} seconds
- * @property {number[]} levels live waveform levels, 0 to 1
- * @property {string} transcript
- * @property {string} interim
- * @property {string} error
- * @property {boolean} supported whether this browser can record
- * @property {() => Promise<void>} start
- * @property {() => Promise<VoicePayload | null>} finish stops and transcribes; null when nothing was kept
- * @property {() => void} cancel
- * @property {boolean} held a recording that failed to transcribe is still held
- */
-
-/**
- * A finished voice note.
- * @typedef {object} VoicePayload
- * @property {string} id
- * @property {number} duration seconds
- * @property {number[]} peaks bar heights, 0 to 1
- * @property {string} transcript
- * @property {Blob} blob
  */
 
 /**

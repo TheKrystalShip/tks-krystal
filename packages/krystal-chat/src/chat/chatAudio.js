@@ -10,7 +10,6 @@
 // meter, so a person talking over the assistant gets it out of the way at once, whichever voice is playing:
 //
 //   duck / restore   the gain falls to DUCK_GAIN, and comes back to 1
-//   pause / resume   the context is suspended, so what plays holds its place and goes on mid-word
 //   stop             everything that registered as playing stops, and the graph is whole again
 //
 // Whatever plays registers `{ stop, active }` (`register`), which is how `stop` and `playing` reach it. A short
@@ -41,8 +40,6 @@ function createChatAudio({ create } = {}) {
   let analyser = null;
   /** @type {GainNode | null} */
   let gain = null;
-  let paused = false;
-  let ducked = false;
   /** @type {Set<{ stop: () => void, active: () => boolean }>} */
   const players = new Set();
   /** @type {{ source: AudioBufferSourceNode | null, done: () => void } | null} */
@@ -88,13 +85,6 @@ function createChatAudio({ create } = {}) {
     if (current.source) { try { current.source.stop(); } catch { /* already ended */ } }
     current.done();
   };
-  const resume = async () => {
-    const audio = context();
-    if (!paused) return;
-    paused = false;
-    if (audio) { try { await audio.resume(); } catch { /* the voices stay unheard, as a refused context does */ } }
-  };
-
   /** @param {AudioNode} node */
   const route = (node) => {
     if (!meter() || !gain) return false;
@@ -104,7 +94,7 @@ function createChatAudio({ create } = {}) {
 
   const ready = async () => {
     const audio = context();
-    if (audio && audio.state === "suspended" && !paused) {
+    if (audio && audio.state === "suspended") {
       try { await audio.resume(); } catch { /* the piece plays unheard, as a refused context does */ }
     }
   };
@@ -145,7 +135,7 @@ function createChatAudio({ create } = {}) {
       try { route(audio.createMediaElementSource(element)); } catch { /* plays unmetered */ }
     },
 
-    /** Resumes a suspended context before a piece plays, unless it was paused on purpose. */
+    /** Resumes a suspended context before a piece plays. */
     ready,
 
     /**
@@ -164,45 +154,27 @@ function createChatAudio({ create } = {}) {
       return false;
     },
 
-    /** How playback stands: `normal`, `ducked` or `paused`. */
-    get yielded() { return paused ? "paused" : ducked ? "ducked" : "normal"; },
-
     /** Lowers every voice to DUCK_GAIN over DUCK_MS. */
     duck() {
-      ducked = true;
       ramp(DUCK_GAIN, DUCK_MS);
     },
 
     /** Brings every voice back to full gain over RESTORE_MS. */
     restore() {
-      ducked = false;
       ramp(1, RESTORE_MS);
     },
-
-    /** Holds every voice where it is, by suspending the context. */
-    async pause() {
-      const audio = context();
-      if (!audio || paused) return;
-      paused = true;
-      try { await audio.suspend(); } catch { /* a context that cannot be held keeps playing */ }
-    },
-
-    /** Lets every voice go on from where `pause` held it. */
-    resume,
 
     /** Ends every voice that is playing and makes the graph whole: full gain, running. */
     stop() {
       for (const p of [...players]) p.stop();
-      ducked = false;
       if (ctx && gain) {
         gain.gain.cancelScheduledValues(ctx.currentTime);
         gain.gain.value = 1;
       }
-      if (paused) resume();
     },
 
     /**
-     * Plays a short clip (a line a page says of its own) through the graph, so ducking, pausing and stopping reach
+     * Plays a short clip (a line a page says of its own) through the graph, so ducking and stopping reach
      * it. One clip plays at a time: a new one ends the one before. Resolves when it has ended or was stopped, and at
      * once when the page has no audio or the clip cannot be played.
      * @param {Blob | ArrayBuffer} data an encoded audio file

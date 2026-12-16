@@ -29,7 +29,7 @@ function createSpokenReply({ onIdle } = {}) {
   let playing = false;
   let source = null;
   let stopped = false;
-  // While a sentence plays or waits, the answer is one of the voices the graph can duck, pause and stop.
+  // While a sentence plays or waits, the answer is one of the voices the graph can duck and stop.
   /** @type {(() => void) | null} */
   let unregister = null;
   const registered = () => {

@@ -44,18 +44,17 @@ describe("useVoiceSession", () => {
     expect(r.client.utterance).not.toHaveBeenCalled();
   });
 
-  it("opens by the trigger with the captured request as the first utterance", async () => {
+  it("opens a session that does not speak, with no utterance of its own", async () => {
     const r = rig();
-    await act(async () => { await r.result.current.open({ opener: "trigger", speak: false, text: "set a timer" }); });
-    expect(r.client.openVoice.mock.calls[0][0]).toMatchObject({ opener: "trigger", speak: false });
-    expect(r.client.utterance).toHaveBeenCalledWith({ text: "set a timer" });
-    expect(r.onOutcome).toHaveBeenCalledWith(expect.objectContaining({ became: "turn", turnId: "t1" }));
+    await act(async () => { await r.result.current.open({ speak: false }); });
+    expect(r.client.openVoice.mock.calls[0][0]).toMatchObject({ opener: "button", speak: false });
+    expect(r.client.utterance).not.toHaveBeenCalled();
   });
 
-  it("reports that it did not open, so the caller can send the request as a message", async () => {
+  it("reports that it did not open, so the caller can say so", async () => {
     const r = rig({ openVoice: vi.fn(() => Promise.reject(Object.assign(new Error("HTTP 404"), { status: 404 }))) });
     let opened;
-    await act(async () => { opened = await r.result.current.open({ opener: "trigger", text: "next" }); });
+    await act(async () => { opened = await r.result.current.open({ speak: false }); });
     expect(opened).toBe(false);
     expect(r.result.current.session).toBeNull();
     expect(r.client.utterance).not.toHaveBeenCalled();

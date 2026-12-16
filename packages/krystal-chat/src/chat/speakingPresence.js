@@ -49,6 +49,10 @@ function bezier(x1, y1, x2, y2, x) {
   return 3 * y1 * u * (1 - u) * (1 - u) + 3 * y2 * u * u * (1 - u) + u * u * u;
 }
 
+/** How far the bubble draws back while the person talks: its size and opacity fall by these shares. */
+const BACK_SCALE = 0.14;
+const BACK_OPACITY = 0.15;
+
 /** A damped spring, integrated in four sub-steps so a long frame stays stable. */
 function spring(o, target, stiffness, damping, dt) {
   const n = 4;
@@ -68,6 +72,7 @@ const follow = (now, target, tau, dt) => now + (target - now) * (1 - Math.exp(-d
  *   state: PresenceState,
  *   start: (options?: { reduced?: boolean }) => void,
  *   stop: () => void,
+ *   drawBack: (on: boolean) => void,
  *   step: (dt: number, level: number) => PresenceState,
  * }}
  */
@@ -86,6 +91,7 @@ function createPresence() {
     rings: Array.from({ length: RIPPLES }, () => ({ opacity: 0, scale: 1 })),
     glowOpacity: 0.1,
     glowScale: 1,
+    back: 0,
     depth: 0,
     levelDepth: 0,
     calm: false,
@@ -101,6 +107,7 @@ function createPresence() {
   let turn = 0;
   let peak = 0;
   let armed = true;
+  let backTo = 0;
   let lastRipple = -1;
   let nextRipple = 0;
 
@@ -151,6 +158,9 @@ function createPresence() {
       }
       state.alive = true;
     },
+
+    /** Whether the person is talking: the bubble draws back a little while they do. */
+    drawBack(on) { backTo = on ? 1 : 0; },
 
     /** The voice ended or was stopped: the bubble rests, then rises out. */
     stop() {
@@ -210,9 +220,10 @@ function createPresence() {
       state.glowScale = 1 + 0.5 * live;
 
       const p = pose();
+      state.back = reduced ? backTo : follow(state.back, backTo, 0.15, dt);
       state.y = p.y;
-      state.opacity = p.opacity;
-      state.scale = p.scale;
+      state.opacity = p.opacity * (1 - BACK_OPACITY * state.back);
+      state.scale = p.scale * (1 - BACK_SCALE * state.back);
 
       // The shadow's depth trails the bubble on a spring; what loud words add rides on top as a plain offset.
       const on = state.phase !== "idle";
@@ -496,6 +507,7 @@ function traceBubble(ctx, s) {
  * @property {{ opacity: number, scale: number }[]} rings
  * @property {number} glowOpacity
  * @property {number} glowScale
+ * @property {number} back how far the bubble is drawn back while the person talks, 0..1
  * @property {number} depth the shadow's sprung depth in pixels
  * @property {number} levelDepth what loud words add to the shadow's depth, in pixels
  */

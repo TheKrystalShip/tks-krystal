@@ -1,6 +1,5 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTalkOver, TALK_OVER_RESTORE_MS, useTalkOverMode } from "../src/chat/talkOver.js";
+import { describe, expect, it } from "vitest";
+import { createTalkOver, TALK_OVER_RESTORE_MS } from "../src/chat/talkOver.js";
 
 // The graph as a record of what was asked of it, with a flag a test sets for whether anything plays.
 const fakeAudio = (playing = true) => {
@@ -11,8 +10,6 @@ const fakeAudio = (playing = true) => {
     playing: () => audio.isPlaying,
     duck: () => calls.push("duck"),
     restore: () => calls.push("restore"),
-    pause: () => calls.push("pause"),
-    resume: () => calls.push("resume"),
     stop: () => calls.push("stop"),
   };
   return audio;
@@ -36,26 +33,23 @@ const fakeClock = () => {
   };
 };
 
-const rig = (mode = "duck", playing = true) => {
+const rig = (playing = true) => {
   const audio = fakeAudio(playing);
   const clock = fakeClock();
-  const talk = createTalkOver({ audio, mode: () => mode, timers: clock.timers });
+  const talk = createTalkOver({ audio, timers: clock.timers });
   return { audio, clock, talk };
 };
 
 describe("a voice that is talked over", () => {
-  it("ducks on the onset by default, and pauses when the person chose to pause it", () => {
-    const ducking = rig("duck");
-    ducking.talk.onset();
-    expect(ducking.audio.calls).toEqual(["duck"]);
-    expect(ducking.talk.engaged).toBe(true);
-    const pausing = rig("pause");
-    pausing.talk.onset();
-    expect(pausing.audio.calls).toEqual(["pause"]);
+  it("ducks on the onset", () => {
+    const r = rig();
+    r.talk.onset();
+    expect(r.audio.calls).toEqual(["duck"]);
+    expect(r.talk.engaged).toBe(true);
   });
 
   it("does nothing on an onset while nothing plays", () => {
-    const r = rig("duck", false);
+    const r = rig(false);
     r.talk.onset();
     r.talk.speechEnd();
     expect(r.audio.calls).toEqual([]);
@@ -64,14 +58,11 @@ describe("a voice that is talked over", () => {
     expect(r.clock.waiting).toBe(0);
   });
 
-  it("steps aside once for speech that goes on, and reads the choice when it steps aside", () => {
-    let mode = "duck";
-    const audio = fakeAudio();
-    const talk = createTalkOver({ audio, mode: () => mode, timers: fakeClock().timers });
-    talk.onset();
-    mode = "pause";
-    talk.onset();
-    expect(audio.calls).toEqual(["duck"]);
+  it("steps aside once for speech that goes on", () => {
+    const r = rig();
+    r.talk.onset();
+    r.talk.onset();
+    expect(r.audio.calls).toEqual(["duck"]);
   });
 
   it.each(["stop", "cancel", "close", "answer", "turn", "steer", "question", "command", "settled"])("stops it when the speech became %s", (became) => {
@@ -91,16 +82,12 @@ describe("a voice that is talked over", () => {
     expect(r.audio.calls).toEqual(["duck", "stop"]);
   });
 
-  it.each(["empty", "unclear"])("brings it back when the speech became %s: the gain rises, or the context resumes", (became) => {
-    const ducked = rig("duck");
-    ducked.talk.onset();
-    expect(ducked.talk.outcome(became)).toBe("restore");
-    expect(ducked.audio.calls).toEqual(["duck", "restore"]);
-    const paused = rig("pause");
-    paused.talk.onset();
-    paused.talk.outcome(became);
-    expect(paused.audio.calls).toEqual(["pause", "resume"]);
-    expect(paused.talk.engaged).toBe(false);
+  it.each(["empty", "unclear"])("brings it back when the speech became %s: the gain rises", (became) => {
+    const r = rig();
+    r.talk.onset();
+    expect(r.talk.outcome(became)).toBe("restore");
+    expect(r.audio.calls).toEqual(["duck", "restore"]);
+    expect(r.talk.engaged).toBe(false);
   });
 
   it("keeps it out of the way on pending, and brings it back if nothing decides in time", () => {
@@ -128,14 +115,6 @@ describe("a voice that is talked over", () => {
     expect(r.audio.calls).toEqual(["duck", "restore"]);
   });
 
-  it("resumes a paused voice at the timeout", () => {
-    const r = rig("pause");
-    r.talk.onset();
-    r.talk.speechEnd();
-    r.clock.advance(TALK_OVER_RESTORE_MS);
-    expect(r.audio.calls).toEqual(["pause", "resume"]);
-  });
-
   it("does not bring it back while the person is still speaking: a new onset cancels the wait", () => {
     const r = rig();
     r.talk.onset();
@@ -154,39 +133,5 @@ describe("a voice that is talked over", () => {
     r.talk.cancel();
     expect(r.audio.calls).toEqual(["duck", "restore"]);
     expect(r.talk.engaged).toBe(false);
-  });
-});
-
-describe("the choice of what a voice does when talked over", () => {
-  beforeEach(() => localStorage.clear());
-  afterEach(() => { cleanup(); localStorage.clear(); });
-
-  it("is to lower it until the person chooses, and is kept per person", () => {
-    const { result } = renderHook(({ person }) => useTalkOverMode(person), { initialProps: { person: "ada" } });
-    expect(result.current[0]).toBe("duck");
-    act(() => result.current[1]("pause"));
-    expect(result.current[0]).toBe("pause");
-    expect(localStorage.getItem("krystal:voice:talk-over:ada")).toBe("pause");
-    const again = renderHook(({ person }) => useTalkOverMode(person), { initialProps: { person: "ada" } });
-    expect(again.result.current[0]).toBe("pause");
-    const other = renderHook(({ person }) => useTalkOverMode(person), { initialProps: { person: "grace" } });
-    expect(other.result.current[0]).toBe("duck");
-  });
-
-  it("follows the person when another signs in, and keeps nothing for nobody", () => {
-    localStorage.setItem("krystal:voice:talk-over:grace", "pause");
-    const { result, rerender } = renderHook(({ person }) => useTalkOverMode(person), { initialProps: { person: "ada" } });
-    expect(result.current[0]).toBe("duck");
-    rerender({ person: "grace" });
-    expect(result.current[0]).toBe("pause");
-    rerender({ person: null });
-    act(() => result.current[1]("pause"));
-    expect(Object.keys(localStorage)).toEqual(["krystal:voice:talk-over:grace"]);
-  });
-
-  it("reads a stored value that is neither as the default", () => {
-    localStorage.setItem("krystal:voice:talk-over:ada", "loud");
-    const { result } = renderHook(() => useTalkOverMode("ada"));
-    expect(result.current[0]).toBe("duck");
   });
 });

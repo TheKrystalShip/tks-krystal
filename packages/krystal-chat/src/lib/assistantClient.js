@@ -420,20 +420,6 @@ function createAssistantClient({ baseUrl, session, agent }) {
     return payload;
   };
 
-  // POST /speech/scan — a window of at most ten seconds of the same audio, read for what it holds:
-  // `{ outcome, text, tokens }`, `outcome` being `ok`, `busy` (offer it again a moment later) or
-  // `unavailable`. A scan is cheap and soon stale, so a refused bearer is renewed and it is sent again.
-  const scan = async (pcm, opts) => {
-    const res = await call("POST", "/speech/scan", {
-      headers: { "Content-Type": "application/octet-stream", Accept: "application/json" },
-      body: pcm,
-      signal: opts && opts.signal,
-    });
-    const payload = await payloadOf(res);
-    if (!res.ok) throw failure(res.status, payload);
-    return payload;
-  };
-
   // POST /speech/say — a line in the assistant's voice, as a Blob of `format` (`wav` by default, or
   // `pcm`). With `markdown: true` the text is a reply as a person reads it, and the harness leaves out
   // its markup and code. Saying a line twice says nothing new, so it is renewed and sent again like a read.
@@ -561,12 +547,11 @@ function createAssistantClient({ baseUrl, session, agent }) {
     // The assistant's own `GET /health`, asked with no credential: alive, and whether the harness holds
     // its profile.
     health,
-    // What this assistant's speech can do: `{ hear, speak, scan }`, asked before a microphone is offered.
+    // What this assistant's speech can do: `{ hear, speak }`, asked before a microphone is offered.
     speech: (opts) => json("GET", "/speech", null, opts),
     // The microphone is opening: speech is about to be wanted, so the models are loaded ahead of need.
     wakeSpeech: (opts) => json("POST", "/speech/wake", null, opts),
     transcribe,
-    scan,
     say,
     // The hands-free session: opened on a conversation (moving the one that stood), read, kept alive (send at least every
     // 30 s: the assistant ends a session 90 s without contact), closed, and spoken into.

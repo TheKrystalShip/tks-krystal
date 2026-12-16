@@ -47,13 +47,6 @@
   overflow-wrap: anywhere;
 }
 
-.k-chat-turn__bubble--voice {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: min(300px, 100%);
-}
-
 .k-chat-turn__said > * + * {
   margin-top: 8px;
 }

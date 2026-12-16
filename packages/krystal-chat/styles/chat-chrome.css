@@ -249,14 +249,19 @@
   color: var(--fg-2);
 }
 
-/* A row whose control is a choice between words: it takes the line below its label. */
-.k-chat-menu__row--stack {
-  flex-wrap: wrap;
+/* A group's heading in the options menu. */
+.k-chat-menu__head {
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-3);
 }
 
+/* A choice between words: it takes its own lines under its heading. */
 .k-chat-menu__choice {
-  flex: 1 0 100%;
-  padding-bottom: 4px;
+  padding: 0 8px 6px;
 }
 
 .k-chat-menu__label {

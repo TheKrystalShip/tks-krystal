@@ -7,30 +7,32 @@ import { conversationsKey } from "../src/chat/conversation.js";
 let listener;
 vi.mock("../src/lib/handsFree.js", async (original) => ({
   ...(await original()),
-  useHandsFree: (options) => { listener = options; return { state: options.client ? "listening" : "off", level: () => 0, echoCancelled: false }; },
+  useHandsFree: (options) => { listener = options; return { state: options.enabled ? "listening" : "off", level: () => 0, echoCancelled: false }; },
 }));
+// A browser that lets the choice's press arm the audio.
+vi.mock("../src/chat/spokenReply.js", async (original) => ({ ...(await original()), armAudio: vi.fn(() => Promise.resolve(true)) }));
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 beforeEach(() => { listener = null; });
 
 const session = (extra = {}) => ({
   sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z",
-  speak: true, speechFormat: "wav", acknowledge: true, commands: [], ...extra,
+  speak: false, speechFormat: "wav", acknowledge: true, commands: [], ...extra,
 });
 
-// An assistant that hears, scans and speaks, and offers the voice session. `say` never answers, so nothing plays.
+// An assistant that hears and speaks, and offers the voice session. `say` never answers, so nothing plays.
 function client(extra = {}) {
   let push = () => {};
   const impl = {
     health: () => Promise.resolve({ status: "ok", registered: true }),
-    speech: () => Promise.resolve({ hear: true, speak: true, scan: true }),
+    speech: () => Promise.resolve({ hear: true, speak: true }),
     conversations: vi.fn(() => Promise.resolve([])),
     commands: vi.fn(() => Promise.resolve([])),
     turns: vi.fn(() => Promise.resolve([])),
     inbox: vi.fn(() => Promise.resolve([])),
     say: vi.fn(() => new Promise(() => {})),
     turn: vi.fn(() => Promise.resolve()),
-    openVoice: vi.fn((body) => Promise.resolve(session({ conversationId: body.conversationId, opener: body.opener }))),
+    openVoice: vi.fn((body) => Promise.resolve(session({ conversationId: body.conversationId, opener: body.opener, speak: body.speak }))),
     closeVoice: vi.fn(() => Promise.resolve(null)),
     voiceAlive: vi.fn(() => Promise.resolve(null)),
     follow: vi.fn(() => new Promise(() => {})),
@@ -47,7 +49,8 @@ function client(extra = {}) {
   return proxy;
 }
 
-const draw = (c, props = {}) => {
+const draw = (c, props = {}, who) => {
+  if (who) localStorage.setItem("krystal:chat:who-talks:p", who);
   localStorage.setItem(conversationsKey("p", "a"), JSON.stringify([{
     id: "c1", title: "Servers", hostId: "a", loaded: true,
     messages: [
@@ -62,82 +65,169 @@ const draw = (c, props = {}) => {
 
 const openOptions = async () => {
   fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-  return screen.findByRole("switch", { name: "Voice session" });
+  return screen.findByRole("radiogroup", { name: "Who talks" }).catch(() => screen.findByRole("radio", { name: "We both type" }));
 };
-const sessionSwitch = () => screen.getByRole("switch", { name: "Voice session" });
-const on = () => sessionSwitch().getAttribute("aria-checked") === "true";
+const choose = async (label) => {
+  if (!screen.queryByRole("radio", { name: label })) await openOptions();
+  await act(async () => { fireEvent.click(screen.getByRole("radio", { name: label })); });
+};
+const bar = () => screen.queryByRole("group", { name: "Voice session" });
 const said = (c, outcome) => {
   c.utterance.mockResolvedValueOnce({ utteranceId: "u" + Math.random(), heard: "x", ...outcome });
   return act(async () => { await listener.session.onUtterance(new ArrayBuffer(8)); });
 };
 
-describe("Chat's voice session", () => {
-  it("is offered where the assistant hears, beside Hands-free, and opens on the open conversation by the button", async () => {
-    const c = client();
-    draw(c);
+describe("Chat's options for who talks", () => {
+  it("hold Thinking and one choice of four, and nothing else about voice", async () => {
+    draw(client());
     await openOptions();
-    expect(screen.getByRole("switch", { name: "Hands-free" })).toBeTruthy();
-    expect(on()).toBe(false);
-    await act(async () => { fireEvent.click(sessionSwitch()); });
-    await waitFor(() => expect(c.openVoice).toHaveBeenCalled());
-    expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c1", opener: "button", acknowledge: true }));
-    await waitFor(() => expect(on()).toBe(true));
-    // The listener is told the session is open, and where an utterance goes.
-    expect(listener.session.open).toBe(true);
-    expect(listener.client).not.toBeNull();
+    expect(screen.getByRole("switch", { name: "Thinking" })).toBeTruthy();
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["We both type", "I type, you talk", "I talk, you type", "We both talk"]);
+    expect(screen.getByRole("radio", { name: "We both type" }).getAttribute("aria-checked")).toBe("true");
+    for (const name of ["Read aloud", "Hands-free", "Voice session"]) expect(screen.queryByRole("switch", { name })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Pause it" })).toBeNull();
   });
 
-  it("is not offered by an assistant that cannot hear, or a client without the voice calls", async () => {
+  it("offer a talking mode only where the assistant hears", async () => {
     draw(client({ speech: () => Promise.resolve({ hear: false, speak: true }) }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-    await screen.findByRole("switch", { name: "Read aloud" });
-    expect(screen.queryByRole("switch", { name: "Voice session" })).toBeNull();
+    await openOptions();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "I talk, you type" }).disabled).toBe(true));
+    expect(screen.getByRole("radio", { name: "We both talk" }).disabled).toBe(true);
+    expect(screen.getByRole("radio", { name: "I type, you talk" }).disabled).toBe(false);
     cleanup();
     draw(client({ openVoice: undefined }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-    await screen.findByRole("switch", { name: "Read aloud" });
-    expect(screen.queryByRole("switch", { name: "Voice session" })).toBeNull();
-  });
-
-  it("closes the session by the same switch", async () => {
-    const c = client();
-    draw(c);
     await openOptions();
-    await act(async () => { fireEvent.click(sessionSwitch()); });
-    await waitFor(() => expect(on()).toBe(true));
-    await act(async () => { fireEvent.click(sessionSwitch()); });
-    expect(on()).toBe(false);
-    expect(c.closeVoice).toHaveBeenCalledTimes(1);
-    expect(listener.client).toBeNull();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "We both talk" }).disabled).toBe(true));
   });
 
-  it("opens by the trigger with the request as the first utterance, and sends it as a message where no session opens", async () => {
+  it("keep the choice for the person", async () => {
+    draw(client());
+    await choose("I type, you talk");
+    expect(localStorage.getItem("krystal:chat:who-talks:p")).toBe("you-talk");
+    expect(screen.getByRole("radio", { name: "I type, you talk" }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("Chat's voice session", () => {
+  it("opens at once on choosing We both talk: the bar replaces the composer, listening, and the bubble stands", async () => {
+    const c = client();
+    const { container } = draw(c);
+    await choose("We both talk");
+    await waitFor(() => expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c1", opener: "button", speak: true, acknowledge: true })));
+    await waitFor(() => expect(bar()).not.toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("Listening");
+    expect(listener.session.open).toBe(true);
+    expect(listener.enabled).toBe(true);
+    expect(container.querySelector("textarea")).toBeNull();
+    await waitFor(() => expect(container.querySelector(".k-chat-presence")).not.toBeNull());
+  });
+
+  it("opens a session that does not speak on choosing I talk, you type, with no bubble", async () => {
+    const c = client();
+    const { container } = draw(c);
+    await choose("I talk, you type");
+    await waitFor(() => expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ speak: false })));
+    await waitFor(() => expect(bar()).not.toBeNull());
+    expect(container.querySelector(".k-chat-presence")).toBeNull();
+  });
+
+  it("opens nothing by itself on a later visit: Talk stands in Send's place while the field is empty", async () => {
+    const c = client();
+    draw(c, {}, "both-talk");
+    const talk = await screen.findByRole("button", { name: "Talk" });
+    expect(c.openVoice).not.toHaveBeenCalled();
+    expect(listener.enabled).toBe(false);
+    fireEvent.change(document.querySelector("textarea"), { target: { value: "hello" } });
+    expect(screen.queryByRole("button", { name: "Talk" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    fireEvent.change(document.querySelector("textarea"), { target: { value: "" } });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Talk" })); });
+    await waitFor(() => expect(bar()).not.toBeNull());
+    expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ speak: true }));
+    expect(talk).toBeTruthy();
+  });
+
+  it("shows no Talk where nobody talks", async () => {
+    draw(client(), {}, "you-talk");
+    await screen.findByRole("button", { name: /^Chat options/ });
+    expect(screen.queryByRole("button", { name: "Talk" })).toBeNull();
+  });
+
+  it("ends by End and keeps the mode, with Talk back in the composer", async () => {
     const c = client();
     draw(c);
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-    await act(async () => { fireEvent.click(await screen.findByRole("switch", { name: "Hands-free" })); });
-    await waitFor(() => expect(listener.client).not.toBeNull());
-    await act(async () => { listener.onCommand("set a timer"); });
-    await waitFor(() => expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ opener: "trigger" })));
-    await waitFor(() => expect(c.utterance).toHaveBeenCalledWith({ text: "set a timer" }));
-    expect(c.turn).not.toHaveBeenCalled();
+    await choose("I talk, you type");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "End" })); });
+    expect(c.closeVoice).toHaveBeenCalledTimes(1);
+    expect(bar()).toBeNull();
+    expect(listener.enabled).toBe(false);
+    expect(await screen.findByRole("button", { name: "Talk" })).toBeTruthy();
+    expect(localStorage.getItem("krystal:chat:who-talks:p")).toBe("i-talk");
+  });
 
-    cleanup();
-    const old = client({ openVoice: vi.fn(() => Promise.reject(Object.assign(new Error("HTTP 404"), { status: 404 }))) });
-    draw(old);
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-    await act(async () => { fireEvent.click(await screen.findByRole("switch", { name: "Hands-free" })); });
-    await waitFor(() => expect(listener.client).not.toBeNull());
-    await act(async () => { listener.onCommand("set a timer"); });
-    await waitFor(() => expect(old.turn).toHaveBeenCalledWith(expect.objectContaining({ prompt: "set a timer" }), expect.anything()));
+  it("closes a session by choosing a mode where nobody talks", async () => {
+    const c = client();
+    draw(c);
+    await choose("We both talk");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await choose("We both type");
+    expect(c.closeVoice).toHaveBeenCalledTimes(1);
+    expect(bar()).toBeNull();
+  });
+
+  it("mutes the microphone and not the session, and unmutes", async () => {
+    const c = client();
+    draw(c);
+    await choose("I talk, you type");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    const mute = screen.getByRole("button", { name: "Mute" });
+    expect(mute.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => { fireEvent.click(mute); });
+    expect(screen.getByRole("status").textContent).toBe("Muted");
+    expect(screen.getByRole("button", { name: "Mute" }).getAttribute("aria-pressed")).toBe("true");
+    expect(listener.enabled).toBe(false);
+    expect(listener.session.open).toBe(true);
+    expect(c.closeVoice).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mute" })); });
+    expect(screen.getByRole("status").textContent).toBe("Listening");
+    expect(listener.enabled).toBe(true);
+  });
+
+  it("gives the field back with Type, the session open, and sends a line into the session", async () => {
+    const c = client();
+    draw(c);
+    await choose("I talk, you type");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Type" })); });
+    expect(bar()).toBeNull();
+    expect(screen.getByText("Hands-free")).toBeTruthy();
+    expect(listener.session.open).toBe(true);
+    const field = document.querySelector("textarea");
+    fireEvent.change(field, { target: { value: "check the backups" } });
+    await act(async () => { fireEvent.keyDown(field, { key: "Enter" }); });
+    await waitFor(() => expect(c.utterance).toHaveBeenCalledWith({ text: "check the backups" }));
+    expect(c.turn).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Voice bar" })); });
+    expect(bar()).not.toBeNull();
+  });
+
+  it("shows the words heard so far in the bar until the turn settles", async () => {
+    const c = client();
+    draw(c);
+    await choose("I talk, you type");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await said(c, { became: "pending", heard: "and who is on", provisional: true });
+    expect(screen.getByRole("status").textContent).toBe("and who is on");
+    await said(c, { became: "turn", turnId: "t7" });
+    expect(screen.getByRole("status").textContent).toBe("Listening");
   });
 
   describe("what an utterance became", () => {
-    async function openSession(c, props) {
+    async function openSession(c, props, mode = "We both talk") {
       draw(c, props);
-      await openOptions();
-      await act(async () => { fireEvent.click(sessionSwitch()); });
-      await waitFor(() => expect(on()).toBe(true));
+      await choose(mode);
+      await waitFor(() => expect(bar()).not.toBeNull());
     }
 
     it("reads the last answer again on repeat, the one the outcome names first", async () => {
@@ -149,13 +239,19 @@ describe("Chat's voice session", () => {
       expect(c.say).toHaveBeenLastCalledWith("Valheim is down.", expect.objectContaining({ markdown: true }));
     });
 
-    it("says the line the assistant gave, whatever the utterance became", async () => {
+    it("says the line the assistant gave where the session speaks", async () => {
       const c = client();
       await openSession(c);
       await said(c, { became: "turn", turnId: "t2", say: "On it." });
       expect(c.say).toHaveBeenLastCalledWith("On it.", expect.anything());
+    });
+
+    it("shows the line as text in the thread where the session does not speak", async () => {
+      const c = client();
+      await openSession(c, undefined, "I talk, you type");
       await said(c, { became: "unclear", say: "Yes or no?" });
-      expect(c.say).toHaveBeenLastCalledWith("Yes or no?", expect.anything());
+      expect(await screen.findByText("Yes or no?")).toBeTruthy();
+      expect(c.say).not.toHaveBeenCalled();
     });
 
     it("stops what the page plays on stop, and says nothing of its own", async () => {
@@ -165,8 +261,7 @@ describe("Chat's voice session", () => {
       expect(c.say).toHaveBeenCalledTimes(1);
       await said(c, { became: "stop", turnId: "t1" });
       expect(c.say).toHaveBeenCalledTimes(1);
-      const signal = c.say.mock.calls[0][1].signal;
-      expect(signal.aborted).toBe(true);
+      expect(c.say.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     it("hands a command to the page's onVoiceCommand", async () => {
@@ -181,9 +276,9 @@ describe("Chat's voice session", () => {
       const c = client();
       await openSession(c);
       await said(c, { became: "close", say: "Goodbye." });
-      expect(on()).toBe(false);
+      expect(bar()).toBeNull();
       expect(c.say).toHaveBeenLastCalledWith("Goodbye.", expect.anything());
-      expect(listener.client).toBeNull();
+      expect(listener.enabled).toBe(false);
     });
 
     it.each(["turn", "steer", "question", "answer", "cancel", "unclear", "empty"])(
@@ -194,7 +289,7 @@ describe("Chat's voice session", () => {
         await said(c, { became, turnId: "t3" });
         expect(onVoiceCommand).not.toHaveBeenCalled();
         expect(c.say).not.toHaveBeenCalled();
-        expect(on()).toBe(true);
+        expect(bar()).not.toBeNull();
       });
 
     it("shows the session closed when the assistant says it is gone", async () => {
@@ -202,7 +297,7 @@ describe("Chat's voice session", () => {
       await openSession(c);
       c.utterance.mockRejectedValueOnce(Object.assign(new Error("No voice session is open."), { status: 409, envCode: "voice-closed" }));
       await act(async () => { await listener.session.onUtterance(new ArrayBuffer(8)); });
-      expect(on()).toBe(false);
+      expect(bar()).toBeNull();
     });
 
     it("shows a refused utterance in the words a failed send is shown in, and keeps the session open", async () => {
@@ -211,7 +306,7 @@ describe("Chat's voice session", () => {
       c.utterance.mockRejectedValueOnce(Object.assign(new Error("x"), { status: 503, code: 503, envCode: "speech-unavailable", userMessage: "Speech is not available right now." }));
       await act(async () => { await listener.session.onUtterance(new ArrayBuffer(8)); });
       expect(await screen.findByText("Speech is not available right now.")).toBeTruthy();
-      expect(on()).toBe(true);
+      expect(bar()).not.toBeNull();
     });
 
     it("goes on listening while a turn runs, so speech over it can steer it", async () => {
@@ -219,47 +314,33 @@ describe("Chat's voice session", () => {
       await openSession(c);
       await c.emit({ type: "turn.started", turnId: "t5", conversationId: "c1", prompt: "and valheim" });
       await waitFor(() => expect(c.follow).toHaveBeenCalled());
-      expect(listener.paused).toBe(false);
+      expect(listener.enabled).toBe(true);
       expect(listener.session.open).toBe(true);
     });
   });
 
   describe("a session another surface holds", () => {
-    it("shows it open and the words heard in it, listens to nothing, and shows it closed again", async () => {
+    it("shows the words heard in it, listens to nothing, and shows no bar", async () => {
       const c = client();
-      draw(c);
-      await openOptions();
-      expect(on()).toBe(false);
+      draw(c, {}, "both-talk");
+      await screen.findByRole("button", { name: "Talk" });
       await c.emit({ type: "voice.opened", ...session({ sessionId: "other" }) });
-      await waitFor(() => expect(on()).toBe(true));
-      expect(listener.client).toBeNull();
-      expect(listener.session.open).toBe(false);
+      await waitFor(() => expect(listener.session.open).toBe(false));
+      expect(listener.enabled).toBe(false);
+      expect(bar()).toBeNull();
 
       await c.emit({ type: "voice.heard", utteranceId: "x1", heard: "next step", became: "command", command: { name: "next", args: {} } });
       await waitFor(() => expect(screen.getByText("“next step”")).toBeTruthy());
       await c.emit({ type: "voice.heard", utteranceId: "x2", heard: "and valheim too", became: "turn", turnId: "t9" });
       expect(screen.queryByText("“and valheim too”")).toBeNull();
-
-      await c.emit({ type: "voice.closed", reason: "spoken" });
-      await waitFor(() => expect(on()).toBe(false));
     });
 
-    it("is closed from here by the switch", async () => {
-      const c = client();
-      draw(c);
-      await openOptions();
-      await c.emit({ type: "voice.opened", ...session({ sessionId: "other" }) });
-      await waitFor(() => expect(on()).toBe(true));
-      await act(async () => { fireEvent.click(sessionSwitch()); });
-      expect(c.closeVoice).toHaveBeenCalledTimes(1);
-      expect(on()).toBe(false);
-    });
-
-    it("finds one already open when the chat starts", async () => {
+    it("is found already open when the chat starts, and listened to by nothing here", async () => {
       const c = client({ voice: vi.fn(() => Promise.resolve(session({ sessionId: "early" }))) });
       draw(c);
-      await openOptions();
-      await waitFor(() => expect(on()).toBe(true));
+      await waitFor(() => expect(c.voice).toHaveBeenCalled());
+      expect(bar()).toBeNull();
+      expect(listener.enabled).toBe(false);
     });
   });
 });
@@ -273,7 +354,7 @@ describe("Chat's voice session, talked over", () => {
     calls = [];
     voice = { active: true, stop: vi.fn(() => { voice.active = false; }) };
     const off = chatAudio.register({ stop: voice.stop, active: () => voice.active });
-    for (const name of ["duck", "restore", "pause", "resume"]) vi.spyOn(chatAudio, name).mockImplementation(() => { calls.push(name); });
+    for (const name of ["duck", "restore"]) vi.spyOn(chatAudio, name).mockImplementation(() => { calls.push(name); });
     vi.spyOn(chatAudio, "stop").mockImplementation(() => { calls.push("stop"); voice.stop(); });
     voice.off = off;
   });
@@ -281,37 +362,9 @@ describe("Chat's voice session, talked over", () => {
 
   async function openSession(c) {
     draw(c);
-    await openOptions();
-    await act(async () => { fireEvent.click(sessionSwitch()); });
-    await waitFor(() => expect(on()).toBe(true));
+    await choose("We both talk");
+    await waitFor(() => expect(bar()).not.toBeNull());
   }
-
-  it("offers the choice in the options, lowering the voice until the person chooses to pause it", async () => {
-    const c = client();
-    draw(c);
-    await openOptions();
-    const lower = screen.getByRole("radio", { name: "Lower its voice" });
-    const pause = screen.getByRole("radio", { name: "Pause it" });
-    expect(lower.getAttribute("aria-checked")).toBe("true");
-    expect(pause.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(pause);
-    expect(screen.getByRole("radio", { name: "Pause it" }).getAttribute("aria-checked")).toBe("true");
-    expect(localStorage.getItem("krystal:voice:talk-over:p")).toBe("pause");
-  });
-
-  it("is not offered where there is no voice session", async () => {
-    draw(client({ openVoice: undefined }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Chat options/ }));
-    await screen.findByRole("switch", { name: "Read aloud" });
-    expect(screen.queryByRole("radio", { name: "Pause it" })).toBeNull();
-  });
-
-  it("listens while a voice plays and says so to the listener, which holds where the echo is not cancelled", async () => {
-    const c = client();
-    await openSession(c);
-    expect(listener.paused).toBe(false);
-    expect(listener.playing).toBe(false);
-  });
 
   it("lowers the voice at the onset, and brings it back on empty", async () => {
     const c = client();
@@ -322,17 +375,6 @@ describe("Chat's voice session, talked over", () => {
     await said(c, { became: "empty" });
     expect(calls).toEqual(["duck", "restore"]);
     expect(voice.stop).not.toHaveBeenCalled();
-  });
-
-  it("pauses the voice at the onset when the person chose to, and stops it on stop", async () => {
-    localStorage.setItem("krystal:voice:talk-over:p", "pause");
-    const c = client();
-    await openSession(c);
-    await act(async () => { listener.session.onOnset(); });
-    expect(calls).toEqual(["pause"]);
-    await said(c, { became: "stop" });
-    expect(calls).toEqual(["pause", "stop"]);
-    expect(voice.stop).toHaveBeenCalled();
   });
 
   it("holds the voice out of the way on pending, then stops it when the next segment became a turn", async () => {

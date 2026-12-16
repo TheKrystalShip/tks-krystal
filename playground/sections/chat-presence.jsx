@@ -1,5 +1,5 @@
 import React from "react";
-import { ChatMessage, ChatPresence, openMicrophone } from "@thekrystalship/krystal-chat";
+import { ChatMessage, ChatPresence, ChatVoiceBar, openMicrophone } from "@thekrystalship/krystal-chat";
 import { Button } from "@thekrystalship/krystal";
 import { Section, Sub } from "../kit.jsx";
 
@@ -78,7 +78,7 @@ function VoiceDemo({ length }) {
   );
 }
 
-// The microphone moves the bubble, as hands-free listening does: open it, and the bubble follows the room.
+// The microphone moves the bubble: open it, and the bubble follows the room.
 function MicrophoneDemo() {
   const [on, setOn] = React.useState(false);
   const [refused, setRefused] = React.useState(false);
@@ -112,13 +112,34 @@ function MicrophoneDemo() {
   );
 }
 
+// The composer's voice bar in its states: listening, the words of a turn not yet settled, and muted.
+function VoiceBarDemo() {
+  const [muted, setMuted] = React.useState(false);
+  const level = React.useCallback(() => 0.5 + 0.5 * Math.sin(performance.now() / 160), []);
+  return (
+    <div style={{ display: "grid", gap: 12, maxWidth: 560 }}>
+      <div className="k-chat-composer__box k-chat-composer__box--voice">
+        <ChatVoiceBar state={muted ? "Muted" : "Listening"} level={level} muted={muted}
+          onMute={() => setMuted((m) => !m)} onType={() => {}} onEnd={() => {}} />
+      </div>
+      <div className="k-chat-composer__box k-chat-composer__box--voice">
+        <ChatVoiceBar state="Listening" heard="and who's on" level={level} muted={false}
+          onMute={() => {}} onType={() => {}} onEnd={() => {}} />
+      </div>
+    </div>
+  );
+}
+
 export default function ChatPresenceSection() {
   return (
     <Section id="chat-presence" title="The assistant's presence while it speaks">
       <Sub title="ChatPresence: a simulated voice of three phrases; the bubble drops in under the header, moves with the loudness and rises out when the voice ends, and the shadow hangs from the header while it is there">
         <VoiceDemo length={12} />
       </Sub>
-      <Sub title="ChatPresence while listening: the microphone's loudness moves the bubble, as hands-free listening does; it stays while the microphone is open">
+      <Sub title="ChatVoiceBar: the composer while a voice session listens, with Mute pressed and the words heard so far">
+        <VoiceBarDemo />
+      </Sub>
+      <Sub title="ChatPresence driven by the microphone: its loudness moves the bubble, which stays while the microphone is open">
         <MicrophoneDemo />
       </Sub>
     </Section>

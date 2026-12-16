@@ -25,7 +25,6 @@ import { SelectionToolbar } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
-import { VoiceNoteBubble } from "./VoiceNote.jsx";
 import { ChatMessageAttachments } from "./ChatAttachments.jsx";
 import { ChatPictureCard, ChatPictureTile } from "./ChatPictures.jsx";
 import { renderMarkdown } from "./markdown.jsx";
@@ -112,11 +111,9 @@ function UserTurn({ msg, loadAttachment, pictures, onFork, onEdit, editing, rows
     <div className={"k-chat-turn k-chat-turn--user" + (tapped ? " k-is-tapped" : "") + (editing ? " k-is-editing" : "")}>
       <ChatMessageAttachments attachments={msg.attachments} load={loadAttachment}
         remember={remember && { kept: (a) => remember.kept(msg, a), onRemember: (a) => remember.onRemember(msg, { attachment: a }) }} />
-      {(msg.voice || msg.content) && (
-        <div className={"k-chat-turn__bubble" + (msg.voice ? " k-chat-turn__bubble--voice" : "")}
-          onClick={() => setTapped((t) => !t)}>
-          {msg.voice && <VoiceNoteBubble voice={msg.voice} />}
-          {msg.content && <div ref={said} className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>}
+      {msg.content && (
+        <div className="k-chat-turn__bubble" onClick={() => setTapped((t) => !t)}>
+          <div ref={said} className="k-chat-turn__said">{renderMarkdown(msg.content)}</div>
         </div>
       )}
       {remember && msg.content && <SelectedWords within={said} msg={msg} remember={remember} />}

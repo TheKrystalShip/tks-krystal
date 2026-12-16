@@ -1,10 +1,9 @@
 /* ============================================================================
    chat-composer.css — where a person writes to the assistant: the box and its
-   bar (the chat options button, the microphone, send and stop), the lines
+   bar (the chat options button, send and stop), the lines
    above the box (the assistant not answering, prompts queued behind a running
-   turn, the changes dock and its sheet), the box while recording a voice note, the voice note played back
-   inside a sent message, and the slash menu. Drawn by Chat, ChatCommandMenu and
-   VoiceNote.
+   turn, the changes dock and its sheet), the voice bar the box becomes while a voice session
+   listens, and the slash menu. Drawn by Chat, ChatVoiceBar and ChatCommandMenu.
 
    The conversation's switches and its context stand behind the one options
    button at every width, so a dock, a page and a phone get the same composer.
@@ -553,131 +552,99 @@
   white-space: nowrap;
 }
 
-/* ---- recording ---- */
+/* ---- the voice bar: the box while a voice session listens ---- */
 .k-chat-composer__box--voice {
-  padding: 10px 10px 10px 16px;
+  padding: 8px 8px 8px 14px;
 }
 
-.k-chat-voice {
+.k-chat-voicebar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-height: 30px;
 }
 
-.k-chat-voice__dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--danger);
-  animation: chat-voice-pulse 1.3s ease-in-out infinite;
-}
-
-@keyframes chat-voice-pulse {
-  50% { opacity: 0.35; }
-}
-
-.k-chat-voice__time {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--fg-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.k-chat-voice__wave {
+.k-chat-voicebar__state {
   flex: 1;
   min-width: 0;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-  overflow: hidden;
-}
-
-.k-chat-voice__bar {
-  flex-shrink: 0;
-  width: 3px;
-  border-radius: var(--r-sm);
-  background: var(--krystal-teal);
-  transition: height 80ms linear;
-}
-
-.k-chat-voice__icon {
-  flex-shrink: 0;
-}
-
-.k-chat-voice__msg {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--fg-2);
-}
-
-.k-chat-voice--error,
-.k-chat-voice--error .k-chat-voice__msg {
-  color: var(--danger-fg);
-}
-
-.k-chat-voice--working {
-  color: var(--fg-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .k-chat-voice__dot {
-    animation: none;
-  }
-}
-
-/* ---- a voice note, inside the message that sent it ---- */
-.k-chat-voicenote {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 220px;
 }
 
-.k-chat-voicenote__play.k-iconbtn {
-  border-radius: var(--r-pill);
-  background: var(--veil-2);
-  color: var(--fg-1);
-}
-
-.k-chat-voicenote__wave {
-  flex: 1;
+.k-chat-voicebar__words {
   min-width: 0;
-  height: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The words heard so far are quieter than a message: they are not one yet. */
+.k-chat-voicebar__words.k-is-heard {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--fg-2);
+}
+
+.k-chat-voicebar__actions {
   display: flex;
   align-items: center;
-  gap: 2px;
-  overflow: hidden;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.k-chat-voicenote__bar {
+/* The microphone's loudness: bars that grow from their foot. */
+.k-chat-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
   flex-shrink: 0;
+  color: var(--krystal-teal);
+}
+
+.k-chat-level > i {
+  display: block;
   width: 3px;
+  height: 18px;
   border-radius: var(--r-sm);
-  background: var(--fg-3);
+  background: currentColor;
+  transform: scaleY(0.18);
+  will-change: transform;
 }
 
-.k-chat-voicenote__bar--played {
-  background: var(--fg-1);
+.k-chat-level.k-is-muted {
+  color: var(--fg-3);
 }
 
-.k-chat-voicenote__dur {
+/* Hands-free standing beside the field while the person types into the session. */
+.k-chat-composer__handsfree {
   flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--fg-2);
-  font-variant-numeric: tabular-nums;
 }
 
-/* Audio from an earlier session is gone; the note still reads as one, with a play button at rest. */
-.k-chat-voicenote--expired .k-chat-voicenote__wave,
-.k-chat-voicenote--expired .k-chat-voicenote__play.k-iconbtn:disabled {
-  opacity: 0.6;
+/* A phone: two lines, the state above and the buttons below, each a 40px target. */
+@media (max-width: 768px) {
+  .k-chat-voicebar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .k-chat-voicebar__actions {
+    justify-content: flex-end;
+  }
+
+  .k-chat-voicebar__actions .k-btn {
+    height: 40px;
+  }
+
+  .k-chat-voicebar__actions .k-iconbtn {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 /* ---- the slash menu ---- */

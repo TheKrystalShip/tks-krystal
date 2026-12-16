@@ -1,5 +1,38 @@
 # Changelog
 
+## [29.0.0]
+
+The chat's voice controls are one choice, *Who talks*, and the composer becomes a voice bar while a session listens.
+
+### Added
+- **Who talks.** The chat's options hold *Thinking* and one radio group: *We both type* (the default), *I type, you talk*
+  (answers are read aloud), *I talk, you type* (a voice session with `speak: false`) and *We both talk* (a session with
+  `speak: true`), kept per person. Choosing a talking mode opens the session at once; on a later visit, or after End,
+  *Talk* stands in Send's place while the field is empty. Exports `useWhoTalks`, `WHO_TALKS`, `WHO_TALKS_DEFAULT`,
+  `personTalks` and `assistantTalks`.
+- **The voice bar.** `ChatVoiceBar` and `ChatMicLevel`: a level meter, *Listening* or the words heard so far, and Type, Mute
+  and End. Type gives the field back with a *Hands-free* chip while the session stays open (Enter sends the line through
+  `useVoiceSession.send`); Mute closes the microphone and keeps the session. On a phone the bar is two lines with 40 px
+  targets.
+- **The bubble for the whole of a session that speaks.** `ChatPresence` takes `drawnBack`, which draws the bubble back a little
+  while the person talks. A session that does not speak shows no bubble, and the assistant's lines in it appear as text in
+  the thread.
+
+### Changed
+- `useVoiceSession`'s `open` takes `{ speak }` and opens with the button's opener; it takes no `opener` and no first `text`.
+- `useHandsFree` takes `{ client, enabled, paused, playing, session }`; `session` is required, `enabled: false` closes the
+  microphone and leaves the session open.
+- `createTalkOver` and `useTalkOver` take no `mode`: talking over the assistant always lowers its voice.
+
+### Removed
+- The trigger phrase and everything that scans for it: `Chat`'s `triggers` prop, `createTriggerListener`, `matchTrigger`,
+  `parseTriggers`, `triggerInScan`, `recoverRequest`, `HANDS_FREE_LIMITS`, the client's `scan` and the `scan` capability.
+- The voice note: `VoiceComposerBar`, `VoiceNoteBubble`, `useVoiceRecorder`, the composer's microphone button and a user
+  message's `voice`.
+- The talk-over preference: `useTalkOverMode`, `TALK_OVER_MODES`, `TALK_OVER_DEFAULT`, and `chatAudio`'s `pause()`, `resume()`
+  and `yielded`.
+- The options' *Read aloud*, *Hands-free* and *Voice session* switches and *When I talk over it* row.
+
 ## [28.7.0]
 
 The microphone stays open while the assistant speaks, and the voice gets out of the way of the person talking over it.

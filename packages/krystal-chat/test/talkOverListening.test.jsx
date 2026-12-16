@@ -55,9 +55,8 @@ const speak = async (samples) => {
 };
 
 const client = () => ({
-  speech: vi.fn(() => Promise.resolve({ hear: true, scan: true, speak: true })),
+  speech: vi.fn(() => Promise.resolve({ hear: true, speak: true })),
   wakeSpeech: vi.fn(() => Promise.resolve(null)),
-  scan: vi.fn(() => Promise.resolve({ outcome: "ok", text: "", tokens: [] })),
   transcribe: vi.fn(),
 });
 
@@ -68,10 +67,10 @@ function mount({ playing }) {
   const session = { open: true, onUtterance, endpointing: ENDPOINTING, activity: fakeActivity(), onQuiet: vi.fn(), onOnset, onSpeechEnd };
   const speech = client();
   const hook = renderHook((p) => useHandsFree(p), {
-    initialProps: { client: speech, triggers: "hey assistant", enabled: true, playing, onCommand: vi.fn(), session },
+    initialProps: { client: speech, enabled: true, playing, session },
   });
   hook.client = speech;
-  const props = (playing) => ({ client: hook.client, triggers: "hey assistant", enabled: true, playing, onCommand: vi.fn(), session });
+  const props = (playing) => ({ client: hook.client, enabled: true, playing, session });
   return { ...hook, onUtterance, onOnset, onSpeechEnd, props };
 }
 
@@ -125,7 +124,7 @@ describe("listening while the assistant's voice plays", () => {
     const onOnset = vi.fn();
     const r = renderHook((p) => useHandsFree(p), {
       initialProps: {
-        client: client(), triggers: "hey assistant", enabled: true, paused: true, onCommand: vi.fn(),
+        client: client(), enabled: true, paused: true, onCommand: vi.fn(),
         session: { open: true, onUtterance, endpointing: ENDPOINTING, activity: fakeActivity(), onQuiet: vi.fn(), onOnset },
       },
     });

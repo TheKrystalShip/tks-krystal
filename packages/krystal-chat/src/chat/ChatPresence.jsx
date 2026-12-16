@@ -1,4 +1,4 @@
-// ChatPresence.jsx — the bubble and shadow the chat shows while the assistant speaks or listens hands-free.
+// ChatPresence.jsx — the bubble and shadow the chat shows while the assistant speaks, or waits to in a voice session.
 //
 // It stands at the header's lower edge and draws over the top of whatever is beneath it: the thread does
 // not move. One frame loop, in this component's own effect, runs only while something is shown and writes
@@ -23,16 +23,17 @@ const prefersReducedMotion = () =>
 
 /**
  * @typedef {object} ChatPresenceProps
- * @property {boolean} active whether the bubble is shown: a voice plays, or is about to, or hands-free listening is on. It drops in when this turns true and rests, then rises out, when it turns false
- * @property {() => number} level the loudness now, 0..1, read once per drawn frame: the voice's while one plays (the read-aloud hook's and the spoken reply's `level`), the microphone's while it listens (`useHandsFree`'s `level`)
+ * @property {boolean} active whether the bubble is shown: a voice plays, or a session in which the assistant speaks is open. It drops in when this turns true and rests, then rises out, when it turns false
+ * @property {() => number} level the loudness now, 0..1, read once per drawn frame: the voice's while one plays (the read-aloud hook's and the spoken reply's `level`); 0 rests the bubble, which breathes
+ * @property {boolean} [drawnBack] whether the person is talking: the bubble draws back a little
  */
 
 /**
- * The assistant's presence while it speaks or listens: a bubble that moves with what is heard, and a shadow hung from the header.
+ * The assistant's presence while it speaks or waits to: a bubble that moves with what is heard, and a shadow hung from the header.
  * Mount it once, directly under the header, in a container whose width is the chat's.
  * @param {ChatPresenceProps} props
  */
-function ChatPresence({ active, level }) {
+function ChatPresence({ active, level, drawnBack = false }) {
   const [shown, setShown] = React.useState(false);
   const [wake, setWake] = React.useState(0);
   const model = React.useRef(/** @type {ReturnType<typeof createPresence> | null} */ (null));
@@ -46,6 +47,7 @@ function ChatPresence({ active, level }) {
   const canvas = React.useRef(/** @type {HTMLCanvasElement | null} */ (null));
 
   React.useEffect(() => { levelRef.current = level; }, [level]);
+  React.useEffect(() => { /** @type {ReturnType<typeof createPresence>} */ (model.current).drawBack(drawnBack); }, [drawnBack]);
 
   React.useEffect(() => {
     const m = /** @type {ReturnType<typeof createPresence>} */ (model.current);

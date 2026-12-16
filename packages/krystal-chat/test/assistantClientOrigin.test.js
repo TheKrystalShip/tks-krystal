@@ -31,7 +31,6 @@ const CALLS = {
   "the event stream": (c) => c.events(),
   "a confirmation": (c) => c.confirm({ token: "h" }),
   "a transcription": (c) => c.transcribe(new Uint8Array(4)),
-  "a scan": (c) => c.scan(new Uint8Array(4)),
   "saying a line": (c) => c.say("hello"),
   "an attachment read": (c) => c.attachment("c1", "a1"),
   "a picture read": (c) => c.image("c1", "i1"),

@@ -139,11 +139,9 @@ describe("the chat's playback control", () => {
     const { audio, gain, ctx } = rig();
     ctx.currentTime = 10;
     audio.duck();
-    expect(audio.yielded).toBe("ducked");
     expect(lastRamp(gain())).toEqual(["ramp", 0.2, 10.08]);
     ctx.currentTime = 11;
     audio.restore();
-    expect(audio.yielded).toBe("normal");
     const [, to, at] = lastRamp(gain());
     expect(to).toBe(1);
     expect(at).toBeCloseTo(11.3, 5);
@@ -161,18 +159,6 @@ describe("the chat's playback control", () => {
     expect(calls[2][0]).toBe("ramp");
   });
 
-  it("pauses by suspending the context and resumes it, and does not wake a paused context for a piece", async () => {
-    const { audio, ctx } = rig();
-    await audio.pause();
-    expect(ctx.state).toBe("suspended");
-    expect(audio.yielded).toBe("paused");
-    await audio.ready();
-    expect(ctx.resumed).toBe(0);
-    await audio.resume();
-    expect(ctx.state).toBe("running");
-    expect(audio.yielded).toBe("normal");
-  });
-
   it("counts a registered voice as playing while it is active, and stops it", () => {
     const { audio } = rig();
     let active = true;
@@ -185,15 +171,12 @@ describe("the chat's playback control", () => {
     off();
   });
 
-  it("makes the graph whole when it stops: full gain, running", async () => {
-    const { audio, gain, ctx } = rig();
+  it("makes the graph whole when it stops: full gain", () => {
+    const { audio, gain } = rig();
     audio.duck();
-    await audio.pause();
+    gain().value = 0.2;
     audio.stop();
     expect(gain().value).toBe(1);
-    expect(audio.yielded).toBe("normal");
-    await Promise.resolve();
-    expect(ctx.state).toBe("running");
   });
 
   it("plays a clip through the graph, resolving when it ends, and ends it on stop", async () => {

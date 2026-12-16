@@ -84,7 +84,7 @@ function useReadAloud({ client, scope }) {
   const [speaking, setSpeaking] = React.useState(false);
   const [failed, setFailed] = React.useState(/** @type {number | null} */ (null));
   const run = React.useRef(null);
-  // The reading is one of the voices the graph can duck, pause and stop; `stop` is defined below, so it is reached through a ref.
+  // The reading is one of the voices the graph can duck and stop; `stop` is defined below, so it is reached through a ref.
   const stopRef = React.useRef(() => {});
   const unregister = React.useRef(/** @type {(() => void) | null} */ (null));
 

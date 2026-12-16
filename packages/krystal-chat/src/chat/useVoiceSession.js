@@ -4,8 +4,8 @@ import { loadVoiceActivity, voiceActivitySupported } from "../lib/voiceActivity.
 // useVoiceSession — the hands-free session as the chat holds it: one session per person, on one conversation, open
 // until the person closes it (`kgsm-docs/reference/assistant-wire-contract.md`, "The voice session").
 //
-// The assistant decides what an utterance means; this holds what the page does around that: it opens the session
-// (a button, or the trigger), sends each utterance the listener cuts, hands what each became to `onOutcome`, tells
+// The assistant decides what an utterance means; this holds what the page does around that: it opens the session,
+// sends each utterance the listener cuts, hands what each became to `onOutcome`, tells
 // the assistant at least every 30 s that the page is still there (it ends a session 90 s without contact), and keeps
 // what the person's other surfaces do with the session (`voice.opened`, `voice.closed`, `voice.heard`) in step.
 //
@@ -143,15 +143,15 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   // The person has stayed quiet since a segment: the turn that is open is final.
   const settle = React.useCallback(() => deliver({}, true), [deliver]);
 
-  // Opens the session on the conversation on screen. `text`, when the trigger captured a request, is the session's
-  // first utterance. Resolves whether the session opened, so a caller can fall back to sending the text as a message.
-  const open = React.useCallback(/** @param {{ opener: "button" | "trigger", speak?: boolean, text?: string }} how */ async ({ opener, speak, text }) => {
+  // Opens the session on the conversation on screen. `speak` says whether the assistant answers aloud. Resolves whether
+  // the session opened.
+  const open = React.useCallback(/** @param {{ speak?: boolean }} how */ async ({ speak } = {}) => {
     if (!offered) return false;
     let session;
     let activity = await loadActivity();
     try {
       const id = await callbacks.current.prepare();
-      session = await client.openVoice({ conversationId: id, opener, speak: !!speak, acknowledge: true, ...(activity ? { endpointing: "harness" } : {}) });
+      session = await client.openVoice({ conversationId: id, opener: "button", speak: !!speak, acknowledge: true, ...(activity ? { endpointing: "harness" } : {}) });
     } catch {
       if (activity) activity.close();
       return false;
@@ -165,9 +165,8 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     ownId.current = session.sessionId;
     heldRef.current = { session, mine: true };
     setHeld({ session, mine: true });
-    if (text) await send({ text });
     return true;
-  }, [client, offered, send, loadActivity, dropActivity]);
+  }, [client, offered, loadActivity, dropActivity]);
 
   const close = React.useCallback(() => {
     end();

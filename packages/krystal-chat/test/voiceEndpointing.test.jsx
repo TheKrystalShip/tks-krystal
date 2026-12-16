@@ -234,13 +234,12 @@ const speak = async (samples) => {
 
 describe("useHandsFree with a session that judges its own speech", () => {
   const client = () => ({
-    speech: vi.fn(() => Promise.resolve({ hear: true, scan: true, speak: true })),
+    speech: vi.fn(() => Promise.resolve({ hear: true, speak: true })),
     wakeSpeech: vi.fn(() => Promise.resolve(null)),
-    scan: vi.fn(() => Promise.resolve({ outcome: "ok", text: "", tokens: [] })),
     transcribe: vi.fn(),
   });
   const mount = (session) => renderHook((p) => useHandsFree(p), {
-    initialProps: { client: client(), triggers: "hey assistant", enabled: true, onCommand: vi.fn(), session },
+    initialProps: { client: client(), enabled: true, session },
   });
 
   it("sends each segment at its pause, keeps listening, and tells the quiet after the fallback", async () => {

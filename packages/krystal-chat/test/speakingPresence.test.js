@@ -285,3 +285,21 @@ describe("the bubble's shape", () => {
     expect(toward).toBeGreaterThan(away + 3);
   });
 });
+
+describe("the bubble drawing back", () => {
+  it("shrinks and fades a little while the person talks, and returns when they stop", () => {
+    const m = createPresence();
+    m.start({ reduced: false });
+    run(m, 2);
+    const rest = { scale: m.state.scale, opacity: m.state.opacity };
+    m.drawBack(true);
+    run(m, 1);
+    expect(m.state.scale).toBeLessThan(rest.scale);
+    expect(m.state.scale).toBeGreaterThan(rest.scale * 0.8);
+    expect(m.state.opacity).toBeLessThan(rest.opacity);
+    m.drawBack(false);
+    run(m, 1);
+    expect(m.state.scale).toBeCloseTo(rest.scale, 2);
+    expect(m.state.opacity).toBeCloseTo(rest.opacity, 2);
+  });
+});
