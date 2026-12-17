@@ -5,7 +5,10 @@
 // the crown's points, the ripples, the glow and the depth of the shadow. The component drives it once per
 // drawn frame and writes the result to its canvas and elements.
 //
-// Authority for the numbers: `kgsm-docs/systems/assistant/speech.md` ("In a browser").
+// It is the reference for the bubble on every surface: another toolkit's port carries these constants and is held to
+// this model by a parity test on shared level traces.
+//
+// Authority for the numbers: `kgsm-docs/systems/assistant/speech.md` ("The assistant's presence").
 
 /** The bubble's box in pixels: the room the crown and the ripples take. */
 const BOX = 164;

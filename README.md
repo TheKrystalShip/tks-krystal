@@ -1336,6 +1336,9 @@ not speak shows none.
 per drawn frame, and whether the person is talking; `useReadAloud` returns `{ speaking, level }` and a spoken reply has
 `level()`, the measure of one audio context's analyser that every voice the chat plays goes through. The shadow is cut from
 `--chat-ground`, which `.k-chat-main` sets. With reduced motion asked for the bubble and shadow appear and go without moving.
+The bubble is the assistant's identity when it speaks, the same on every surface. Its model, `src/chat/speakingPresence.js`, is
+the reference another surface runs or ports, held to it by a parity test
+(`kgsm-docs/systems/assistant/speech.md`, "The assistant's presence").
 
 **Attachments.** A client with `attachmentLimits()`, `uploadAttachment(blob, name, { onProgress, signal })`
 and `attachment(conversationId, id)` (a Promise of a Blob) lets a person attach files: `+` at the
