@@ -3300,7 +3300,7 @@ function Chat({
           </div>
         )}
         {/* The assistant's voice shows at the header's lower edge, over the thread, which stays where it is. */}
-        <ChatPresence active={presenceActive} level={presenceLevel} drawnBack={personTalking} />
+        <ChatPresence active={presenceActive} level={presenceLevel} drawnBack={personTalking} muted={sessionSpeaks && muted} />
         <div className="k-chat-scroll" ref={scrollRef} onScroll={onThreadScroll} hidden={!!panel}>
           {empty ? (
             <div className="k-chat-start">

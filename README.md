@@ -1330,10 +1330,11 @@ loudness, which `micMeter` reads against the loudest moment of the last few seco
 **The assistant's presence.** While the chat plays a voice (a spoken reply, or an answer read aloud from its row) and for the
 whole of a session in which the assistant speaks, `Chat` mounts `ChatPresence` under its header: a bubble in the palette's
 accent that rests and breathes until the assistant speaks, then moves with the voice, and a shadow hung from the header,
-drawn over the thread, which does not move. It draws back a little while the person talks (`drawnBack`). A session that does
-not speak shows none.
-`<ChatPresence active level drawnBack />` takes whether it is shown, a function returning the loudness now, 0..1, read once
-per drawn frame, and whether the person is talking; `useReadAloud` returns `{ speaking, level }` and a spoken reply has
+drawn over the thread, which does not move. It draws back a little while the person talks (`drawnBack`), and while the voice
+bar's *Mute* is pressed it takes its muted pose (`muted`): the bubble at 45 % opacity, its size kept, with MicOff over the
+core in the conversation's ink (`--fg-1`). Muted holds it out of drawn back. A session that does not speak shows none.
+`<ChatPresence active level drawnBack muted />` takes whether it is shown, a function returning the loudness now, 0..1, read once
+per drawn frame, whether the person is talking and whether the microphone is muted; `useReadAloud` returns `{ speaking, level }` and a spoken reply has
 `level()`, the measure of one audio context's analyser that every voice the chat plays goes through. The shadow is cut from
 `--chat-ground`, which `.k-chat-main` sets. With reduced motion asked for the bubble and shadow appear and go without moving.
 The bubble is the assistant's identity when it speaks, the same on every surface. Its model, `src/chat/speakingPresence.js`, is

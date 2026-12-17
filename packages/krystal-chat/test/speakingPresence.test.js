@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bezier, bubbleField, createPresence, shadowBlur, shadowPath, BOX, EDGE, REST, STEP, TOP } from "../src/chat/speakingPresence.js";
+import { bezier, bubbleField, createPresence, shadowBlur, shadowPath, BOX, EDGE, MUTED_OPACITY, POSE_EASE, REST, STEP, TOP } from "../src/chat/speakingPresence.js";
 
 const FRAME = 1 / 60;
 
@@ -301,5 +301,79 @@ describe("the bubble drawing back", () => {
     run(m, 1);
     expect(m.state.scale).toBeCloseTo(rest.scale, 2);
     expect(m.state.opacity).toBeCloseTo(rest.opacity, 2);
+  });
+});
+
+describe("the bubble muted", () => {
+  it("fades to 45 % opacity at its full size, with the glyph whole over it", () => {
+    const m = createPresence();
+    m.start();
+    run(m, 2);
+    m.mute(true);
+    expect(m.state.muted).toBe(true);
+    run(m, 2);
+    expect(MUTED_OPACITY).toBe(0.45);
+    expect(m.state.opacity).toBeCloseTo(0.45, 4);
+    expect(m.state.scale).toBeCloseTo(1, 5);
+    expect(m.state.mark).toBeCloseTo(1, 4);
+  });
+
+  it("eases in and out with the drawn-back pose's time constant", () => {
+    const m = createPresence();
+    m.start();
+    run(m, 2);
+    m.mute(true);
+    run(m, POSE_EASE);
+    expect(m.state.mute).toBeCloseTo(1 - Math.exp(-1), 6);
+    expect(m.state.opacity).toBeCloseTo(1 - (1 - MUTED_OPACITY) * (1 - Math.exp(-1)), 6);
+    run(m, 2);
+    m.mute(false);
+    expect(m.state.muted).toBe(false);
+    run(m, POSE_EASE);
+    expect(m.state.mute).toBeCloseTo(Math.exp(-1), 2);
+    run(m, 2);
+    expect(m.state.opacity).toBeCloseTo(1, 4);
+    expect(m.state.mark).toBeCloseTo(0, 4);
+  });
+
+  it("holds the bubble out of drawn back, and draws back again once unmuted while the person still talks", () => {
+    const m = createPresence();
+    m.start();
+    run(m, 2);
+    m.drawBack(true);
+    run(m, 2);
+    expect(m.state.back).toBeCloseTo(1, 4);
+    m.mute(true);
+    run(m, 2);
+    expect(m.state.back).toBeCloseTo(0, 4);
+    expect(m.state.scale).toBeCloseTo(1, 4);
+    expect(m.state.opacity).toBeCloseTo(MUTED_OPACITY, 4);
+    m.mute(false);
+    run(m, 2);
+    expect(m.state.back).toBeCloseTo(1, 4);
+    expect(m.state.opacity).toBeCloseTo(0.85, 4);
+  });
+
+  it("brings its glyph in and out with the bubble's drop and rise", () => {
+    const m = createPresence();
+    m.mute(true);
+    m.start();
+    run(m, 0.05);
+    expect(m.state.mark).toBe(0);
+    run(m, 2);
+    expect(m.state.mark).toBeCloseTo(1, 4);
+    m.stop();
+    run(m, 1);
+    expect(m.state.mark).toBe(0);
+  });
+
+  it("takes the pose at once when reduced motion is asked for", () => {
+    const m = createPresence();
+    m.start({ reduced: true });
+    run(m, 0.05);
+    m.mute(true);
+    m.step(FRAME, 0);
+    expect(m.state.opacity).toBeCloseTo(MUTED_OPACITY, 10);
+    expect(m.state.mark).toBe(1);
   });
 });

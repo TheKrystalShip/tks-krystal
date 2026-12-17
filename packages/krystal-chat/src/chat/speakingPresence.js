@@ -55,6 +55,10 @@ function bezier(x1, y1, x2, y2, x) {
 /** How far the bubble draws back while the person talks: its size and opacity fall by these shares. */
 const BACK_SCALE = 0.14;
 const BACK_OPACITY = 0.15;
+/** The muted bubble's opacity: the microphone is stopped, and the bubble keeps its size. */
+const MUTED_OPACITY = 0.45;
+/** The time constant, in seconds, both eased poses (drawn back and muted) follow their target with. */
+const POSE_EASE = 0.15;
 
 /** A damped spring, integrated in four sub-steps so a long frame stays stable. */
 function spring(o, target, stiffness, damping, dt) {
@@ -76,6 +80,7 @@ const follow = (now, target, tau, dt) => now + (target - now) * (1 - Math.exp(-d
  *   start: (options?: { reduced?: boolean }) => void,
  *   stop: () => void,
  *   drawBack: (on: boolean) => void,
+ *   mute: (on: boolean) => void,
  *   step: (dt: number, level: number) => PresenceState,
  * }}
  */
@@ -95,6 +100,9 @@ function createPresence() {
     glowOpacity: 0.1,
     glowScale: 1,
     back: 0,
+    muted: false,
+    mute: 0,
+    mark: 0,
     depth: 0,
     levelDepth: 0,
     calm: false,
@@ -111,6 +119,7 @@ function createPresence() {
   let peak = 0;
   let armed = true;
   let backTo = 0;
+  let muteTo = 0;
   let lastRipple = -1;
   let nextRipple = 0;
 
@@ -164,6 +173,16 @@ function createPresence() {
 
     /** Whether the person is talking: the bubble draws back a little while they do. */
     drawBack(on) { backTo = on ? 1 : 0; },
+
+    /**
+     * Whether the microphone is stopped: the bubble fades to `MUTED_OPACITY` and a surface draws MicOff over its core.
+     * Muted holds the bubble out of drawn back, since a muted session hears nobody: the drawn-back share eases to 0
+     * while muted, whatever `drawBack` says, and follows it again once unmuted.
+     */
+    mute(on) {
+      muteTo = on ? 1 : 0;
+      state.muted = !!on;
+    },
 
     /** The voice ended or was stopped: the bubble rests, then rises out. */
     stop() {
@@ -223,10 +242,13 @@ function createPresence() {
       state.glowScale = 1 + 0.5 * live;
 
       const p = pose();
-      state.back = reduced ? backTo : follow(state.back, backTo, 0.15, dt);
+      const back = muteTo ? 0 : backTo;
+      state.back = reduced ? back : follow(state.back, back, POSE_EASE, dt);
+      state.mute = reduced ? muteTo : follow(state.mute, muteTo, POSE_EASE, dt);
       state.y = p.y;
-      state.opacity = p.opacity * (1 - BACK_OPACITY * state.back);
+      state.opacity = p.opacity * (1 - BACK_OPACITY * state.back) * (1 - (1 - MUTED_OPACITY) * state.mute);
       state.scale = p.scale * (1 - BACK_SCALE * state.back);
+      state.mark = p.opacity * state.mute;
 
       // The shadow's depth trails the bubble on a spring; what loud words add rides on top as a plain offset.
       const on = state.phase !== "idle";
@@ -235,9 +257,9 @@ function createPresence() {
       state.depth = Math.max(0, bell.x);
       state.levelDepth = reduced ? 0 : 0.82 * 10 * level * Math.min(1, state.depth / 10);
 
-      // Calm: shown and at rest, nothing heard, no ripple and no point out, the shadow still. Only the
-      // breath moves, slowly enough to be drawn less often.
-      state.calm = state.phase === "speaking" && level < 0.02 && Math.abs(bell.v) < 0.5
+      // Calm: shown and at rest, nothing heard, no ripple and no point out, the shadow still, the muted pose settled.
+      // Only the breath moves, slowly enough to be drawn less often.
+      state.calm = state.phase === "speaking" && level < 0.02 && Math.abs(bell.v) < 0.5 && Math.abs(state.mute - muteTo) < 0.01
         && state.rings.every((r) => r.opacity <= 0.001) && crown.every((p) => Math.abs(p.x) < 0.5 && Math.abs(p.v) < 0.5);
       state.alive = state.phase !== "idle" || state.depth > 0.5 || Math.abs(bell.v) > 0.5;
       if (!state.alive) { bell.x = 0; bell.v = 0; state.depth = 0; state.levelDepth = 0; }
@@ -511,8 +533,12 @@ function traceBubble(ctx, s) {
  * @property {number} glowOpacity
  * @property {number} glowScale
  * @property {number} back how far the bubble is drawn back while the person talks, 0..1
+ * @property {boolean} muted whether the microphone is stopped, as last set by `mute`
+ * @property {number} mute how far the bubble has eased into the muted pose, 0..1
+ * @property {number} mark the opacity of the MicOff glyph a surface draws over the core: the pose's own opacity (the drop
+ *   in and the rise out) times `mute`, so the glyph stands whole over the faded bubble and comes and goes with it
  * @property {number} depth the shadow's sprung depth in pixels
  * @property {number} levelDepth what loud words add to the shadow's depth, in pixels
  */
 
-export { createPresence, shadowPath, shadowBlur, drawBubble, bubbleField, bezier, BOX, CORE, REST, TOP, EDGE, STEP };
+export { createPresence, shadowPath, shadowBlur, drawBubble, bubbleField, bezier, BOX, CORE, REST, TOP, EDGE, STEP, MUTED_OPACITY, POSE_EASE };

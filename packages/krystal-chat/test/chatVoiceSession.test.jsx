@@ -202,6 +202,46 @@ describe("Chat's voice session", () => {
     expect(listener.enabled).toBe(true);
   });
 
+  it("puts the bubble in its muted pose while Mute is pressed in a session that speaks, and takes it out again", async () => {
+    // The bubble's frames are driven by hand, so the pose is read under the test's own clock.
+    let queue = new Map();
+    let id = 0;
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (f) => { queue.set(++id, f); return id; });
+    vi.stubGlobal("cancelAnimationFrame", (i) => { queue.delete(i); });
+    const frames = (n) => {
+      for (let i = 0; i < n; i++) {
+        const due = queue;
+        queue = new Map();
+        now += 1000 / 60;
+        act(() => { for (const f of due.values()) f(now); });
+      }
+    };
+    try {
+      const c = client();
+      const { container } = draw(c);
+      await choose("We both talk");
+      await waitFor(() => expect(container.querySelector(".k-chat-presence")).not.toBeNull());
+      const mark = () => container.querySelector(".k-chat-presence__mark");
+      const bubble = () => container.querySelector(".k-chat-presence__bubble");
+      frames(120);
+      expect(Number(bubble().style.opacity)).toBe(1);
+      expect(mark().style.opacity).toBe("");
+      expect(mark().querySelector("svg.lucide-mic-off")).not.toBeNull();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mute" })); });
+      frames(120);
+      expect(Number(mark().style.opacity)).toBeCloseTo(1, 2);
+      expect(Number(bubble().style.opacity)).toBeCloseTo(0.45, 2);
+      expect(bubble().style.transform).toContain("scale(1.0000)");
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mute" })); });
+      frames(120);
+      expect(mark().style.opacity).toBe("");
+      expect(Number(bubble().style.opacity)).toBeCloseTo(1, 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("gives the field back with Type, the session open, and sends a line into the session", async () => {
     const c = client();
     draw(c);

@@ -1,8 +1,8 @@
 /* ============================================================================
-   chat-presence.css — the bubble and shadow shown while the assistant's voice
-   plays (ChatPresence). The anchor has no height: it stands at the header's
-   lower edge and everything in it is drawn downward over the thread, which
-   it never moves. The frame loop writes only transform and opacity.
+   chat-presence.css — the bubble, its muted glyph and the shadow shown while
+   the assistant's voice plays (ChatPresence). The anchor has no height: it
+   stands at the header's lower edge and everything in it is drawn downward
+   over the thread, which it never moves. The frame loop writes only transform and opacity.
    ============================================================================ */
 @layer krystal.tokens, krystal.base, krystal.components;
 
@@ -62,5 +62,18 @@
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+
+  /* MicOff over the core while muted, whole, in the conversation's own ink, which reads on the faded accent over the
+     conversation's ground. It is the bubble's box, moved and scaled with it. */
+  .k-chat-presence__mark {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    margin-left: -82px;
+    display: grid;
+    place-items: center;
+    color: var(--fg-1);
+    opacity: 0;
   }
 }

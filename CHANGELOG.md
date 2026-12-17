@@ -1,5 +1,14 @@
 # Changelog
 
+## [29.1.0]
+
+### Added
+- **The speaking bubble's muted pose.** `speakingPresence.js`'s model takes `mute(on)`: the bubble eases to 45 %
+  opacity (`MUTED_OPACITY`) on the same time constant as drawing back (`POSE_EASE`, 0.15 s), keeps its size, and holds
+  out of drawn back while muted. Its state carries `muted`, the eased share `mute`, and `mark`, the opacity of the glyph
+  a surface draws over the core. `ChatPresence` takes `muted` and draws MicOff over the core in the conversation's ink
+  (`.k-chat-presence__mark`), moved and scaled with the bubble; the voice bar's *Mute* sets it in a session that speaks.
+
 ## [29.0.3]
 
 ### Changed

@@ -7,10 +7,13 @@
 //   - the bubble, its glow and its ripples are one small canvas, drawn in the accent, at no more than twice
 //     the CSS pixels however dense the display;
 //   - the shadow is an SVG path drawn again when its depth changes by more than a pixel, and moved by a
-//     `transform` for what loud words add.
+//     `transform` for what loud words add;
+//   - while muted, MicOff stands over the core as an element of its own beside the canvas, moved and scaled with the
+//     bubble but not faded with it, so the glyph stays whole over the faded bubble. It is written only while shown.
 
 import React from "react";
-import { BOX, createPresence, drawBubble, shadowBlur, shadowPath } from "./speakingPresence.js";
+import { Icon } from "@thekrystalship/krystal";
+import { BOX, CORE, createPresence, drawBubble, shadowBlur, shadowPath } from "./speakingPresence.js";
 
 /** The shortest time between two drawn frames: 60 a second, with room for a display's timing. */
 const MIN_FRAME_MS = 1000 / 60 - 2;
@@ -26,6 +29,7 @@ const prefersReducedMotion = () =>
  * @property {boolean} active whether the bubble is shown: a voice plays, or a session in which the assistant speaks is open. It drops in when this turns true and rests, then rises out, when it turns false
  * @property {() => number} level the loudness now, 0..1, read once per drawn frame: the voice's while one plays (the read-aloud hook's and the spoken reply's `level`); 0 rests the bubble, which breathes
  * @property {boolean} [drawnBack] whether the person is talking: the bubble draws back a little
+ * @property {boolean} [muted] whether the microphone is stopped: the bubble fades to the muted pose and shows MicOff over its core. Muted holds it out of drawn back
  */
 
 /**
@@ -33,7 +37,7 @@ const prefersReducedMotion = () =>
  * Mount it once, directly under the header, in a container whose width is the chat's.
  * @param {ChatPresenceProps} props
  */
-function ChatPresence({ active, level, drawnBack = false }) {
+function ChatPresence({ active, level, drawnBack = false, muted = false }) {
   const [shown, setShown] = React.useState(false);
   const [wake, setWake] = React.useState(0);
   const model = React.useRef(/** @type {ReturnType<typeof createPresence> | null} */ (null));
@@ -45,9 +49,11 @@ function ChatPresence({ active, level, drawnBack = false }) {
   const edge = React.useRef(/** @type {SVGPathElement | null} */ (null));
   const bubble = React.useRef(/** @type {HTMLDivElement | null} */ (null));
   const canvas = React.useRef(/** @type {HTMLCanvasElement | null} */ (null));
+  const mark = React.useRef(/** @type {HTMLDivElement | null} */ (null));
 
   React.useEffect(() => { levelRef.current = level; }, [level]);
   React.useEffect(() => { /** @type {ReturnType<typeof createPresence>} */ (model.current).drawBack(drawnBack); }, [drawnBack]);
+  React.useEffect(() => { /** @type {ReturnType<typeof createPresence>} */ (model.current).mute(muted); }, [muted]);
 
   React.useEffect(() => {
     const m = /** @type {ReturnType<typeof createPresence>} */ (model.current);
@@ -76,6 +82,7 @@ function ChatPresence({ active, level, drawnBack = false }) {
     const color = box && typeof getComputedStyle === "function" ? getComputedStyle(box).color : "";
     let width = holder ? holder.clientWidth : 0;
     let drawn = -Infinity;
+    let marked = 0;
     const watch = holder && typeof ResizeObserver !== "undefined"
       ? new ResizeObserver((entries) => {
         const next = entries[0] ? entries[0].contentRect.width : width;
@@ -85,9 +92,17 @@ function ChatPresence({ active, level, drawnBack = false }) {
     if (watch && holder) watch.observe(holder);
 
     const write = (s) => {
+      const place = `translate3d(0, ${(s.y - BOX / 2).toFixed(2)}px, 0) scale(${s.scale.toFixed(4)})`;
       if (bubble.current) {
-        bubble.current.style.transform = `translate3d(0, ${(s.y - BOX / 2).toFixed(2)}px, 0) scale(${s.scale.toFixed(4)})`;
+        bubble.current.style.transform = place;
         bubble.current.style.opacity = s.opacity.toFixed(3);
+      }
+      // A glyph that has faded out is left untransformed, so it holds no layer of its own while unmuted.
+      if (mark.current && (s.mark > 0.001 || marked > 0.001)) {
+        const on = s.mark > 0.001;
+        mark.current.style.transform = on ? place : "";
+        mark.current.style.opacity = on ? s.mark.toFixed(3) : "";
+        marked = s.mark;
       }
       if (ctx) drawBubble(ctx, s, color);
       if (shadow.current && edge.current) {
@@ -140,6 +155,9 @@ function ChatPresence({ active, level, drawnBack = false }) {
       </div>
       <div className="k-chat-presence__bubble" ref={bubble} style={{ width: BOX, height: BOX }}>
         <canvas className="k-chat-presence__core" ref={canvas} width={BOX} height={BOX} />
+      </div>
+      <div className="k-chat-presence__mark" ref={mark} style={{ width: BOX, height: BOX }}>
+        <Icon name="mic-off" size={CORE} />
       </div>
     </div>
   );
