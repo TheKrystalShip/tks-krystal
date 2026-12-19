@@ -660,7 +660,7 @@ export {};
  * @typedef {object} MemoryUse
  * @property {string} key
  * @property {string} summary
- * @property {"words" | "meaning" | "both"} match
+ * @property {"words" | "meaning" | "both" | "link"} match how it was found: by its words, by meaning, by both, or placed because a document found by meaning links to it
  * @property {boolean} [knowledge] true for a section of the agent's knowledge, false or absent for the person's own memory
  */
 
@@ -912,7 +912,7 @@ export {};
  * @typedef {object} KnowledgeApi
  * @property {(opts?: CallOptions) => Promise<KnowledgeSourceList>} sources
  * @property {(path?: string, opts?: CallOptions) => Promise<KnowledgeBrowse>} browse the machine's directories under a path
- * @property {(add: { path: string, subject?: string, kind?: string }) => Promise<KnowledgeSource>} addDirectory refused 400 for a path that is no absolute existing directory and 409 for one that overlaps a source
+ * @property {(add: { path: string, name?: string, subject?: string, kind?: string }) => Promise<KnowledgeSource>} addDirectory `name` is the source's id and the folder the model reads it at; refused 400 for a path that is no absolute existing directory or a name that breaks the rule, and 409 for a path that overlaps a source or a name the agent's sources hold
  * @property {(source: string) => Promise<null>} removeSource removes an added directory from the knowledge; the directory is untouched
  * @property {(source: string, path?: string) => Promise<null>} readSource reads a source again, or one file of it
  * @property {(source: string, query?: { path?: string, offset?: number, limit?: number }, opts?: CallOptions) => Promise<KnowledgeEntryList>} entries
@@ -1574,6 +1574,13 @@ export {};
  */
 
 /**
+ * One entry of the assistant's `GET /agents`, as far as the chat reads it.
+ * @typedef {object} AgentInfo
+ * @property {string} id
+ * @property {false} [memory] written only as `false`: the agent keeps no memory, so it has no Memory page; absent means it has
+ */
+
+/**
  * What an assistant's `GET /health` answers.
  * @typedef {object} AssistantHealth
  * @property {string} status `ok` while the assistant is up
@@ -1661,6 +1668,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<AttachmentLimits>} attachmentLimits
  * @property {(blob: Blob, name: string, opts?: { signal?: AbortSignal, onProgress?: (sent: number, total: number) => void }) => Promise<AttachmentInfo>} uploadAttachment sent once
  * @property {(conversationId: string, attachmentId: string, opts?: CallOptions) => Promise<Blob>} attachment
+ * @property {(opts?: CallOptions) => Promise<AgentInfo | null>} [agentInfo] what `GET /agents` says of the agent the client addresses; null when the client names no agent or the list does not hold it
  * @property {(opts?: CallOptions) => Promise<ImagePresets>} [imagePresets] the presets and limits of the picture form; refused 403 for a person who may not draw. A client without the picture calls offers no form
  * @property {(body: ImageRequest) => Promise<{ imageId: string }>} [submitImage] sent once
  * @property {(imageId: string) => Promise<null>} [cancelImage] withdraws a job that has not drawn its picture

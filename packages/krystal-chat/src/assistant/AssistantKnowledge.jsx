@@ -7,7 +7,7 @@ import { Loading, Unread, sentence, useRead } from "./AssistantKnowledgeShared.j
 import { KnowledgeSourcePage } from "./AssistantKnowledgeSource.jsx";
 import { KnowledgeDocumentPage, KnowledgeEditPage } from "./AssistantKnowledgeDocument.jsx";
 import { KnowledgeDraftPage, KnowledgeReview } from "./AssistantKnowledgePages.jsx";
-import { plural, sourceHolds, sourceName } from "../chat/knowledge.js";
+import { plural, sourceHolds, sourceName, sourceNameBreaks } from "../chat/knowledge.js";
 import { momentDay } from "../chat/memories.js";
 
 // AssistantKnowledge — what an agent knows, for everyone it talks to: one index of directories of documents the host's
@@ -152,7 +152,7 @@ function KnowledgeSources({ api, agents, onKnow, onAgents }) {
 }
 
 /**
- * The directories of the machine under a path, to pick one to add, with the subject and kind its documents carry.
+ * The directories of the machine under a path, to pick one to add, with the name the model reads it at and the subject and kind its documents carry.
  * @param {object} props
  * @param {import("../chat/types.js").KnowledgeApi} props.api
  * @param {() => void} props.onClose
@@ -161,6 +161,7 @@ function KnowledgeSources({ api, agents, onKnow, onAgents }) {
 function AddDirectoryDialog({ api, onClose, onAdded }) {
   const [typed, setTyped] = React.useState("/");
   const [path, setPath] = React.useState("/");
+  const [name, setName] = React.useState("");
   const [subject, setSubject] = React.useState("");
   const [kind, setKind] = React.useState("");
   const [saving, setSaving] = React.useState(false);
@@ -170,10 +171,12 @@ function AddDirectoryDialog({ api, onClose, onAdded }) {
   const go = (to) => { setTyped(to); setPath(to); setError(""); };
   const chosen = path.replace(/(.)\/+$/, "$1");
 
+  const badName = sourceNameBreaks(name.trim());
   const add = () => {
+    if (badName) return;
     setSaving(true);
     setError("");
-    api.addDirectory({ path: chosen, ...(subject.trim() ? { subject: subject.trim() } : {}), ...(kind.trim() ? { kind: kind.trim() } : {}) })
+    api.addDirectory({ path: chosen, ...(name.trim() ? { name: name.trim() } : {}), ...(subject.trim() ? { subject: subject.trim() } : {}), ...(kind.trim() ? { kind: kind.trim() } : {}) })
       .then(onAdded, (e) => { setError(sentence(e, "Couldn't add that.")); setSaving(false); });
   };
 
@@ -183,7 +186,7 @@ function AddDirectoryDialog({ api, onClose, onAdded }) {
       foot={(
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="primary" busy={saving} disabled={saving || chosen === "/"} onClick={add}>
+          <Button variant="primary" busy={saving} disabled={saving || chosen === "/" || badName} onClick={add}>
             {saving ? "Adding…" : "Add " + chosen}
           </Button>
         </>
@@ -207,6 +210,9 @@ function AddDirectoryDialog({ api, onClose, onAdded }) {
           ))}
         </List>
         {data && data.entries.length === 0 && !loading && <EmptyState icon="folder" title="No directories" />}
+        <Field label="Name">
+          <Input wide mono placeholder="Automatic" value={name} invalid={badName} disabled={saving} onChange={(e) => setName(e.target.value)} />
+        </Field>
         <div className="k-assistant-knowledge__pair">
           <Field label="Subject">
             <Input wide placeholder="Any" value={subject} disabled={saving} onChange={(e) => setSubject(e.target.value)} />

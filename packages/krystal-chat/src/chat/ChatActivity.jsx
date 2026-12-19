@@ -403,7 +403,7 @@ function marksOf(msg) {
 }
 
 // How an entry beside the message was found, as the harness ran its two searches.
-const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning" };
+const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning", link: "found by a link" };
 
 function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, renderCard }) {
   const tools = msg.tools || [];

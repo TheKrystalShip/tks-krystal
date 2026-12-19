@@ -1,5 +1,17 @@
 # Changelog
 
+## [29.2.0]
+
+### Added
+- **A name for an added directory.** The add-directory dialog takes an optional *Name*, the source's id and the folder
+  the model reads it at (`addDirectory`'s `name`). A name of 1 to 48 of `a-z`, `0-9`, `.`, `-` and `_`, starting with a
+  letter or digit, and neither `folder` nor starting `dir-`, is checked before the request (`sourceNameBreaks`); the
+  harness's own refusal (`400`, or `409` for a name the agent's sources hold) shows as the dialog's other refusals do.
+- **The `link` match.** A `memory.used` entry's `match` is `words`, `meaning`, `both` or `link`; `link` is kept as
+  its own value and the Activity line words it "found by a link".
+- **`agentInfo()`.** The assistant client reads the entry of `GET /agents` for its own `agent`. An agent whose info says
+  `memory: false` has no Memory page in the chat's Options menu.
+
 ## [29.1.0]
 
 ### Added

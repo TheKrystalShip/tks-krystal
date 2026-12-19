@@ -112,6 +112,26 @@ describe("The drawer's questions about the memory", () => {
   });
 });
 
+describe("Memory page of an agent", () => {
+  async function menu(client) {
+    renderChat(client, "m" + Math.random());
+    await waitFor(() => expect(client.agentInfo).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+  }
+
+  it("is offered when the agent's info says nothing of memory", async () => {
+    await menu(fakeClient({ agentInfo: vi.fn(() => Promise.resolve({ id: "movies" })) }));
+    expect(await screen.findByRole("menuitem", { name: "Memory" })).toBeTruthy();
+  });
+
+  it("is not offered when the agent's info says memory is false", async () => {
+    await menu(fakeClient({ agentInfo: vi.fn(() => Promise.resolve({ id: "dnd", memory: false })) }));
+    await screen.findByRole("menuitem", { name: /Monitors/ });
+    expect(screen.queryByRole("menuitem", { name: "Memory" })).toBeNull();
+  });
+});
+
 describe("Models in the Options menu", () => {
   it("is offered to whoever the assistant answers the models for, and to nobody it refuses", async () => {
     const operator = fakeClient({ models: vi.fn(() => Promise.resolve({ jobs: [] })) });
@@ -149,6 +169,16 @@ describe("Used your memory", () => {
     expect(screen.getByText(/found by meaning/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cinema ticket: Dune Part Three" }));
     expect(onOpenMemory).toHaveBeenCalledWith("ticket");
+  });
+
+  it("keeps a link match as its own value and words it apart from the others", () => {
+    const [msg] = reduceTurnFrame([bubble], {
+      type: "memory.used", entries: [{ key: "kn-spells", summary: "Spells: Fireball", match: "link", knowledge: true }, { key: "kn-x", summary: "X", match: "odd" }],
+    });
+    expect(msg.memoryUses.map((u) => u.match)).toEqual(["link", "words"]);
+    render(<ChatActivity msg={{ ...msg, live: false, content: "x" }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Used your memory/ }));
+    expect(screen.getByText(/found by a link/)).toBeTruthy();
   });
 
   it("joins the other work in lower case once something came before it", () => {

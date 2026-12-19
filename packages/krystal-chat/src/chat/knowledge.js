@@ -101,6 +101,14 @@ const sourceName = (source, agentTitle) => (source.kind === "folder"
   ? (agentTitle ? agentTitle + "'s folder" : "The agent's folder") : source.root || source.id);
 
 /**
+ * Whether a typed source name breaks the harness's rule: 1 to 48 of `a-z`, `0-9`, `.`, `-` and `_`, starting with a
+ * letter or digit, and neither `folder` nor a name starting `dir-`. An empty name is none given, which is allowed.
+ * @param {string} name
+ * @returns {boolean}
+ */
+const sourceNameBreaks = (name) => name !== "" && (!/^[a-z0-9][a-z0-9._-]{0,47}$/.test(name) || name === FOLDER || name.startsWith("dir-"));
+
+/**
  * What a source holds: its folders and documents.
  * @param {import("./types.js").KnowledgeSource} source
  */
@@ -192,5 +200,5 @@ function knowledgeBack(view) {
 
 export {
   FOLDER, addressWords, draftCount, draftsWords, folderLine, keptDrafts, knowledgeBack, labelFrom, parentPath, pathIn,
-  pathName, plural, removedLine, rowLine, sourceHolds, sourceName, sourceWhere, withDraft, writeUpWho,
+  pathName, plural, removedLine, rowLine, sourceHolds, sourceName, sourceNameBreaks, sourceWhere, withDraft, writeUpWho,
 };

@@ -2798,7 +2798,17 @@ function Chat({
     openConversationFromInbox(focus.conversationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
   }, [focus && focus.nonce, panelClient]);
-  const openMemory = assistantAuthed ? () => setPanel({ view: "memory", editing: null }) : null;
+  // An agent that says `memory: false` keeps no memory, so it has no Memory page; one the list does not answer for has it.
+  const [memoryOff, setMemoryOff] = React.useState(false);
+  React.useEffect(() => {
+    const client = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
+    if (!client || typeof client.agentInfo !== "function") { setMemoryOff(false); return undefined; }
+    let live = true;
+    client.agentInfo().then((a) => { if (live) setMemoryOff(!!a && a.memory === false); }, () => { if (live) setMemoryOff(false); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
+  }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+  const openMemory = assistantAuthed && !memoryOff ? () => setPanel({ view: "memory", editing: null }) : null;
   // A line in the conversation opens the memory entry it names.
   const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
   const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);

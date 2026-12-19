@@ -487,6 +487,29 @@ describe("adding a directory", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("sends the name typed, and refuses a name that breaks the rule before asking", async () => {
+    const { api, dialog } = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: /mod-lists/ }));
+    await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith("/srv/shared/mod-lists"));
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "dir-1234" } });
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(within(dialog).getByRole("button", { name: "Add /srv/shared/mod-lists" }).disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "srd-5.1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add /srv/shared/mod-lists" }));
+    await waitFor(() => expect(api.addDirectory).toHaveBeenCalledWith({ path: "/srv/shared/mod-lists", name: "srd-5.1" }));
+  });
+
+  it("shows the harness's refusal of a name the sources hold", async () => {
+    const api = fakeApi({ addDirectory: vi.fn(() => Promise.reject(Object.assign(new Error("x"), { status: 409, userMessage: "A source is already named srd." }))) });
+    const { dialog } = await open(api);
+    fireEvent.click(within(dialog).getByRole("button", { name: /mod-lists/ }));
+    await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith("/srv/shared/mod-lists"));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "srd" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add /srv/shared/mod-lists" }));
+    expect(await within(dialog).findByText("A source is already named srd.")).toBeTruthy();
+  });
+
   it("goes up a level, and has nothing to add at the root", async () => {
     const { api, dialog } = await open();
     expect(within(dialog).getByRole("button", { name: /^Add \/$/ }).disabled).toBe(true);
