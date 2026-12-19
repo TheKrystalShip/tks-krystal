@@ -4,6 +4,8 @@ import { Chat, ChatActivity } from "@thekrystalship/krystal-chat";
 import { conversationsKey, reduceTurnFrame } from "../src/chat/conversation.js";
 import { dayWords } from "../src/chat/memories.js";
 import { lineOf } from "../src/chat/useChatMemory.js";
+import { createAssistantClient } from "../src/lib/assistantClient.js";
+import { FRONT_AGENT } from "./frontAgent.js";
 
 // A client that answers the memory and model calls and leaves every other call pending.
 function fakeClient(over = {}) {
@@ -125,10 +127,22 @@ describe("Memory page of an agent", () => {
     expect(await screen.findByRole("menuitem", { name: "Memory" })).toBeTruthy();
   });
 
-  it("is not offered when the agent's info says memory is false", async () => {
-    await menu(fakeClient({ agentInfo: vi.fn(() => Promise.resolve({ id: "dnd", memory: false })) }));
-    await screen.findByRole("menuitem", { name: /Monitors/ });
-    expect(screen.queryByRole("menuitem", { name: "Memory" })).toBeNull();
+  it("is not offered when the front's GET /agent says memory is false", async () => {
+    // The real client reads the front's real answer; only the network is stubbed.
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(FRONT_AGENT, { status: 200, headers: { "Content-Type": "application/json" } }))));
+    try {
+      const real = createAssistantClient({ baseUrl: "/a", session: { fresh: () => Promise.resolve("held") } });
+      await menu(fakeClient({ agentInfo: vi.fn(() => real.agentInfo()) }));
+      await screen.findByRole("menuitem", { name: /Monitors/ });
+      expect(screen.queryByRole("menuitem", { name: "Memory" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("is offered when the assistant cannot answer for the agent", async () => {
+    await menu(fakeClient({ agentInfo: vi.fn(() => Promise.reject(Object.assign(new Error("unavailable"), { status: 503 }))) }));
+    expect(await screen.findByRole("menuitem", { name: "Memory" })).toBeTruthy();
   });
 });
 

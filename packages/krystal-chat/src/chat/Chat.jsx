@@ -2798,7 +2798,7 @@ function Chat({
     openConversationFromInbox(focus.conversationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
   }, [focus && focus.nonce, panelClient]);
-  // An agent that says `memory: false` keeps no memory, so it has no Memory page; one the list does not answer for has it.
+  // An agent that says `memory: false` keeps no memory, so it has no Memory page; one the assistant cannot answer for has it.
   const [memoryOff, setMemoryOff] = React.useState(false);
   React.useEffect(() => {
     const client = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;

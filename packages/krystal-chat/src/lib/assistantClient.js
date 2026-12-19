@@ -642,10 +642,8 @@ function createAssistantClient({ baseUrl, session, agent }) {
     knowledgeDrafts: (opts) => knowledgeOf().drafts(opts),
     knowledgeAgents: (opts) => json("GET", "/knowledge/agents", null, opts).then((p) => ({ agents: listOf("agents")(p) })),
     knowledgeOf,
-    // What the harness says of the agent this client addresses (`GET /agents`, the entry whose id is `agent`), or null
-    // for a client made with no agent or an agent the list does not hold.
-    agentInfo: (opts) => json("GET", "/agents", null, opts)
-      .then((p) => (agent ? listOf("agents")(p).find((a) => a && a.id === agent) || null : null)),
+    // What the assistant holds of the agent the person's site token reaches (`GET /agent`), and nothing of any other.
+    agentInfo: (opts) => json("GET", "/agent", null, opts),
     // The host's models by their job, and how the card is shared (`{ jobs, card? }`), for the people who run the
     // host. Everyone else is refused 403, which a surface reads as "not offered".
     models: (opts) => json("GET", "/models", null, opts),

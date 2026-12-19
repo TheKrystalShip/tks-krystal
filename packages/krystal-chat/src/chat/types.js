@@ -1574,9 +1574,13 @@ export {};
  */
 
 /**
- * One entry of the assistant's `GET /agents`, as far as the chat reads it.
+ * The assistant's `GET /agent`: the agent the person's site token reaches.
  * @typedef {object} AgentInfo
  * @property {string} id
+ * @property {string} name
+ * @property {string} application
+ * @property {string} [profileHash] the profile its turns run under; absent while the assistant holds no definition of it
+ * @property {string} [readAt] when its definition was last read
  * @property {false} [memory] written only as `false`: the agent keeps no memory, so it has no Memory page; absent means it has
  */
 
@@ -1668,7 +1672,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<AttachmentLimits>} attachmentLimits
  * @property {(blob: Blob, name: string, opts?: { signal?: AbortSignal, onProgress?: (sent: number, total: number) => void }) => Promise<AttachmentInfo>} uploadAttachment sent once
  * @property {(conversationId: string, attachmentId: string, opts?: CallOptions) => Promise<Blob>} attachment
- * @property {(opts?: CallOptions) => Promise<AgentInfo | null>} [agentInfo] what `GET /agents` says of the agent the client addresses; null when the client names no agent or the list does not hold it
+ * @property {(opts?: CallOptions) => Promise<AgentInfo>} [agentInfo] what `GET /agent` says of the agent the person's site token reaches; refused 503 while the assistant serves no such agent
  * @property {(opts?: CallOptions) => Promise<ImagePresets>} [imagePresets] the presets and limits of the picture form; refused 403 for a person who may not draw. A client without the picture calls offers no form
  * @property {(body: ImageRequest) => Promise<{ imageId: string }>} [submitImage] sent once
  * @property {(imageId: string) => Promise<null>} [cancelImage] withdraws a job that has not drawn its picture

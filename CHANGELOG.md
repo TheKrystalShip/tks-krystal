@@ -9,8 +9,9 @@
   harness's own refusal (`400`, or `409` for a name the agent's sources hold) shows as the dialog's other refusals do.
 - **The `link` match.** A `memory.used` entry's `match` is `words`, `meaning`, `both` or `link`; `link` is kept as
   its own value and the Activity line words it "found by a link".
-- **`agentInfo()`.** The assistant client reads the entry of `GET /agents` for its own `agent`. An agent whose info says
-  `memory: false` has no Memory page in the chat's Options menu.
+- **`agentInfo()`.** The assistant client reads the front's `GET /agent`, the agent the person's site token reaches. An
+  agent that says `memory: false` there has no Memory page in the chat's Options menu; while the assistant cannot answer
+  for the agent, the page stays.
 
 ## [29.1.0]
 

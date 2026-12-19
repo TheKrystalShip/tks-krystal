@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAssistantClient } from "@thekrystalship/krystal-chat/lib/assistantClient";
+import { FRONT_AGENT } from "./frontAgent.js";
 
 /** A session in the auth client's shape: a held bearer, and a renewed one when forced. */
 const held = (token = "held") => ({
@@ -151,20 +152,17 @@ describe("assistant client: its health", () => {
 });
 
 describe("assistant client: its agent's info", () => {
-  const list = { agents: [{ id: "movies", name: "Cinema" }, { id: "dnd", name: "D&D", memory: false }] };
-
-  it("is the entry of GET /agents whose id the client addresses, with memory false when the agent keeps none", async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(json(200, list)));
-    expect(await createAssistantClient({ baseUrl: "/a", session: held(), agent: "dnd" }).agentInfo()).toMatchObject({ id: "dnd", memory: false });
-    const movies = await createAssistantClient({ baseUrl: "/a", session: held(), agent: "movies" }).agentInfo();
-    expect(movies.memory).toBeUndefined();
-    expect(fetchMock.mock.calls[0][0]).toBe("/a/agents");
+  it("is the front's GET /agent, the agent the site token reaches, with memory false when the agent keeps none", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(FRONT_AGENT, { status: 200, headers: { "Content-Type": "application/json" } })));
+    const info = await createAssistantClient({ baseUrl: "/a", session: held() }).agentInfo();
+    expect(info).toEqual({ id: "galley", name: "Galley", application: "galley", profileHash: "g1", memory: false });
+    expect(fetchMock.mock.calls[0][0]).toBe("/a/agent");
+    expect(bearerOf(fetchMock.mock.calls[0])).toBe("Bearer held");
   });
 
-  it("is null for a client with no agent and for one the list does not hold", async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(json(200, list)));
-    expect(await createAssistantClient({ baseUrl: "/a", session: held() }).agentInfo()).toBeNull();
-    expect(await createAssistantClient({ baseUrl: "/a", session: held(), agent: "other" }).agentInfo()).toBeNull();
+  it("rejects while the assistant serves no such agent", async () => {
+    fetchMock.mockResolvedValue(json(503, { error: "The assistant is unavailable.", code: "assistant-unavailable" }));
+    await expect(createAssistantClient({ baseUrl: "/a", session: held() }).agentInfo()).rejects.toMatchObject({ status: 503 });
   });
 });
 
