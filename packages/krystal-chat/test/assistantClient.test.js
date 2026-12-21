@@ -155,7 +155,7 @@ describe("assistant client: its agent's info", () => {
   it("is the front's GET /agent, the agent the site token reaches, with memory false when the agent keeps none", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response(FRONT_AGENT, { status: 200, headers: { "Content-Type": "application/json" } })));
     const info = await createAssistantClient({ baseUrl: "/a", session: held() }).agentInfo();
-    expect(info).toEqual({ id: "galley", name: "Galley", application: "galley", profileHash: "g1", memory: false });
+    expect(info).toEqual({ id: "galley", name: "Galley", profileHash: "g1", memory: false });
     expect(fetchMock.mock.calls[0][0]).toBe("/a/agent");
     expect(bearerOf(fetchMock.mock.calls[0])).toBe("Bearer held");
   });

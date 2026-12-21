@@ -1,5 +1,11 @@
 # Changelog
 
+## [29.2.1]
+
+### Fixed
+- **`AgentInfo` is what the front's `GET /agent` answers:** `id`, `name`, and the optional `profileHash`, `readAt` and
+  `memory`. It declares no `application`.
+
 ## [29.2.0]
 
 ### Added

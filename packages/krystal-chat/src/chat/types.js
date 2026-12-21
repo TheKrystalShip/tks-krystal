@@ -1578,7 +1578,6 @@ export {};
  * @typedef {object} AgentInfo
  * @property {string} id
  * @property {string} name
- * @property {string} application
  * @property {string} [profileHash] the profile its turns run under; absent while the assistant holds no definition of it
  * @property {string} [readAt] when its definition was last read
  * @property {false} [memory] written only as `false`: the agent keeps no memory, so it has no Memory page; absent means it has
