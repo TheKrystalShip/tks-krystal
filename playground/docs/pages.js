@@ -172,6 +172,11 @@ export const PAGES = [
     versus: "List for rows with no order and no one acting; Steps to move around a sequence.",
   },
   {
+    id: "tree-list", name: "TreeList", group: "Labels and data", exports: ["TreeList"], examples: ["tree-list"],
+    summary: "Records that grow from one another: a line of them on one spine, a branch indented under the record it grew from.",
+    versus: "List for records that do not come from one another; Disclosure for detail that opens.",
+  },
+  {
     id: "bands", name: "Bands", group: "Labels and data", exports: ["Bands"], examples: ["bands"],
     summary: "Things grouped into a few named distances from a subject, nearest first, each band with its span and each item able to open a control in place.",
     versus: "Table for rows and columns of figures; Meter for one measured distance.",

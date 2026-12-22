@@ -1,5 +1,17 @@
 # Changelog
 
+## [30.1.0]
+
+### Added
+- **`TreeList`.** Records that grow from one another, such as versions: `nodes` of `{ id, row, children }`, a line of them on
+  one spine, and a branch indented under the record it grew from. `row` is the site's own list item, or a function told
+  whether the record starts a branch.
+
+### Fixed
+- **A `Steps` rail on a phone names its steps.** The labels it leaves out of sight there are still each button's
+  accessible name.
+- `krystal-chat` is the same code, its peer on core at 30.1.0.
+
 ## [30.0.0]
 
 ### Removed

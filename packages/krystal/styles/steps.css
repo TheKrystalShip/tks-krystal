@@ -155,14 +155,21 @@
   }
 
   .k-steps--rail .k-steps__step {
+    position: relative;
     flex: none;
     grid-template-columns: 22px;
     width: auto;
     padding: var(--s-2);
   }
 
+  /* Out of sight and still read: the label is the button's name. */
   .k-steps__text {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .k-steps--dots .k-steps__step {

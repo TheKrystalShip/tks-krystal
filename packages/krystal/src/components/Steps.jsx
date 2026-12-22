@@ -10,7 +10,8 @@ import { Icon } from "./Icon.jsx";
 // `variant` is the shape:
 //   rail  (default) a vertical list, each step a numbered badge with its `label` and, under it, its
 //         `detail` (the answer given so far); a `done` step's badge is filled. At phone width the rail
-//         is a row of badges alone, scrolling sideways, since the numbers still say where you are
+//         is a row of badges alone, scrolling sideways, since the numbers still say where you are;
+//         a step's label and detail stay its button's accessible name
 //   dots  small marks in a row, the current one long; each is named by its `label` for a screen reader
 //
 // The current step carries `aria-current="step"`. A step's `done` is the site's to say: the rail

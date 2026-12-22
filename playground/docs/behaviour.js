@@ -476,6 +476,13 @@ export const BEHAVIOUR = {
     keys: [],
     semantics: ["One `role=\"img\"` named \"label: n of max\" (the word between the numbers is `labels.of`); the pips are never read one by one, and a lit pip is never the only way the count is told."],
   },
+  "tree-list": {
+    keys: [["Tab", "Moves between the controls each row brings"]],
+    semantics: [
+      "A `role=\"group\"` named by `label`, holding nested lists: a line is one list, and a branch is a list inside the item of the record it grew from.",
+      "The spine is drawn and never spoken. A record that starts a branch says in its own row what it came from, through `row(branch)`.",
+    ],
+  },
   "turn-order": {
     keys: [
       ["Tab", "Moves between the rows, a gauge that opens, the members and the controls under a row"],

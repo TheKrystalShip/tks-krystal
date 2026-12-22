@@ -1,0 +1,81 @@
+/* ============================================================================
+   tree-list.css — <TreeList>: records that grow from one another, a line of them on one spine, a branch indented under its parent.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-tree-list {
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.k-tree,
+.k-tree__row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A line of records stands on a spine in a gutter at the row's start; only a branch indents. */
+.k-tree__row {
+  position: relative;
+  padding-inline-start: var(--s-8);
+}
+
+.k-tree__row::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--s-4);
+  border-inline-start: var(--edge-strong);
+}
+
+/* The spine begins and ends at a record's own tick. */
+.k-tree > .k-tree__node:first-child > .k-tree__row::before {
+  inset-block-start: 50%;
+}
+
+.k-tree > .k-tree__node:last-child > .k-tree__row::before {
+  inset-block-end: 50%;
+}
+
+.k-tree > .k-tree__node:only-child > .k-tree__row::before {
+  display: none;
+}
+
+.k-tree__row::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-start: var(--s-4);
+  width: var(--s-3);
+  border-top: var(--edge-strong);
+}
+
+/* A branch indents under the record it grew from, its first tick reaching back to that record's spine. */
+.k-tree--branch {
+  position: relative;
+  margin-inline-start: var(--s-8);
+}
+
+.k-tree--branch > .k-tree__node:first-child > .k-tree__row::after {
+  inset-inline-start: calc(var(--s-4) - var(--s-8));
+  width: calc(var(--s-3) + var(--s-8));
+}
+
+/* The parent's spine runs on past its branch, to the record that follows it. */
+.k-tree__node:not(:last-child) > .k-tree--branch::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--s-4) - var(--s-8));
+  border-inline-start: var(--edge-strong);
+}
+
+.k-tree__node + .k-tree__node,
+.k-tree__node > .k-tree {
+  border-top: var(--edge);
+}
+}

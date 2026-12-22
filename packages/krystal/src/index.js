@@ -80,6 +80,7 @@ export { StatTile, StatTiles } from "./components/StatTile.jsx";
 export { SegmentBar } from "./components/SegmentBar.jsx";
 export { Stepper } from "./components/Stepper.jsx";
 export { Steps } from "./components/Steps.jsx";
+export { TreeList } from "./components/TreeList.jsx";
 export { Story } from "./components/Story.jsx";
 export { TaskList } from "./components/TaskList.jsx";
 export { SubTabs } from "./components/SubTabs.jsx";

@@ -66,6 +66,7 @@ export const EXAMPLES = {
   steps: fromSection("steps"),
   stepper: fromSection("stepper"),
   pips: fromSection("pips"),
+  "tree-list": fromSection("tree-list"),
   "turn-order": fromSection("turn-order"),
   bands: fromSection("bands"),
   story: fromSection("story"),
