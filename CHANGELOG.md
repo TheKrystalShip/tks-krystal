@@ -1,5 +1,12 @@
 # Changelog
 
+## [29.3.1]
+
+### Fixed
+- **`TurnOrder`'s strip draws an order that fits whole.** The fade at its end lies over room of its own after the last
+  entry, and no longer over the entry.
+- `krystal-chat` is the same code, its peer on core at 29.3.1.
+
 ## [29.3.0]
 
 ### Added

@@ -188,14 +188,15 @@
 .k-turn-order__strip {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--s-8) 0 0;
   display: flex;
   gap: var(--s-2);
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 
-  /* The strip scrolls sideways, and its end fades so an entry past the edge reads as more, not as cut off. */
+  /* The strip scrolls sideways, and its end fades so an entry past the edge reads as more, not as cut off. The room
+     after the last entry is the fade's own, so an order that fits is drawn whole. */
   mask-image: linear-gradient(to right, currentcolor calc(100% - var(--s-8)), transparent);
 }
 
