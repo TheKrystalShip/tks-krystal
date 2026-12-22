@@ -1,5 +1,24 @@
 # Changelog
 
+## [29.3.0]
+
+### Added
+- **`TurnOrder`.** Who acts in what order, the one acting now and the one after. An entry has a figure (none for one who
+  has not rolled: a dash, said as `labels.unrolled`), a name, a `lead`, `meta`, a `sub` line, a `count` for a group acting
+  as one with its `members`, and a `panel` open under its row; an entry that is `out` is struck and skipped for Next.
+  Entries and members carry the caller's `id`, and `current` is an id (`aria-current`). `onOpen(id, groupId?)` makes
+  entries and members buttons, `onOpenSub(id)` makes a `sub` with `subOpens` a button of its own named "name: subOpens",
+  `variant="strip"` is one row for a phone's head, and `foot` and `labels` (`round`, `now`, `next`, `unrolled`) complete it.
+- **`Bands`.** Things grouped into a few named distances from a `subject`, nearest first, each band with its `span`. An
+  item has a `stated` figure, may be `dim`, shows its `chips` under it, and with `onOpen(itemId, bandId)` is a button.
+- **`Stepper`.** A whole number changed by amounts, controlled by `value` and `onChange(next)`, bounded by `min` and `max`
+  (a way that would leave the range is clamped and its button disabled), with `step`, `quick` amounts, `unit`, `format`,
+  `disabled` and `labels`. `typed` makes the figure a numeric text field that tolerates an empty or part-typed value and
+  settles on blur or Enter; ArrowUp and ArrowDown step it. `label` names the group, the field and each button.
+- **`Pips`.** A small count lit out of a few, with `tone` (accent, success, danger), `size` and `spent`, read as one image
+  named "label: n of max" (`labels.of`).
+- `krystal-chat` is the same code, its peer on core at 29.3.0.
+
 ## [29.2.1]
 
 ### Fixed

@@ -83,6 +83,16 @@ export const PAGES = [
     versus: "Meter when the amount is known (it can be split into segments); Spinner when it is not; Skeleton for the shape of what will arrive.",
   },
   {
+    id: "stepper", name: "Stepper", group: "Controls", exports: ["Stepper"], examples: ["stepper"],
+    summary: "A whole number changed by amounts: down and up by one, the amounts a site offers, or typed, inside a minimum and a maximum.",
+    versus: "Slider for a value along a range picked by position; Input for a number that is a form field of its own with no steps.",
+  },
+  {
+    id: "pips", name: "Pips", group: "Controls", exports: ["Pips"], examples: ["pips"],
+    summary: "A small count lit out of a few, one mark each, spoken as one image with its label and \"n of max\".",
+    versus: "SegmentBar for progress through things each in a tone of its own; Meter for a share of a whole.",
+  },
+  {
     id: "task-list", name: "TaskList, SegmentBar", group: "Controls", exports: ["TaskList", "SegmentBar"], examples: ["task-list"],
     summary: "A list of things to do with where each one stands, told apart by mark and by words, and a bar with one segment per thing.",
     versus: "Meter when the amount is a measured share of a whole; SegmentBar when it is a count of a few discrete things; Steps to move between steps.",
@@ -155,6 +165,16 @@ export const PAGES = [
     id: "verdict", name: "Verdict", group: "Controls", exports: ["Verdict"], examples: ["verdict"],
     summary: "A frameless Dislike and Like, and with `love` a Love after them: the lit option draws its icon filled, pressing it clears the verdict and pressing another moves it.",
     versus: "Toggle for one on/off setting; Verdict is exclusive opinions on one scale that the person can also withdraw.",
+  },
+  {
+    id: "turn-order", name: "TurnOrder", group: "Labels and data", exports: ["TurnOrder"], examples: ["turn-order"],
+    summary: "Who acts in what order, the one acting now and the one after: figures, groups with members, a line and a quick control under a row, and a strip for a phone.",
+    versus: "List for rows with no order and no one acting; Steps to move around a sequence.",
+  },
+  {
+    id: "bands", name: "Bands", group: "Labels and data", exports: ["Bands"], examples: ["bands"],
+    summary: "Things grouped into a few named distances from a subject, nearest first, each band with its span and each item able to open a control in place.",
+    versus: "Table for rows and columns of figures; Meter for one measured distance.",
   },
   {
     id: "kbd", name: "Kbd", group: "Labels and data", exports: ["Kbd"], examples: ["kbd"],

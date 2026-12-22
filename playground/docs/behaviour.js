@@ -459,6 +459,38 @@ export const BEHAVIOUR = {
     keys: [],
     semantics: ["The mean is a `role=\"img\"` named by `valueLabel` (\"7.5 out of 10\"); with no ratings `emptyLabel` stands in its place."],
   },
+  stepper: {
+    keys: [
+      ["Tab", "Moves between the minus, the field (when `typed`), the plus and the amounts"],
+      ["Enter, Space", "Presses a button"],
+      ["ArrowUp, ArrowDown", "In the typed field, steps the value by `step`"],
+      ["Enter, blur", "In the typed field, settles what was typed: a whole number outside the range goes to the nearest bound, anything else back to the value"],
+    ],
+    semantics: [
+      "A `role=\"group\"` named by `label`; the buttons are named \"label: less\" and \"label: more\" (`labels`), and the typed field by `label`.",
+      "A button that could change nothing, because the value stands at its bound, is disabled. `onChange` always receives a number inside `min` and `max`.",
+      "The typed field holds what is typed, an empty field included, and calls `onChange` only for a whole number inside the range; a number outside it marks the field `aria-invalid` until it is settled.",
+    ],
+  },
+  pips: {
+    keys: [],
+    semantics: ["One `role=\"img\"` named \"label: n of max\" (the word between the numbers is `labels.of`); the pips are never read one by one, and a lit pip is never the only way the count is told."],
+  },
+  "turn-order": {
+    keys: [
+      ["Tab", "Moves between the rows, a gauge that opens, the members and the controls under a row"],
+      ["Enter, Space", "With `onOpen`, opens the entry or member; with `onOpenSub`, the gauge"],
+    ],
+    semantics: [
+      "An ordered list; the entry acting now carries `aria-current`, and the strip's first chip does.",
+      "Every callback receives the `id` the site gave; a member's also receives its group's.",
+      "An entry with no figure shows a dash and says \"Not rolled\" (`labels.unrolled`) to a screen reader. A button for a gauge is named \"name: subOpens\".",
+    ],
+  },
+  bands: {
+    keys: [["Tab, Enter", "With `onOpen`, each item is a button"]],
+    semantics: ["Each band is a region named by its name; `onOpen` receives the item's `id` and the band's key. A dim item is drawn quieter and italic."],
+  },
   kbd: {
     keys: [],
     semantics: ["A chord is a `kbd` of `kbd` keys, so a screen reader announces each key and the separator as text."],

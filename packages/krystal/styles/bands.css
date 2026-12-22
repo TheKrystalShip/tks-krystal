@@ -1,0 +1,156 @@
+/* ============================================================================
+   bands.css — <Bands>: things grouped into a few named distances from a subject, a column to a band and, narrow, a row to a band.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-bands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  container-type: inline-size;
+}
+
+.k-bands__subject {
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+}
+
+.k-bands__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.k-bands__band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  min-height: 120px;
+}
+
+.k-bands__band:first-child {
+  background: var(--krystal-teal-dim);
+  border: var(--edge-accent);
+}
+
+.k-bands__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+.k-bands__name {
+  font-size: var(--text-sm);
+  font-weight: var(--w-semibold);
+  color: var(--fg-1);
+}
+
+.k-bands__span {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+.k-bands__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.k-bands__item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-size: var(--text-sm);
+  color: var(--fg-1);
+}
+
+.k-bands__item.k-is-open {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* A name that opens its own move. */
+.k-bands__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.k-bands__open:hover {
+  color: var(--krystal-teal);
+}
+
+button.k-bands__open:focus-visible {
+  outline: none;
+  border-radius: var(--r-sm);
+  box-shadow: var(--ring-focus);
+}
+
+span.k-bands__open {
+  min-height: 0;
+  align-items: center;
+  cursor: default;
+}
+
+span.k-bands__open:hover {
+  color: inherit;
+}
+
+.k-bands__item.k-is-dim {
+  color: var(--fg-3);
+  font-style: italic;
+}
+
+.k-bands__stated {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--krystal-teal);
+}
+
+/* Narrow: a band to a row, its name and span before its items, which run on and wrap. */
+@container (max-width: 440px) {
+  .k-bands__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .k-bands__band {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--s-3);
+    min-height: 0;
+    padding: var(--s-2) var(--s-3);
+  }
+
+  .k-bands__head {
+    flex: none;
+    width: 128px;
+  }
+
+  .k-bands__items {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+  }
+}
+}

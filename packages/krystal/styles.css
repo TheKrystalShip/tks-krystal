@@ -22,6 +22,10 @@
 @import "./styles/subtabs.css";
 @import "./styles/person.css";
 @import "./styles/steps.css";
+@import "./styles/stepper.css";
+@import "./styles/pips.css";
+@import "./styles/turn-order.css";
+@import "./styles/bands.css";
 @import "./styles/searchfield.css";
 @import "./styles/filters.css";
 @import "./styles/tabs.css";

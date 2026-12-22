@@ -1,0 +1,276 @@
+/* ============================================================================
+   turn-order.css — <TurnOrder>: who acts in what order. `list` is a column of entries, each with its figure, name, marks and, open under it, its group's members, its own line and its quick control; `strip` is a row of chips for a narrow head.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-turn-order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.k-turn-order__round {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+.k-turn-order__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+}
+
+.k-turn-order__entry {
+  position: relative;
+}
+
+.k-turn-order__row,
+.k-turn-order__open {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--s-2) var(--s-3);
+  min-height: 48px;
+}
+
+.k-turn-order__open {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+.k-turn-order__open:hover {
+  background: var(--veil-1);
+}
+
+.k-turn-order__open:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-turn-order__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.k-turn-order__count {
+  margin-inline-start: var(--s-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+}
+
+.k-turn-order__sub {
+  display: block;
+  max-width: 160px;
+}
+
+.k-turn-order__panel {
+  padding: 0 var(--s-3) var(--s-3) calc(28px + var(--s-3) * 2);
+}
+
+.k-turn-order__members {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--s-2) calc(28px + var(--s-3) * 2);
+}
+
+.k-turn-order__member .k-turn-order__row,
+.k-turn-order__member .k-turn-order__open {
+  min-height: 40px;
+  padding-block: var(--s-1);
+}
+
+.k-turn-order__member .k-turn-order__name {
+  flex: 1;
+  font-size: var(--text-sm);
+}
+
+.k-turn-order__member.k-is-out .k-turn-order__name {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
+
+.k-turn-order__entry + .k-turn-order__entry {
+  border-top: var(--edge);
+}
+
+.k-turn-order__entry.k-is-current {
+  background: var(--krystal-teal-dim);
+  box-shadow: inset 3px 0 0 var(--krystal-teal);
+}
+
+.k-turn-order__entry.k-is-out .k-turn-order__name {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
+
+.k-turn-order__figure {
+  width: 28px;
+  flex: none;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.k-turn-order__name {
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--w-medium);
+  color: var(--fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-turn-order__meta {
+  display: flex;
+  gap: var(--s-1);
+  flex: none;
+}
+
+.k-turn-order__tag {
+  font-size: var(--text-xs);
+  font-weight: var(--w-semibold);
+  color: var(--krystal-teal);
+  flex: none;
+}
+
+.k-turn-order__tag--next {
+  color: var(--fg-3);
+}
+
+.k-turn-order--strip {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-3);
+  overflow: hidden;
+}
+
+.k-turn-order__strip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-turn-order__unrolled {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.k-turn-order__strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--s-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  /* The strip scrolls sideways, and its end fades so an entry past the edge reads as more, not as cut off. */
+  mask-image: linear-gradient(to right, currentcolor calc(100% - var(--s-8)), transparent);
+}
+
+.k-turn-order__chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  border: var(--edge);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+}
+
+.k-turn-order__chip .k-turn-order__figure {
+  width: auto;
+}
+
+.k-turn-order__chip.k-is-out {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
+
+.k-turn-order__chip-open {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 100%;
+  margin: 0 calc(-1 * var(--s-3));
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.k-turn-order__chip-open:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-turn-order__chip.k-is-current {
+  border: var(--edge-accent);
+  background: var(--krystal-teal-dim);
+  color: var(--fg-1);
+  font-weight: var(--w-semibold);
+}
+
+/* An entry's gauge that is a control of its own, under the row it belongs to. */
+.k-turn-order__sub-open {
+  appearance: none;
+  display: block;
+  margin: 0 var(--s-3) var(--s-2) calc(28px + var(--s-3) * 2);
+  padding: var(--s-1) var(--s-2);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.k-turn-order__sub-open:hover {
+  background: var(--veil-1);
+}
+
+.k-turn-order__sub-open:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+}

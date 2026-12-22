@@ -1,0 +1,82 @@
+/* ============================================================================
+   stepper.css — <Stepper>: a whole number changed by amounts, the figure large between a minus and a plus, the quick amounts under it; `sm` is the figure at a row's own size.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-stepper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.k-stepper__main {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.k-stepper__value {
+  min-width: 72px;
+  text-align: center;
+  font-size: var(--text-4xl);
+  font-weight: var(--w-bold);
+  line-height: var(--lh-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-1);
+}
+
+/* The amount typed: the figure is a field, shown as the figure is. */
+.k-stepper__input {
+  box-sizing: border-box;
+  color: var(--fg-1);
+  width: 96px;
+  padding: 0;
+  border: var(--edge-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  font-family: inherit;
+}
+
+.k-stepper__input:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.k-stepper__input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.k-stepper__input:disabled {
+  opacity: 0.5;
+}
+
+/* A count in a form or a settings row: the value at the text's size, the buttons beside it. */
+.k-stepper--sm .k-stepper__main {
+  gap: var(--s-2);
+}
+
+.k-stepper--sm .k-stepper__value {
+  min-width: 32px;
+  font-size: var(--text-lg);
+  font-weight: var(--w-semibold);
+}
+
+.k-stepper__unit {
+  margin-left: var(--s-1);
+  font-size: var(--text-md);
+  font-weight: var(--w-regular);
+  color: var(--fg-3);
+}
+
+.k-stepper__quick {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.k-stepper__amount {
+  min-width: 56px;
+  font-family: var(--font-mono);
+}
+}

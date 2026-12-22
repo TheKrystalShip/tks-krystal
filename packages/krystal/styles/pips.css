@@ -1,0 +1,50 @@
+/* ============================================================================
+   pips.css — <Pips>: a small count lit out of a few, one round mark each, filled or hollow; `spent` strikes the unlit ones.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+.k-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+}
+
+.k-pips__pip {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-pill);
+  border: var(--edge-strong);
+  box-sizing: border-box;
+}
+
+.k-pips--sm .k-pips__pip {
+  width: 8px;
+  height: 8px;
+}
+
+.k-pips--lg .k-pips__pip {
+  width: 16px;
+  height: 16px;
+}
+
+.k-pips--accent .k-pips__pip.k-is-lit {
+  border-color: var(--krystal-teal);
+  background: var(--krystal-teal);
+}
+
+.k-pips--success .k-pips__pip.k-is-lit {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.k-pips--danger .k-pips__pip.k-is-lit {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.k-pips--spent .k-pips__pip:not(.k-is-lit) {
+  background: linear-gradient(135deg, transparent 45%, var(--border-strong) 45% 55%, transparent 55%);
+}
+}
