@@ -6,8 +6,6 @@
 export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.jsx";
 export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { AssistantProfile } from "./assistant/AssistantProfile.jsx";
-export { AssistantEvents } from "./assistant/AssistantEvents.jsx";
-export { AssistantSchedules } from "./assistant/AssistantSchedules.jsx";
 export { AssistantMonitors } from "./assistant/AssistantMonitors.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
@@ -22,8 +20,8 @@ export { ChatAsk } from "./chat/ChatAsk.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";
-export { ChatScheduleCard, ChatScheduleNote, ChatSchedulesButton, ChatWakeSource } from "./chat/ChatSchedules.jsx";
-export { ChatEventSubscriptionCard, ChatEventsButton, ChatSilentNote } from "./chat/ChatEventSubscriptions.jsx";
+export { ChatWakeSource } from "./chat/ChatWakeSource.jsx";
+export { ChatQuietNote, ChatSilentNote } from "./chat/ChatQuietNotes.jsx";
 export { ChatMonitorCard } from "./chat/ChatMonitors.jsx";
 export { ChatSubagentAsk, ChatSubagentCard, ChatSubagentSource } from "./chat/ChatSubagents.jsx";
 export {
@@ -31,10 +29,6 @@ export {
 } from "./chat/subagents.js";
 export { ChatReview } from "./chat/ChatReview.jsx";
 export { memorySourceWords, reviewWords } from "./chat/memories.js";
-export { EVENT_SUBSCRIBE, EVENT_LIST, EVENT_REMOVE, EVENT_TOOLS, isEventSubscription, eventStanding, eventLine, eventLastRunWords } from "./chat/events.js";
-export {
-  SCHEDULE_CREATE, SCHEDULE_LIST, SCHEDULE_REMOVE, SCHEDULE_TOOLS, isSchedule, scheduleStanding, schedulePaused, scheduleLine, scheduleNotes,
-} from "./chat/schedules.js";
 export {
   MONITOR, isMonitor, monitorStanding, monitorLine, monitorEnd, monitorProgress, monitorNotes,
 } from "./chat/monitors.js";

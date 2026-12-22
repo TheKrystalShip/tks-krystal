@@ -4,7 +4,7 @@
 // and forgot. Pure functions, no React.
 
 import { parseDate } from "@thekrystalship/krystal/lib/datetime";
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 
 /**
  * Where a line came from, in words: "From your message at 8:04 PM", "From the result of List servers at 8:12 PM". Null
@@ -15,7 +15,7 @@ import { momentWords } from "./schedules.js";
  */
 function memorySourceWords(from, now = Date.now()) {
   if (!from || (from.kind !== "message" && from.kind !== "result" && from.kind !== "answer")) return null;
-  const at = from.at ? " at " + momentWords(from.at, undefined, now) : "";
+  const at = from.at ? " at " + momentWords(from.at, now) : "";
   if (from.kind === "answer") return "From part of the assistant's answer" + at;
   return from.kind === "message" ? "From your message" + at : (from.title ? "From the result of " + from.title : "From a result") + at;
 }

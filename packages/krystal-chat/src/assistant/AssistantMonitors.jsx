@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, IconButton, Notice, SettingsRow, SettingsSection, Skeleton } from "@thekrystalship/krystal";
 import { monitorEnd, monitorIcon, monitorProgress, monitorStanding } from "../chat/monitors.js";
-import { momentWords } from "../chat/schedules.js";
+import { momentWords } from "../chat/moments.js";
 
 // AssistantMonitors — every monitor of the person's, drawn by the chat in the conversation's place beside Permissions:
 // those that watch, soonest first, then those that ended in the last day, so one that fired while the person was away

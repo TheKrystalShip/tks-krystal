@@ -30,9 +30,7 @@ import {
   pictureOfStoredCall, isFormJob,
 } from "./pictures.js";
 import { TODOWRITE, todosOf } from "./todos.js";
-import { SCHEDULE_CREATE, SCHEDULE_TOOLS, isSchedule } from "./schedules.js";
 import { MONITOR, isMonitor } from "./monitors.js";
-import { EVENT_SUBSCRIBE, EVENT_TOOLS, isEventSubscription } from "./events.js";
 import { SUBAGENT_TOOL, isSubagent, subagentCallOf, subagentsMade } from "./subagents.js";
 
 // What a conversation with nothing said in it is called.
@@ -223,7 +221,7 @@ function memoryNote(card) {
 }
 
 // Whether a call's structured result is the product's to draw. The chat draws its own tools' results (a picture,
-// the todo list, a schedule, an event subscription, a monitor, a sub-agent, a change to the memory) and hands
+// the todo list, a monitor, a sub-agent, a change to the memory) and hands
 // every other one to the product's `adaptCard`.
 /**
  * @param {string | undefined} tool
@@ -233,7 +231,6 @@ function memoryNote(card) {
 function isProductResult(tool, result) {
   if (result == null) return false;
   if (tool === GENERATE_IMAGE || tool === TODOWRITE || tool === MONITOR || tool === SUBAGENT_TOOL) return false;
-  if (SCHEDULE_TOOLS.has(tool) || EVENT_TOOLS.has(tool)) return false;
   return !memoryNote(result);
 }
 
@@ -441,16 +438,6 @@ function withSubagent(list, sub) {
 }
 
 /**
- * An answer's schedules with `schedule` among them, in place of an earlier copy of the same one.
- * @param {import("./types.js").ScheduleInfo[] | undefined} list
- * @param {import("./types.js").ScheduleInfo} schedule
- */
-function withSchedule(list, schedule) {
-  const rest = (list || []).filter(s => s.id !== schedule.id);
-  return [...rest, schedule];
-}
-
-/**
  * An answer's monitors with `monitor` among them, in place of an earlier copy of the same one.
  * @param {import("./types.js").MonitorInfo[] | undefined} list
  * @param {import("./types.js").MonitorInfo} monitor
@@ -467,15 +454,6 @@ function withMonitor(list, monitor) {
  */
 function monitorsMade(calls) {
   return calls.filter(c => (c.tool || c.name) === MONITOR && isMonitor(c.result) && !c.result.endedAt).map(c => c.result);
-}
-
-/**
- * An answer's event subscriptions with `subscription` among them, in place of an earlier copy of the same one.
- * @param {import("./types.js").EventSubscriptionInfo[] | undefined} list
- * @param {import("./types.js").EventSubscriptionInfo} subscription
- */
-function withSubscription(list, subscription) {
-  return [...(list || []).filter(s => s.id !== subscription.id), subscription];
 }
 
 /**
@@ -526,24 +504,6 @@ function markRun(messages, run) {
   const asked = at - 1;
   if (run.source && asked >= 0 && out[asked].role === "user" && out[asked].live) out[asked] = { ...out[asked], source: run.source };
   return out;
-}
-
-/**
- * The event subscriptions the calls made, from their results: an `event_subscribe` result is the subscription it made.
- * @param {{ tool?: string, name?: string, result?: any }[]} calls
- * @returns {import("./types.js").EventSubscriptionInfo[]}
- */
-function subscriptionsMade(calls) {
-  return calls.filter(c => (c.tool || c.name) === EVENT_SUBSCRIBE && isEventSubscription(c.result)).map(c => c.result);
-}
-
-/**
- * The schedules the calls made, from their results: a `schedule_create` result is the schedule it made.
- * @param {{ tool?: string, name?: string, result?: any }[]} calls
- * @returns {import("./types.js").ScheduleInfo[]}
- */
-function schedulesMade(calls) {
-  return calls.filter(c => (c.tool || c.name) === SCHEDULE_CREATE && isSchedule(c.result)).map(c => c.result);
 }
 
 // Questions the assistant put to the person. `state` is `open` while the person may still answer, and
@@ -780,12 +740,6 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
         msgs[lastIdx] = next;
         break;
       }
-      // A schedule the assistant made is drawn by the chat as a card of its own; listing and removing draw none.
-      if (SCHEDULE_TOOLS.has(res.tool)) {
-        if (res.tool === SCHEDULE_CREATE && isSchedule(res.result)) next = { ...next, schedules: withSchedule(bubble.schedules, res.result) };
-        msgs[lastIdx] = next;
-        break;
-      }
       // A monitor the assistant made is a card of the chat's own, read live; stopping one draws none.
       if (res.tool === MONITOR) {
         if (isMonitor(res.result) && !res.result.endedAt) next = { ...next, monitors: withMonitor(bubble.monitors, res.result) };
@@ -795,12 +749,6 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // A sub-agent the assistant started is a card of the chat's own, read live; a follow-up adds none.
       if (res.tool === SUBAGENT_TOOL) {
         if (isSubagent(res.result) && !res.result.asked) next = { ...next, subagents: withSubagent(bubble.subagents, res.result) };
-        msgs[lastIdx] = next;
-        break;
-      }
-      // The same holds for an event subscription.
-      if (EVENT_TOOLS.has(res.tool)) {
-        if (res.tool === EVENT_SUBSCRIBE && isEventSubscription(res.result)) next = { ...next, subscriptions: withSubscription(bubble.subscriptions, res.result) };
         msgs[lastIdx] = next;
         break;
       }
@@ -1059,7 +1007,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       out.push({ role: "checkpoint", label: "Conversation compacted to save context", at: e.createdAt });
       return;
     }
-    // A line the harness tells the person in the conversation, such as a schedule suspended until they sign in again.
+    // A line the harness tells the person in the conversation, such as work that waits until they sign in again.
     if (e.kind === "notice") {
       if (e.notice) out.push({ role: "notice", label: e.notice, at: e.createdAt });
       return;
@@ -1117,7 +1065,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (t.unattended) bubble.unattended = true;
     // An unattended run that replied `[SILENT]` had nothing to tell the person; the transcript folds it into a quiet line.
     if (t.silent) bubble.silent = true;
-    // A wake's message is the schedule's prompt, drawn as its source rather than as the person's.
+    // A wake's message is drawn as its source rather than as the person's.
     if (t.source) { bubble.source = t.source; userMsg.source = t.source; }
     if (continuation) bubble.continues = true;
     if (Array.isArray(t.steers) && t.steers.length) {
@@ -1149,12 +1097,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (pictures.length) bubble.pictures = pictures;
     const memories = used.map(tl => memoryNote(tl.card || tl.result)).filter(Boolean);
     if (memories.length) bubble.memories = memories;
-    const made = schedulesMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
-    if (made.length) bubble.schedules = made;
     const watching = monitorsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (watching.length) bubble.monitors = watching;
-    const followed = subscriptionsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
-    if (followed.length) bubble.subscriptions = followed;
     const handed = subagentsMade(used.map(tl => ({ tool: tl.tool, result: tl.card || tl.result })));
     if (handed.length) bubble.subagents = handed;
     const cards = used
@@ -1167,7 +1111,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     const asked = calls.map(c => ({ questions: questionsOf(c) })).filter(a => a.questions);
     // An answerless turn that only asked has nothing of its own to draw.
-    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !made.length && !followed.length && !handed.length && !bubble.error
+    const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !handed.length && !bubble.error
       && !bubble.steers && !bubble.ended;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(a => out.push(questionMessage(

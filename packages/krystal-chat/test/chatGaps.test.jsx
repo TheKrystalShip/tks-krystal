@@ -1,13 +1,10 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Chat, ChatAsk, AssistantEvents, AssistantProfile, AssistantSchedules } from "@thekrystalship/krystal-chat";
+import { Chat, ChatAsk, AssistantProfile } from "@thekrystalship/krystal-chat";
 import { createAssistantClient } from "@thekrystalship/krystal-chat/lib/assistantClient";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { ChatEventSubscriptionCard } from "../src/chat/ChatEventSubscriptions.jsx";
-import { ChatScheduleCard } from "../src/chat/ChatSchedules.jsx";
 import { conversationsKey, markHeld, reduceTurnFrame, scaffoldHistory, settleAsk } from "../src/chat/conversation.js";
-import { scheduleNotes, schedulePaused, scheduleLine } from "../src/chat/schedules.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -170,103 +167,8 @@ describe("a change or an edit decided elsewhere", () => {
   });
 });
 
-describe("a suspended schedule", () => {
-  const PAUSED = {
-    id: "s1", conversationId: "c1", title: "Morning check", prompt: "Check every server", when: "Every day at 8:00 AM", kind: "cron", zone: "UTC",
-    nextAt: "2020-01-02T08:00:00Z", createdAt: "2026-12-01T10:00:00Z",
-    runs: [{ due: "2020-01-02T08:00:00Z", at: "2020-01-02T08:00:01Z", outcome: "suspended", detail: "your sign-in has ended" }],
-  };
-
-  it("is paused, and its past next time is not shown", () => {
-    expect(schedulePaused(PAUSED)).toBe(true);
-    expect(scheduleLine(PAUSED)).toBe("Every day at 8:00 AM · paused");
-  });
-
-  it("is told in a quiet line", () => {
-    const [note] = scheduleNotes([PAUSED]);
-    expect(note).toMatchObject({ icon: "pause", alert: true, text: "Morning check is paused: your sign-in has ended" });
-  });
-
-  it("draws a Paused row on its card with Sign in again", () => {
-    const onSignIn = vi.fn();
-    render(<ChatScheduleCard schedule={PAUSED} onSignIn={onSignIn} />);
-    expect(screen.getByText("Paused")).toBeTruthy();
-    expect(screen.queryByText(/next /)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignIn).toHaveBeenCalled();
-  });
-
-  it("is a Paused row in the Schedules view", async () => {
-    const onSignIn = vi.fn();
-    const client = { schedules: () => Promise.resolve([PAUSED]), removeSchedule: () => Promise.resolve(null) };
-    render(<AssistantSchedules client={client} onSignIn={onSignIn} />);
-    expect(await screen.findByText(/^Paused: your sign-in has ended/)).toBeTruthy();
-    expect(screen.queryByText(/next /)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignIn).toHaveBeenCalled();
-  });
-});
-
-describe("event subscriptions", () => {
-  const STOPS = {
-    id: "e1", conversationId: "c1", event: "instance.stopped", eventTitle: "Instance stopped", title: "Terraria stops",
-    filter: "instance is Terraria", arguments: {}, delivery: "poll", createdAt: "2026-12-01T10:00:00Z",
-    runs: [{ at: "2026-12-01T20:00:00Z", outcome: "woke" }],
-  };
-  const OWN = { ...STOPS, id: "e2", conversationId: undefined, title: "Any stop", filter: "any instance", runs: [{ at: "2026-12-01T21:00:00Z", outcome: "opened" }] };
-
-  it("lists every subscription in the Events view, those without a conversation too, and removes one", async () => {
-    const removeEventSubscription = vi.fn(() => Promise.resolve(null));
-    const client = { eventSubscriptions: vi.fn(() => Promise.resolve([STOPS, OWN])), removeEventSubscription };
-    render(<AssistantEvents client={client} titleOf={() => "Servers"} onOpenConversation={() => {}} />);
-    expect(await screen.findByText("Terraria stops")).toBeTruthy();
-    expect(screen.getByText("Any stop")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Remove Any stop" }));
-    await waitFor(() => expect(removeEventSubscription).toHaveBeenCalledWith("e2"));
-    await waitFor(() => expect(screen.queryByText("Any stop")).toBeNull());
-  });
-
-  it("is opened from the options menu, and read again when events.updated names no conversation", async () => {
-    const eventSubscriptions = vi.fn(() => Promise.resolve([STOPS]));
-    // A host that offers monitors lists them in the Events entry's place; this one offers none.
-    const { c, emit } = client({
-      eventSubscriptions, conversationEventSubscriptions: vi.fn(() => Promise.resolve([STOPS])), removeEventSubscription: vi.fn(() => Promise.resolve(null)),
-      monitors: undefined, stopMonitor: undefined,
-    });
-    draw(c, [{ role: "user", content: "hi", ts: 1 }, { role: "assistant", content: "Hello.", ts: 2 }]);
-    fireEvent.click(await screen.findByRole("button", { name: "Options" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Events" }));
-    await screen.findByText("Terraria stops");
-    expect(eventSubscriptions).toHaveBeenCalledTimes(1);
-    emit({ type: "events.updated", subscriptions: [OWN] });
-    await waitFor(() => expect(eventSubscriptions).toHaveBeenCalledTimes(2));
-  });
-
-  it("is counted in a tag in the header, which opens each with its last run", async () => {
-    const { c } = client({
-      conversationEventSubscriptions: vi.fn(() => Promise.resolve([STOPS])), removeEventSubscription: vi.fn(() => Promise.resolve(null)),
-    });
-    draw(c, [{ role: "user", content: "hi", ts: 1 }, { role: "assistant", content: "Hello.", ts: 2 }]);
-    fireEvent.click(await screen.findByRole("button", { name: "1 event" }));
-    expect(await screen.findByText(/woke the conversation/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Terraria stops" }));
-    await waitFor(() => expect(c.removeEventSubscription).toHaveBeenCalledWith("e1"));
-  });
-
-  it("says its last run on the card, and a paused one offers Sign in again", () => {
-    const onSignIn = vi.fn();
-    render(<ChatEventSubscriptionCard subscription={{ ...STOPS, suspended: "your sign-in has ended" }} onSignIn={onSignIn} />);
-    expect(screen.getByText("Last run")).toBeTruthy();
-    expect(screen.getByText(/^woke the conversation/)).toBeTruthy();
-    expect(screen.getByText("Paused")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignIn).toHaveBeenCalled();
-  });
-});
-
 describe("quiet hours", () => {
-  const source = { kind: "schedule", id: "s1", title: "Morning check" };
+  const source = { kind: "monitor", id: "m1", title: "Ketchup ready" };
   const AT = "2099-01-02T08:00:00Z";
 
   it("holds the notice of an unattended answer from turn.ended's notifyAfter", async () => {

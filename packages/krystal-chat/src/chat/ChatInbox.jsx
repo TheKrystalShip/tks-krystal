@@ -6,11 +6,11 @@
 //
 // `inputs` are the inbox's rows (`PendingInput`), oldest first; `onSendNow`, `onWait` and `onCancel` take an input id.
 // While a run nobody started works (`unattended`), a waiting message waits for that run and then runs as the person. A
-// schedule's wake that waits (`source`) is drawn as the schedule's message, "Schedule · {title}", not as the person's.
+// wake that waits (`source`) is drawn as its source's message, "Monitor · {title}", not as the person's.
 
 import { Button, Icon, IconButton } from "@thekrystalship/krystal";
 import { renderMarkdown } from "./markdown.jsx";
-import { ChatWakeSource } from "./ChatSchedules.jsx";
+import { ChatWakeSource } from "./ChatWakeSource.jsx";
 
 /**
  * Whether a held message can be sent now: a steer is text, so one with files waits for a turn of its own.

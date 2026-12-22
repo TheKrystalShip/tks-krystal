@@ -22,7 +22,7 @@ import { Input } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatChangeDiff } from "./ChatChanges.jsx";
 import { clockOf } from "./ChatMessageParts.jsx";
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 
 const ENDED = {
   once: { icon: "check", sub: "Allowed once" },

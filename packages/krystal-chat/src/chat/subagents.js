@@ -3,7 +3,7 @@
 // entry of the parent's `subagents` with the same id, kept by `subagents.updated`. A report is the parent's next input,
 // whose text is the child's whole last answer in the harness's `<background-result>` envelope. Pure functions, no React.
 
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 
 // The assistant's own tool for handing work to a sub-agent, by the name its turns record it under.
 const SUBAGENT_TOOL = "subagent";
@@ -82,11 +82,11 @@ function subagentState(s, now = Date.now()) {
     case "waiting":
       return { icon: "shield-question", tone: "warn", words: "Waiting on you" + (s.ask && s.ask.title ? ": " + s.ask.title : "") };
     case "reported":
-      return { icon: "check", tone: "ok", words: ["Reported", s.reportedAt && momentWords(s.reportedAt, undefined, now), "idle"].filter(Boolean).join(" · ") };
+      return { icon: "check", tone: "ok", words: ["Reported", s.reportedAt && momentWords(s.reportedAt, now), "idle"].filter(Boolean).join(" · ") };
     case "failed":
       return { icon: "circle-x", tone: "danger", words: "Failed" + (s.reason ? ": " + s.reason : "") };
     case "stopped":
-      return { icon: "square", tone: "neutral", words: ["Stopped", s.stoppedAt && momentWords(s.stoppedAt, undefined, now)].filter(Boolean).join(" · ") };
+      return { icon: "square", tone: "neutral", words: ["Stopped", s.stoppedAt && momentWords(s.stoppedAt, now)].filter(Boolean).join(" · ") };
     default:
       return { icon: "git-fork", tone: "neutral", words: s.state };
   }
@@ -144,7 +144,7 @@ function reportHead(source) {
  * was stopped. Each stands by its time among the turns.
  * @param {import("./types.js").SubagentInfo | null | undefined} s the sub-agent as its conversation states it
  * @param {string} parentTitle
- * @returns {import("./types.js").ScheduleNote[]}
+ * @returns {import("./types.js").QuietNote[]}
  */
 function subagentNotes(s, parentTitle) {
   if (!s) return [];

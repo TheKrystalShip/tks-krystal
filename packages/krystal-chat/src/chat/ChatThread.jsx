@@ -24,7 +24,7 @@
 // whose id is the change's `toolId`. `onOpenChange(msg)` opens the changes dock at one from that row.
 // A change with no such row is drawn by `renderCommand` where it stands.
 //
-// `notes` are quiet lines of what the conversation's schedules and monitors did without waking the model. Each stands by its time
+// `notes` are quiet lines of what happened in the conversation without waking the model. Each stands by its time
 // between turns: ahead of the first turn that began after it, and after the last turn when none did, so no line
 // parts a turn's message from its answer. A run nobody started that had nothing to tell (`silent`) is not drawn as a
 // turn: consecutive ones are one quiet line that counts them.
@@ -39,10 +39,9 @@ import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
 import { ChatAsk } from "./ChatAsk.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
-import { ChatScheduleNote } from "./ChatSchedules.jsx";
+import { ChatQuietNote, ChatSilentNote } from "./ChatQuietNotes.jsx";
 import { ChatSubagentAsk } from "./ChatSubagents.jsx";
 import { ChatReview } from "./ChatReview.jsx";
-import { ChatSilentNote } from "./ChatEventSubscriptions.jsx";
 import { silentRuns } from "./silent.js";
 import { askedBy } from "./conversation.js";
 import { isChange } from "./changes.js";
@@ -113,18 +112,16 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(inputId: string) => void} [props.onWait] Has a message sent now wait for the answer instead.
  * @param {(inputId: string) => void} [props.onCancelInput] Cancels a waiting message.
  * @param {boolean} [props.unattended] The running turn is one nobody started, which a waiting message waits for.
- * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answers' schedule cards read and may do.
  * @param {import("./types.js").MonitorHandle} [props.monitors] What the answers' monitor cards read and may do.
- * @param {import("./types.js").EventHandle} [props.events] What the answers' event subscription cards read and may do.
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answers' sub-agent cards read and may do, and the sub-agents whose asks wait on the person.
  * @param {import("./types.js").ReviewHandle} [props.review] What the lines of a memory review may do.
- * @param {import("./types.js").ScheduleNote[]} [props.notes] What the conversation's schedules and monitors did without waking the model, oldest first, each placed by its time between turns.
+ * @param {import("./types.js").QuietNote[]} [props.notes] What happened in the conversation without waking the model, oldest first, each placed by its time between turns.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember under every message, on the pictures the person sent and on selected words; absent, none is offered.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
-  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, schedules, monitors, events, subagents, review, notes,
+  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
   remember,
 }) {
   const onRows = changesOnRows(messages);
@@ -167,7 +164,7 @@ function ChatThread({
     return (
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} renderCallCard={renderCallCard} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
-        pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents}
+        pictures={pictures} monitors={monitors} subagents={subagents}
         remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
@@ -188,7 +185,7 @@ function ChatThread({
   const notesBefore = (t) => {
     while (pending.length && (t == null || pending[0].at < t)) {
       const note = pending.shift();
-      out.push(<ChatScheduleNote key={"note:" + note.key} note={note} />);
+      out.push(<ChatQuietNote key={"note:" + note.key} note={note} />);
     }
   };
 

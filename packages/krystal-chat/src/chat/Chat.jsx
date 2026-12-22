@@ -47,12 +47,7 @@ import { useChatMemory } from "./useChatMemory.js";
 import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
 import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.jsx";
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
-import { AssistantSchedules } from "../assistant/AssistantSchedules.jsx";
 import { AssistantMonitors } from "../assistant/AssistantMonitors.jsx";
-import { AssistantEvents } from "../assistant/AssistantEvents.jsx";
-import { ChatSchedulesButton } from "./ChatSchedules.jsx";
-import { ChatEventsButton } from "./ChatEventSubscriptions.jsx";
-import { scheduleNotes } from "./schedules.js";
 import { monitorNotes } from "./monitors.js";
 import { isSubagent, subagentAsks, subagentNotes, subagentStatus } from "./subagents.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
@@ -240,12 +235,12 @@ function useWatchedInbox(inbox) {
 // told the person, the host's models and the agent's knowledge for the people who run the host (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMonitors, onSchedules, onEvents, onNotifications, unread = 0, onModels, onKnowledge, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMonitors, onNotifications, unread = 0, onModels, onKnowledge, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onMonitors && !onSchedules && !onEvents && !onNotifications && !onModels && !onKnowledge && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onMonitors && !onNotifications && !onModels && !onKnowledge && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
@@ -290,18 +285,6 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
             Monitors
           </Button>
         )}
-        {onSchedules && (
-          <Button variant="ghost" size="sm" wide icon="calendar-clock" role="menuitem" className="k-chat-menu__item"
-            onClick={() => { setOpen(false); onSchedules(); }}>
-            Schedules
-          </Button>
-        )}
-        {onEvents && (
-          <Button variant="ghost" size="sm" wide icon="bell-ring" role="menuitem" className="k-chat-menu__item"
-            onClick={() => { setOpen(false); onEvents(); }}>
-            Events
-          </Button>
-        )}
         {onNotifications && (
           <Button variant="ghost" size="sm" wide icon="bell" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onNotifications(); }}>
@@ -310,7 +293,7 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
           </Button>
         )}
         {/* The host's models and the agent's knowledge come last, after a divider: they are about the host rather than the person. */}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onSchedules || onEvents || onNotifications) && (onModels || onKnowledge) && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications) && (onModels || onKnowledge) && <div className="k-chat-menu__sep" role="separator" />}
         {onModels && (
           <Button variant="ghost" size="sm" wide icon="cpu" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onModels(); }}>
@@ -325,7 +308,7 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
             <Pill size="sm" className="k-chat-menu__tag">Operators</Pill>
           </Button>
         )}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onSchedules || onEvents || onNotifications || onModels || onKnowledge) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications || onModels || onKnowledge) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -378,7 +361,7 @@ function connectionOf(standing, labels) {
  * @param {() => void} [props.onExitReview] Called by the buttons that leave a transcript under review.
  * @param {(hostId: string) => import("./types.js").AssistantClient} props.clientFor the client of the assistant with that id (`createAssistantClient`, or a site's own with the same methods)
  * @param {boolean} [props.authed] the site holds a session the assistant accepts
- * @param {() => void} [props.onSignIn] takes the person through the site's own sign-in again. The chat offers it where the assistant says the person's grant has ended: on a failed answer or ask, and on a paused schedule or event subscription. Without it those only say so.
+ * @param {() => void} [props.onSignIn] takes the person through the site's own sign-in again. The chat offers it where the assistant says the person's grant has ended: on a failed answer or ask. Without it those only say so.
  * @param {import("./types.js").ConnectionLabels} [props.connectionLabels] the words of the header badge in each standing the chat measures (`/health` of the assistant addressed); the standing itself is never a site's to say
  * @param {((hostId: string, conversationId: string) => Promise<{ entries: import("./types.js").HistoryEntry[] }>) | null} [props.loadTranscript] reads a conversation under review
  * @param {((hostId: string, conversationId: string, attachment: import("./types.js").AttachmentInfo) => Promise<Blob>) | null} [props.loadReviewAttachment] Reads an attachment of a transcript under review as a Blob, given the host id, the conversation id and the attachment.
@@ -883,22 +866,11 @@ function Chat({
   // Each conversation's own rules, by conversation id (`ConversationRule[]`), read when it opens and kept by the event
   // stream; a rule switched on one surface is switched on every one.
   const [rulesBy, setRulesBy] = React.useState(/** @type {Record<string, import("./types.js").ConversationRule[]>} */ ({}));
-  // Each conversation's schedules, removed ones included, by conversation id, read when it opens and kept by the event
-  // stream, which says on every change and every fire; `schedulesSeen` counts those changes, which reads the
-  // person's whole list again where it is drawn.
-  const [schedulesBy, setSchedulesBy] = React.useState(/** @type {Record<string, import("./types.js").ScheduleInfo[]>} */ ({}));
-  const [schedulesSeen, setSchedulesSeen] = React.useState(0);
   // Each conversation's monitors, ended ones included, by conversation id, read when it opens and kept by the event
   // stream, which says on every change, look, wake and end; `monitorsSeen` counts those changes, which reads the
   // person's whole list again where it is drawn.
   const [monitorsBy, setMonitorsBy] = React.useState(/** @type {Record<string, import("./types.js").MonitorInfo[]>} */ ({}));
   const [monitorsSeen, setMonitorsSeen] = React.useState(0);
-  // Each conversation's event subscriptions, removed ones included, by conversation id, read when it opens and kept by
-  // the event stream, which says on every change and every occurrence.
-  const [eventsBy, setEventsBy] = React.useState(/** @type {Record<string, import("./types.js").EventSubscriptionInfo[]>} */ ({}));
-  // How many changes to the person's event subscriptions the stream has told, which reads the whole list again where it
-  // is drawn.
-  const [eventsSeen, setEventsSeen] = React.useState(0);
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
@@ -987,12 +959,6 @@ function Chat({
       setRulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.rules) ? evt.rules : [] }));
       return;
     }
-    // A conversation's schedules changed or one fired: its card, its header tag and its quiet lines follow.
-    if (evt.type === "schedules.updated" && typeof id === "string") {
-      setSchedulesBy(prev => ({ ...prev, [id]: Array.isArray(evt.schedules) ? evt.schedules : [] }));
-      setSchedulesSeen(n => n + 1);
-      return;
-    }
     // A conversation's monitors changed, looked, fired or ended: its cards, the drawer's Watching rows and its quiet lines
     // follow.
     if (evt.type === "monitors.updated" && typeof id === "string") {
@@ -1018,13 +984,6 @@ function Chat({
         });
       });
       if (list.some(s => !convosRef.current.some(c => c.id === s.id))) loadServerHistoryLater();
-      return;
-    }
-    // The person's event subscriptions changed or an occurrence came: the Events view reads its list again, and a
-    // conversation's cards and header tag follow its own. One with no conversation belongs to none.
-    if (evt.type === "events.updated") {
-      if (typeof id === "string") setEventsBy(prev => ({ ...prev, [id]: Array.isArray(evt.subscriptions) ? evt.subscriptions : [] }));
-      setEventsSeen(n => n + 1);
       return;
     }
 
@@ -1260,35 +1219,6 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
   }, [activeId, inboxRead, offersRules, assistantHost && assistantHost.id]);
 
-  // The open conversation's schedules, read when it opens and whenever the stream may have missed a change to them. A
-  // client without the schedule calls offers no schedules.
-  const offersSchedules = !!(liveClient && typeof liveClient.schedules === "function"
-    && typeof liveClient.conversationSchedules === "function" && typeof liveClient.removeSchedule === "function");
-  const readSchedules = React.useCallback((convId, signal) => {
-    if (!offersSchedules || !convId) return Promise.resolve();
-    return liveClient.conversationSchedules(convId, signal ? { signal } : undefined)
-      .then(list => setSchedulesBy(prev => ({ ...prev, [convId]: list })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which offersSchedules follows
-  }, [offersSchedules, assistantHost && assistantHost.id]);
-  React.useEffect(() => {
-    if (!activeId || !offersSchedules) return undefined;
-    const ctrl = new AbortController();
-    readSchedules(activeId, ctrl.signal).catch(() => {});
-    return () => ctrl.abort();
-  }, [activeId, inboxRead, offersSchedules, readSchedules]);
-  // The person removes a schedule; one already gone is read again rather than reported.
-  const removeSchedule = React.useCallback((schedule) => liveClient.removeSchedule(schedule.conversationId, schedule.id)
-    .catch((e) => { if (!(e && e.status === 404)) throw e; })
-    .then(() => { setSchedulesSeen(n => n + 1); return readSchedules(schedule.conversationId).catch(() => {}); }),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which readSchedules follows
-  [readSchedules]);
-  const schedulesHere = offersSchedules && activeId ? schedulesBy[activeId] || null : null;
-  const scheduleHandle = React.useMemo(() => (offersSchedules ? {
-    current: (s) => (schedulesBy[s.conversationId] || []).find(x => x.id === s.id) || s,
-    onRemove: removeSchedule,
-    onSignIn,
-  } : undefined), [offersSchedules, schedulesBy, removeSchedule, onSignIn]);
-
   // The open conversation's monitors, read when it opens and whenever the stream may have missed a change to them. A
   // client without the monitor calls offers no monitors.
   const offersMonitors = !!(liveClient && typeof liveClient.conversationMonitors === "function" && typeof liveClient.stopMonitor === "function");
@@ -1317,43 +1247,7 @@ function Chat({
   } : undefined), [offersMonitors, monitorsBy, stopMonitor]);
   // The Monitors view lists every monitor the person holds.
   const offersMonitorList = !!(liveClient && typeof liveClient.monitors === "function" && typeof liveClient.stopMonitor === "function");
-  const notesHere = React.useMemo(() => scheduleNotes(schedulesHere).concat(monitorNotes(monitorsHere)).sort((a, b) => a.at - b.at),
-    [schedulesHere, monitorsHere]);
-
-  // The open conversation's event subscriptions, read when it opens and whenever the stream may have missed a change to
-  // them. A client without the event calls offers none.
-  const offersEvents = !!(liveClient && typeof liveClient.conversationEventSubscriptions === "function"
-    && typeof liveClient.removeEventSubscription === "function");
-  const readEvents = React.useCallback((convId, signal) => {
-    if (!offersEvents || !convId) return Promise.resolve();
-    return liveClient.conversationEventSubscriptions(convId, signal ? { signal } : undefined)
-      .then(list => setEventsBy(prev => ({ ...prev, [convId]: list })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which offersEvents follows
-  }, [offersEvents, assistantHost && assistantHost.id]);
-  React.useEffect(() => {
-    if (!activeId || !offersEvents) return undefined;
-    const ctrl = new AbortController();
-    readEvents(activeId, ctrl.signal).catch(() => {});
-    return () => ctrl.abort();
-  }, [activeId, inboxRead, offersEvents, readEvents]);
-  // The person removes a subscription; one already gone is read again rather than reported.
-  const removeEventSubscription = React.useCallback((subscription) => liveClient.removeEventSubscription(subscription.id)
-    .catch((e) => { if (!(e && e.status === 404)) throw e; })
-    .then(() => {
-      setEventsSeen(n => n + 1);
-      return subscription.conversationId ? readEvents(subscription.conversationId).catch(() => {}) : undefined;
-    }),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, which readEvents follows
-  [readEvents]);
-  const eventHandle = React.useMemo(() => (offersEvents ? {
-    current: (s) => (eventsBy[s.conversationId] || []).find(x => x.id === s.id) || s,
-    onRemove: removeEventSubscription,
-    onSignIn,
-  } : undefined), [offersEvents, eventsBy, removeEventSubscription, onSignIn]);
-  const eventsHere = offersEvents && activeId ? eventsBy[activeId] || null : null;
-  // The Events view lists every subscription the person holds, those with no conversation of their own included.
-  const offersEventList = !!(liveClient && typeof liveClient.eventSubscriptions === "function"
-    && typeof liveClient.removeEventSubscription === "function");
+  const notesHere = React.useMemo(() => monitorNotes(monitorsHere), [monitorsHere]);
 
   const resyncAfterGap = React.useCallback(() => {
     loadServerHistory(); loadTurns(); picsRef.current.reload(); setInboxRead(n => n + 1); voiceRefreshRef.current();
@@ -2153,7 +2047,7 @@ function Chat({
   };
 
   // What still holds after the message at `at`, as the conversation's lists stand now.
-  const holdsFor = (convo, at) => holdsAfter(convo.messages, at, { schedules: scheduleHandle, events: eventHandle, monitors: monitorHandle, subagents: subagentHandle });
+  const holdsFor = (convo, at) => holdsAfter(convo.messages, at, { monitors: monitorHandle, subagents: subagentHandle });
 
   // Sends the message at `ordinal` again with the words and files given, the conversation taken back to it. The
   // warning stands in the way only when something after the message still holds or an answer is running.
@@ -2454,9 +2348,7 @@ function Chat({
     return { msg: m, title: asTitle(named), marks: [m.subject, m.target, p.targetName].filter(Boolean) };
   };
   // What the warning names for something that still holds.
-  const holdTitle = (h) => (h.kind === "schedule" ? "Schedule \u201c" + h.item.title + "\u201d"
-    : h.kind === "subscription" ? "Event \u201c" + h.item.title + "\u201d"
-    : h.kind === "monitor" ? "Monitor \u201c" + h.item.description + "\u201d"
+  const holdTitle = (h) => (h.kind === "monitor" ? "Monitor \u201c" + h.item.description + "\u201d"
     : h.kind === "subagent" ? "Sub-agent " + h.item.description
       : changeView(h.msg).title);
   const [changesOpen, setChangesOpen] = React.useState(false);
@@ -2820,10 +2712,7 @@ function Chat({
   const openPermissions = offers("permissions") ? () => setPanel({ view: "permissions" }) : null;
   const openContext = (panelClient && activeId && active && active.messages.length > 0 && typeof panelClient.context === "function")
     ? () => setPanel({ view: "context" }) : null;
-  // A host that offers monitors lists them in place of its schedules and its event subscriptions, which they stand in for.
   const openMonitors = offersMonitorList ? () => setPanel({ view: "monitors" }) : null;
-  const openSchedules = offersSchedules && !offersMonitorList ? () => setPanel({ view: "schedules" }) : null;
-  const openEvents = offersEventList && !offersMonitorList ? () => setPanel({ view: "events" }) : null;
 
   // The host's models are offered to whoever the assistant answers `GET /models` for: the people who run the host. A
   // refusal (403 for everyone else) or a client without the call offers nothing.
@@ -2938,8 +2827,6 @@ function Chat({
     : panel.view === "context" ? "Context"
     : panel.view === "permissions" ? "Permissions"
     : panel.view === "monitors" ? "Monitors"
-    : panel.view === "schedules" ? "Schedules"
-    : panel.view === "events" ? "Events"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
     : panel.view === "models" ? "Models"
     : panel.view === "knowledge" ? "Knowledge"
@@ -3201,8 +3088,6 @@ function Chat({
             <span className="k-chat-head__title" title={conversationTitle(active)}>{conversationTitle(active)}</span>
           )}
           {!panel && childOf && <Pill size="sm" className="k-chat-head__tag">Sub-agent</Pill>}
-          {!panel && schedulesHere && <ChatSchedulesButton schedules={schedulesHere} onRemove={removeSchedule} onSignIn={onSignIn} />}
-          {!panel && eventsHere && <ChatEventsButton subscriptions={eventsHere} onRemove={removeEventSubscription} onSignIn={onSignIn} />}
           {conn.tone !== "online" && (
             <span className={"k-chat-head__conn k-chat-head__conn--" + conn.tone} role="status">
               <span className="k-chat-head__dot" aria-hidden="true"></span>
@@ -3230,7 +3115,7 @@ function Chat({
             </div>}
             {!panel && (
               <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
-                onMonitors={openMonitors} onSchedules={openSchedules} onEvents={openEvents}
+                onMonitors={openMonitors}
                 onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels} onKnowledge={openKnowledge}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
@@ -3272,16 +3157,6 @@ function Chat({
                 titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
                 onOpenConversation={openConversationFromInbox}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so your monitors can’t be read until it’s back.</Notice>} />
-            ) : panel.view === "schedules" ? (
-              <AssistantSchedules client={panelClient} version={schedulesSeen} onRemove={removeSchedule} onSignIn={onSignIn}
-                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
-                onOpenConversation={openConversationFromInbox}
-                unavailable={<Notice tone="warn">The assistant can’t be reached, so your schedules can’t be read until it’s back.</Notice>} />
-            ) : panel.view === "events" ? (
-              <AssistantEvents client={panelClient} version={eventsSeen} onRemove={removeEventSubscription} onSignIn={onSignIn}
-                titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }}
-                onOpenConversation={openConversationFromInbox}
-                unavailable={<Notice tone="warn">The assistant can’t be reached, so the events you follow can’t be read until it’s back.</Notice>} />
             ) : panel.view === "models" ? (
               <AssistantModels client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so its models can’t be read until it’s back.</Notice>} />
@@ -3321,7 +3196,7 @@ function Chat({
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards} renderCallCard={renderOwnCallCard}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
-              schedules={scheduleHandle} monitors={monitorHandle} events={eventHandle} notes={notesWithSubagent}
+              monitors={monitorHandle} notes={notesWithSubagent}
               subagents={subagentHandle} review={memoryReview}
               rows={rowsShown}
               onFork={canFork ? fork : undefined} onEdit={canRewind ? startEdit : undefined} onRetry={canRewind ? retry : undefined}

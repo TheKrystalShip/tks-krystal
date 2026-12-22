@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantSchedules` (every standing schedule of the person's, the chat's Schedules page), `AssistantEvents` (every event subscription of the person's, the chat's Events page), `ChatEventSubscriptionCard` and `ChatEventsButton` (an event subscription's card, and the header's count of a conversation's), `ChatScheduleCard`, `ChatSchedulesButton`, `ChatScheduleNote` and `ChatWakeSource` (a conversation's schedules, its header's count of them, what they did without waking the model, and a wake's message), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `ChatVoiceBar`, …), the voice session (`useVoiceSession`, `useHandsFree`, `useWhoTalks`, `createUtteranceListener`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantMonitors` (every monitor of the person's, the chat's Monitors page), `ChatMonitorCard`, `ChatQuietNote`, `ChatSilentNote` and `ChatWakeSource` (a monitor's card, what happened without waking the model, unattended runs with nothing to tell, and the message of a wake), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `ChatVoiceBar`, …), the voice session (`useVoiceSession`, `useHandsFree`, `useWhoTalks`, `createUtteranceListener`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1083,18 +1083,18 @@ Rules here are the conversation's own rules (`conversationRules`, `setConversati
 product asks about and one for every ask in the conversation, applied as they are switched and followed across surfaces
 (`conversation.rules`); the composer's Rules here button opens the drawer at them, the bar counts the ones allowed
 ("2 rules here", "Every ask allowed here"), and a client without the two calls offers neither. A call the rules let run
-says "allowed here" on its row, an answer nobody started (a schedule's wake, an event) carries one "On its own" tag at
-its head, and a message sent while such a run works "Waits for this run, then runs as you". A conversation's schedules
-(`schedules`, `conversationSchedules`, `removeSchedule`, followed on `schedules.updated`) are drawn where they matter:
-the schedule a `schedule_create` call made is a card under its answer (`ChatScheduleCard`: when it runs in words and
-when next, Remove, the prompt, or how it ended); the header's tag counts the standing ones and opens them with their
-last run (`ChatSchedulesButton`); a wake opens with the schedule's message, "Schedule · {title}", rather than a bubble
-of yours (`ChatWakeSource`), and its answer says it was started by a schedule; and what a schedule did without waking
-the model (a check that skipped, folded into one line however many times it did; an `until` that ended it; a missed
-time; a removal) is a quiet line among the turns by its time (`ChatScheduleNote`). The options menu's Schedules page
-(`AssistantSchedules`) lists every standing one across conversations, each opening its conversation. A schedule whose
-person's grant has ended is Paused (its latest run is `suspended`): its card, its row and its quiet line say so in place
-of a time it is next due. A client without the three calls draws none of it. A conversation's sub-agents
+says "allowed here" on its row, an answer nobody started (a monitor's wake) carries one "On its own" tag at
+its head, and a message sent while such a run works "Waits for this run, then runs as you". A conversation's monitors
+(`monitors`, `conversationMonitors`, `stopMonitor`, followed on `monitors.updated`) are drawn where they matter: the
+monitor a `monitor` call made is a card under its answer (`ChatMonitorCard`: what it watches and until when, what its last
+check showed, Stop, or how it ended); the drawer's Watching section holds the standing ones, each with Stop; one that was
+stopped is a quiet line among the turns by its time (`ChatQuietNote`); and the options menu's Monitors page
+(`AssistantMonitors`) lists every one the person holds across conversations, each opening its conversation. A client
+without the calls draws none of it. A wake opens with its source's message, the source's kind and title over it ("Monitor
+· {title}"), rather than a bubble of yours (`ChatWakeSource`): the data it quotes is shown as text, and its answer says
+what started it. Unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are no turn at
+all: consecutive ones are one quiet line that counts them (`ChatSilentNote`), and none marks the conversation
+unread. A conversation's sub-agents
 (`subagent` calls, the conversation's `subagents`, followed on `subagents.updated`) are drawn where they matter: the call is a
 row of the answer's activity line ("Asked a sub-agent: the prompt", "Asked Backups again: the prompt", and a call refused at
 the cap "Could not ask a sub-agent" with its reason), and the sub-agent it started is a card under it that reads live
@@ -1107,20 +1107,11 @@ quotes its task as "From the assistant in {parent}", says how it ended as a quie
 the conversation list nests each under its parent with its state, and a parent's row counts the ones that work. A memory
 review's entry is one event line, "Remembered 3 things and forgot 1 from this conversation", whose Review opens the lines
 with their sources and a Forget on each remembered one (`ChatReview`, through the `review` handle of `ChatThread`); a memory
-line the assistant saved shows its source ("From your message at 8:04 PM") on the memory page. A conversation's event
-subscriptions (`conversationEventSubscriptions`, `eventSubscriptions`, `removeEventSubscription`, followed on
-`events.updated`) are drawn the same way: the subscription an `event_subscribe` call made is a card under its answer
-(`ChatEventSubscriptionCard`: the event type's title, what it follows in words, its last run, Remove, or how it ended; the
-header's tag counts the standing ones and opens them with their last run, `ChatEventsButton`; the options menu's Events
-page, `AssistantEvents`, lists every one the person holds, those made with `conversation: "new"` included, each with
-Remove); an occurrence
-that wakes the conversation opens with the event's message, "Event · {title}", its payload shown as quoted data
-(`ChatWakeSource`); and unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are
-no turn at all: consecutive ones are one quiet line that counts them (`ChatSilentNote`), and none marks the
-conversation unread. A client without the event calls draws no subscription cards. The notification of an unattended run or
+line the assistant saved shows its source ("From your message at 8:04 PM") on the memory page. The
+notification of an unattended run or
 an ask can be held for the person's quiet hours (`notifyAfter` on `turn.ended` and `permission.asked`); the answer or
 the ask says "Held until 08:00", in the person's zone. Where the assistant says the person's grant has ended (a refused
-send or answer, `grant-ended`, a paused schedule or event subscription), the chat offers *Sign in again* when `Chat` is
+send or answer, `grant-ended`), the chat offers *Sign in again* when `Chat` is
 given `onSignIn`, which takes the person through the site's own sign-in; without it those only say so. Each
 `todowrite` call is a single row in the Activity list with its outcome ("2 of 4 done"),
 opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
@@ -1155,8 +1146,8 @@ in the composer (its attachments with it, the draft that was there set aside), o
 and says on the composer's strip that sending rewinds it; Retry sends the answer's message again with no composer. Both
 send the one turn request with `rewindThrough`, the record id of the last turn the conversation keeps (`0` for none),
 hide the rewound turns until the assistant answers, and draw the sent message as Edited. A warning, "Rewind and send?"
-("Retry this answer?"), lists what after the message still holds (changes, confirmed proposals, standing schedules and
-subscriptions, sub-agents) and the answer being written, and appears only when there is something to list. Fork
+("Retry this answer?"), lists what after the message still holds (changes, confirmed proposals, standing
+monitors, sub-agents) and the answer being written, and appears only when there is something to list. Fork
 creates a new conversation through `branchConversation` (`POST /conversations/{id}/branches`) and sends nothing: from
 a message it holds what came before it and puts the message in the fork's composer, from an answer it holds everything
 through it. A marker where the two part links one to the other ("Forked from", "Forked to", "N forks"), and the

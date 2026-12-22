@@ -51,7 +51,6 @@ import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
-import { SCHEDULE_TOOLS } from "./schedules.js";
 import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
@@ -285,9 +284,8 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   // A refused sub-agent call says why on its row; a call that went through has nothing more to read.
   const inline = handed ? (failed && summary ? summary : null)
     : row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
-  // A failure's reason stands under the title when it is short; anything else longer is folded. A schedule the
-  // assistant could not make says why whole, since the refusal is what the person needs to read.
-  const reason = !handed && failed && summary && (isShort(summary) || SCHEDULE_TOOLS.has(row.tool)) ? summary : null;
+  // A failure's reason stands under the title when it is short; anything else longer is folded.
+  const reason = !handed && failed && summary && isShort(summary) ? summary : null;
   // The product's card for the call's result, which the fold opens to in place of what the model read.
   const card = !pending && !edits.length && !todos && !handed && renderCard ? renderCard(row) : null;
   // The todo list is the call's own text: its list opens in place of what the model read.

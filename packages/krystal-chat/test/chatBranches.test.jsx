@@ -59,29 +59,27 @@ describe("holdsAfter", () => {
 
 describe("holdsAfter, what the world keeps", () => {
   const user = { role: "user", content: "hello" };
-  const schedule = (id, extra = {}) => ({ id, conversationId: "c", title: "Saturday restart", prompt: "restart", when: "Saturday", kind: "every", zone: "UTC", nextAt: "2026-11-07T08:00:00Z", createdAt: "2026-11-01T08:00:00Z", runs: [], ...extra });
-  const subscription = (id, extra = {}) => ({ id, conversationId: "c", event: "player.joined", eventTitle: "Player joined", title: "Players joining", filter: "", arguments: {}, delivery: "push", createdAt: "2026-11-01T08:00:00Z", runs: [], ...extra });
+  const monitor = (id, extra = {}) => ({ id, conversationId: "c", description: "Ketchup ready", watches: "server.event", source: "event", createdAt: "2026-11-01T08:00:00Z", checks: 0, runs: [], ...extra });
   const sub = (id, state) => ({ id, parentId: "c", description: "Backups", state, createdAt: "2026-11-01T08:00:00Z" });
   const answer = (extra) => ({ role: "assistant", content: "done", turnId: 5, ...extra });
 
-  it("lists a standing schedule and subscription and a working, waiting or reported sub-agent, each once", () => {
+  it("lists a standing monitor and a working, waiting or reported sub-agent, each once", () => {
     const messages = [
       user,
-      answer({ schedules: [schedule("s1")], subscriptions: [subscription("e1")], subagents: [sub("a1", "reported"), sub("a2", "working"), sub("a3", "waiting")] }),
-      answer({ turnId: 6, schedules: [schedule("s1")] }),
+      answer({ monitors: [monitor("m1")], subagents: [sub("a1", "reported"), sub("a2", "working"), sub("a3", "waiting")] }),
+      answer({ turnId: 6, monitors: [monitor("m1")] }),
     ];
     expect(holdsAfter(messages, 0).map((h) => [h.kind, h.item.id, h.outcome])).toEqual([
-      ["schedule", "s1", "stands"], ["subscription", "e1", "stands"],
+      ["monitor", "m1", "watching"],
       ["subagent", "a1", "reported"], ["subagent", "a2", "working"], ["subagent", "a3", "waiting"],
     ]);
   });
 
-  it("leaves out a schedule that is removed or over, a subscription removed, and a sub-agent that failed or was stopped", () => {
+  it("leaves out a monitor that has ended, and a sub-agent that failed or was stopped", () => {
     const messages = [
       user,
       answer({
-        schedules: [schedule("s1", { removedAt: "2026-11-02T08:00:00Z" }), schedule("s2", { nextAt: undefined })],
-        subscriptions: [subscription("e1", { removedAt: "2026-11-02T08:00:00Z" })],
+        monitors: [monitor("m1", { endedAt: "2026-11-02T08:00:00Z", endedBecause: "woke" })],
         subagents: [sub("a1", "failed"), sub("a2", "stopped")],
       }),
     ];
@@ -89,9 +87,9 @@ describe("holdsAfter, what the world keeps", () => {
   });
 
   it("reads how each stands now from the conversation's lists, not from the card the answer drew", () => {
-    const messages = [user, answer({ schedules: [schedule("s1")], subagents: [sub("a1", "working")] })];
+    const messages = [user, answer({ monitors: [monitor("m1")], subagents: [sub("a1", "working")] })];
     const standing = {
-      schedules: { current: (s) => ({ ...s, removedAt: "2026-11-02T08:00:00Z" }) },
+      monitors: { current: (m) => ({ ...m, endedAt: "2026-11-02T08:00:00Z" }) },
       subagents: { current: (s) => ({ ...s, state: "stopped" }) },
     };
     expect(holdsAfter(messages, 0, standing)).toEqual([]);
@@ -99,7 +97,7 @@ describe("holdsAfter, what the world keeps", () => {
   });
 
   it("looks only after the message", () => {
-    const messages = [user, answer({ schedules: [schedule("s1")] }), { role: "user", content: "again" }, answer({ turnId: 6 })];
+    const messages = [user, answer({ monitors: [monitor("m1")] }), { role: "user", content: "again" }, answer({ turnId: 6 })];
     expect(holdsAfter(messages, 2)).toEqual([]);
   });
 });
@@ -381,7 +379,7 @@ describe("ChatThread offering the actions", () => {
   });
 
   it("draws a wake's message as its source, with no row of a person's, and still lets its answer fork and retry", () => {
-    const source = { kind: "schedule", title: "Morning check", at: "2026-10-30T08:00:00Z" };
+    const source = { kind: "monitor", title: "Ketchup ready", at: "2026-10-30T08:00:00Z" };
     render(<ChatThread messages={[
       { role: "user", content: "check the servers", source, ts: NOON },
       { role: "assistant", content: "All up.", turnId: 7, unattended: true, source, ts: NOON },
@@ -707,7 +705,7 @@ describe("Chat retrying an answer", () => {
   });
 
   it("sends a wake's prompt as the person's own message", async () => {
-    const source = { kind: "schedule", scheduleId: "s1", title: "Morning check" };
+    const source = { kind: "monitor", id: "m1", title: "Ketchup ready" };
     const client = actingClient({ detail: { ...ORIGINAL, entries: [turn(11, "my first question", "first answer"), turn(12, "check the servers", "All four are up.", { unattended: true, source })] } });
     holdOpen(client);
     renderChat(client);

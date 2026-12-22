@@ -6,10 +6,30 @@
 // are listed on the Monitors panel (AssistantMonitors). A wake is drawn as its source (ChatWakeSource), with only what
 // it reported, quoted as data.
 
+import React from "react";
 import { Button } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
-import { useRemoval } from "./ChatSchedules.jsx";
 import { monitorEnd, monitorIcon, monitorLine, monitorProgress, monitorStanding } from "./monitors.js";
+
+/**
+ * Stops a monitor, busy while the stop runs and holding the reason it was refused after.
+ * @param {import("./types.js").MonitorInfo} monitor
+ * @param {((monitor: import("./types.js").MonitorInfo) => Promise<unknown>) | undefined} onStop
+ */
+function useStop(monitor, onStop) {
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState(/** @type {string | null} */ (null));
+  const stop = () => {
+    if (!onStop || busy) return;
+    setBusy(true);
+    setFailed(null);
+    Promise.resolve(onStop(monitor)).then(
+      () => setBusy(false),
+      (e) => { setBusy(false); setFailed("Not stopped" + (e && e.userMessage ? ": " + e.userMessage : "")); },
+    );
+  };
+  return { busy, failed, stop };
+}
 
 /**
  * A monitor the assistant made, as a card under the answer.
@@ -18,28 +38,27 @@ import { monitorEnd, monitorIcon, monitorLine, monitorProgress, monitorStanding 
  * @param {(monitor: import("./types.js").MonitorInfo) => Promise<unknown>} [props.onStop] Stops it; absent, the card offers no Stop.
  */
 function ChatMonitorCard({ monitor, onStop }) {
-  const { busy, failed, remove } = useRemoval(onStop, "stopped");
+  const { busy, failed, stop } = useStop(monitor, onStop);
   const standing = monitorStanding(monitor);
   const end = monitorEnd(monitor);
   const progress = monitorProgress(monitor);
-  const why = failed[monitor.id];
   return (
     <ChatCard className="k-chat-monitor" icon={monitorIcon(monitor)} tone={standing ? "accent" : "muted"}
       title={monitor.description} sub={monitorLine(monitor)} subMono={false}
       action={standing && onStop
-        ? <Button variant="ghost" size="xs" busy={busy === monitor.id} onClick={() => remove(monitor)}>Stop</Button>
+        ? <Button variant="ghost" size="xs" busy={busy} onClick={stop}>Stop</Button>
         : end ? <span className="k-chat-monitor__end">{end}</span> : null}>
-      {progress || why ? (
+      {progress || failed ? (
         <ChatCardRows>
           {progress && (
             <ChatCardRow label={progress.label} value={progress.value}
               verdict={progress.failed ? "warn" : undefined} verdictLabel={progress.failed ? "The check failed" : undefined} />
           )}
-          {why && <ChatCardRow value={<span role="alert">{why}</span>} verdict="danger" verdictLabel="Not stopped" />}
+          {failed && <ChatCardRow value={<span role="alert">{failed}</span>} verdict="danger" verdictLabel="Not stopped" />}
         </ChatCardRows>
       ) : null}
     </ChatCard>
   );
 }
 
-export { ChatMonitorCard };
+export { ChatMonitorCard, useStop };

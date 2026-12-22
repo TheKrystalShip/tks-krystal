@@ -30,7 +30,7 @@
 import React from "react";
 import { Button, DatePicker, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
 import { canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
-import { sourceWords } from "./schedules.js";
+import { sourceIcon, sourceWords } from "./wakes.js";
 import { heldText } from "./subagents.js";
 import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
 import { ChatDiff } from "./ChatDiff.jsx";
@@ -40,8 +40,9 @@ import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
 import { draftCount, draftsWords, keptDrafts } from "./knowledge.js";
 import { dayWords } from "./memories.js";
+import { useStop } from "./ChatMonitors.jsx";
 import { monitorIcon, monitorProgress, monitorStanding } from "./monitors.js";
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 
 const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
 
@@ -304,18 +305,8 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
  * @param {DockWatching} props.watching
  */
 function WatchRow({ monitor, watching }) {
-  const [busy, setBusy] = React.useState(false);
-  const [failed, setFailed] = React.useState(/** @type {string | null} */ (null));
+  const { busy, failed, stop } = useStop(monitor, watching.onStop);
   const progress = monitorProgress(monitor);
-  const stop = () => {
-    if (!watching.onStop || busy) return;
-    setBusy(true);
-    setFailed(null);
-    Promise.resolve(watching.onStop(monitor)).then(
-      () => setBusy(false),
-      (e) => { setBusy(false); setFailed("Not stopped" + (e && e.userMessage ? ": " + e.userMessage : "")); },
-    );
-  };
   return (
     <div className="k-chat-changes__item k-chat-changes__watch" data-watch={monitor.id} tabIndex={-1} role="group" aria-label={monitor.description}>
       <div className="k-chat-changes__row">
@@ -839,7 +830,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                         tabIndex={-1} role="group" aria-label={heldText(input)}>
                         <div className="k-chat-changes__row">
                           <span className={"k-chat-change__pen" + (steering ? "" : " k-chat-change__pen--muted")}>
-                            <Icon name={steering ? "corner-down-right" : input.source ? (input.source.kind === "subagent" || input.source.kind === "subagent-report" ? "git-fork" : "calendar-clock") : "clock"} size={14} strokeWidth={2} />
+                            <Icon name={steering ? "corner-down-right" : input.source ? sourceIcon(input.source) : "clock"} size={14} strokeWidth={2} />
                           </span>
                           <span className="k-chat-changes__titles">
                             <span className="k-chat-change__path">

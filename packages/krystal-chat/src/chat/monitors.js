@@ -6,7 +6,7 @@
 // no state.
 
 import { toolLabel } from "./conversation.js";
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 
 /** The assistant's tool that makes and stops a conversation's monitors. */
 const MONITOR = "monitor";
@@ -87,8 +87,8 @@ function monitorEnd(m) {
  */
 function monitorLine(m, now = Date.now()) {
   const end = monitorEnd(m);
-  if (end) return watchWords(m) + " · " + end + (m.endedAt ? " " + momentWords(m.endedAt, undefined, now) : "");
-  return watchWords(m) + (m.endsAt ? " · until " + momentWords(m.endsAt, undefined, now) : "");
+  if (end) return watchWords(m) + " · " + end + (m.endedAt ? " " + momentWords(m.endedAt, now) : "");
+  return watchWords(m) + (m.endsAt ? " · until " + momentWords(m.endsAt, now) : "");
 }
 
 /**
@@ -103,7 +103,7 @@ function inWords(at, now = Date.now()) {
   if (minutes < 1) return "now";
   if (minutes < 60) return "in " + minutes + (minutes === 1 ? " minute" : " minutes");
   if (minutes < 600) { const h = Math.round(minutes / 60); return "in " + h + (h === 1 ? " hour" : " hours"); }
-  return momentWords(t, undefined, now);
+  return momentWords(t, now);
 }
 
 /**
@@ -118,7 +118,7 @@ function monitorProgress(m, now = Date.now()) {
   if (m.source === "clock") return m.nextAt ? { label: "In", value: inWords(m.nextAt, now) } : null;
   if (m.source === "event") return { label: "So far", value: "Nothing yet" };
   if (!m.lastCheck) return null;
-  const when = momentWords(m.lastCheck.at, undefined, now);
+  const when = momentWords(m.lastCheck.at, now);
   if (m.lastCheck.failed) return { label: "Last check", value: when + " · " + (m.lastCheck.saw || "the check failed"), failed: true };
   const checks = m.checks > 1 ? " · " + m.checks + " checks" : "";
   return { label: "Last check", value: [when, m.lastCheck.saw].filter(Boolean).join(" · ") + checks };
@@ -129,10 +129,10 @@ function monitorProgress(m, now = Date.now()) {
  * that fired or ran out of time woke the assistant, and its wake is its own turn; one that fired on a change the
  * assistant had nothing to say about is the turn's own quiet line.
  * @param {import("./types.js").MonitorInfo[] | null | undefined} monitors
- * @returns {import("./types.js").ScheduleNote[]}
+ * @returns {import("./types.js").QuietNote[]}
  */
 function monitorNotes(monitors) {
-  /** @type {import("./types.js").ScheduleNote[]} */
+  /** @type {import("./types.js").QuietNote[]} */
   const out = [];
   for (const m of monitors || []) {
     const ended = m.endedAt ? Date.parse(m.endedAt) : NaN;
@@ -144,24 +144,7 @@ function monitorNotes(monitors) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-/**
- * The words of a monitor's wake a person reads: what it reported, quoted as data, or that it ended without firing and
- * why. The rest of the wake is addressed to the assistant and is never drawn.
- * @param {string} text the wake's message
- * @returns {{ data?: string, ended?: string }}
- */
-function wakeWords(text) {
-  const open = /<quoted\b[^>]*>\r?\n?/.exec(text || "");
-  if (open) {
-    const rest = text.slice(open.index + open[0].length);
-    const close = rest.search(/\r?\n?<\/quoted>/i);
-    return { data: (close < 0 ? rest : rest.slice(0, close)).replace(/<\\\/quoted/gi, "</quoted") };
-  }
-  const ended = /ended without firing: ([^\n]*?)\.?(\n|$)/.exec(text || "");
-  return ended ? { ended: "Ended without firing: " + ended[1] } : {};
-}
-
 export {
   MONITOR, isMonitor, monitorStanding, monitorIcon, watchWords, monitorEnd, monitorLine, inWords, monitorProgress,
-  monitorNotes, wakeWords,
+  monitorNotes,
 };

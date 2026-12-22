@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
+import { ChatMonitorCard } from "../src/chat/ChatMonitors.jsx";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
 import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
 import { monitorLine, monitorNotes, monitorProgress, watchWords } from "../src/chat/monitors.js";
@@ -32,9 +33,6 @@ function client(extra = {}) {
     monitors: vi.fn(() => Promise.resolve([READY, UPDATE])),
     conversationMonitors: vi.fn(() => Promise.resolve([READY, UPDATE])),
     stopMonitor: vi.fn(() => Promise.resolve(null)),
-    schedules: vi.fn(() => Promise.resolve([])),
-    conversationSchedules: vi.fn(() => Promise.resolve([])),
-    removeSchedule: vi.fn(() => Promise.resolve(null)),
     events: ({ onEvent }) => { emit = onEvent; onEvent({ type: "hello" }); return new Promise(() => {}); },
     streamId: () => null,
     ...extra,
@@ -105,6 +103,15 @@ describe("a monitor in the conversation", () => {
     expect(within(screen.getByText("Ketchup ready").closest(".k-chat-card")).queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
+  it("says on its card why a stop was refused, and offers Stop again", async () => {
+    const onStop = vi.fn(() => Promise.reject(Object.assign(new Error("x"), { userMessage: "The assistant is busy." })));
+    render(<ChatMonitorCard monitor={READY} onStop={onStop} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("Not stopped: The assistant is busy.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(onStop).toHaveBeenCalledTimes(2));
+  });
+
   it("holds the standing monitors in the drawer's Watching section, with what the latest check showed and Stop", async () => {
     const { c } = client();
     draw(c);
@@ -131,13 +138,12 @@ describe("a monitor in the conversation", () => {
     expect(screen.getByText("Started by a monitor · the rules for this conversation apply")).toBeTruthy();
   });
 
-  it("lists Monitors in the options menu in place of Schedules", async () => {
+  it("lists Monitors in the options menu", async () => {
     const { c } = client();
     draw(c);
     await screen.findByText("Ketchup ready");
     fireEvent.click(screen.getByRole("button", { name: "Options" }));
     expect(await screen.findByRole("menuitem", { name: "Monitors" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Schedules" })).toBeNull();
   });
 });
 
@@ -162,7 +168,6 @@ describe("the tools, switched by an operator", () => {
   const SWITCHES = [
     { name: "monitor", description: "Watches something in the background. More.", group: "assistant", on: true, switchable: true, standing: 2 },
     { name: "question", description: "Asks the person questions.", group: "assistant", on: true, switchable: false },
-    { name: "cron_create", description: "Makes a schedule.", group: "schedules", on: false, switchable: true, at: "2026-12-12T10:00:00Z", standing: 0 },
     { name: "server_status", description: "Reads a server's state.", group: "agent", on: true, switchable: true },
   ];
 
@@ -172,7 +177,7 @@ describe("the tools, switched by an operator", () => {
     const { c } = client({ toolSwitches: vi.fn(() => Promise.resolve(SWITCHES)), switchTool });
     render(<AssistantTools client={c} />);
     expect(await screen.findByText("The assistant's own")).toBeTruthy();
-    expect(screen.getByText("Schedules and events")).toBeTruthy();
+    expect(screen.getByText("The agent's")).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Question" })).toBeNull();
 
     fireEvent.click(screen.getByRole("switch", { name: "Server status" }));

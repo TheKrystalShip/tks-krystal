@@ -1,5 +1,30 @@
 # Changelog
 
+## [30.0.0]
+
+### Removed
+- **Schedules and event subscriptions**, which the harness drops for its one `monitor` tool. The exports
+  `AssistantSchedules`, `AssistantEvents`, `ChatScheduleCard`, `ChatSchedulesButton`, `ChatEventSubscriptionCard`,
+  `ChatEventsButton`, `SCHEDULE_CREATE`, `SCHEDULE_LIST`, `SCHEDULE_REMOVE`, `SCHEDULE_TOOLS`, `isSchedule`,
+  `scheduleStanding`, `schedulePaused`, `scheduleLine`, `scheduleNotes`, `EVENT_SUBSCRIBE`, `EVENT_LIST`, `EVENT_REMOVE`,
+  `EVENT_TOOLS`, `isEventSubscription`, `eventStanding`, `eventLine` and `eventLastRunWords`.
+- The assistant client's `schedules`, `conversationSchedules`, `removeSchedule`, `eventSubscriptions`,
+  `conversationEventSubscriptions` and `removeEventSubscription`.
+- The `schedules` and `events` props of `ChatThread` and `ChatMessage`, and the same two handles of `holdsAfter`, whose
+  kinds are `change`, `monitor` and `subagent`.
+- The options menu's Schedules and Events, the header's two counts, the frames `schedules.updated` and `events.updated`,
+  the Tools page's "Schedules and events" group, and the classes `k-chat-schedule*`, `k-chat-schedules*`,
+  `k-chat-subscription*` and `k-chat-head__schedules`.
+
+### Changed
+- **`ChatScheduleNote` is `ChatQuietNote`**, its type `ScheduleNote` is `QuietNote`, and its class `k-chat-event--schedule`
+  is `k-chat-event--note`: it draws any quiet line of the transcript.
+- **A wake of any kind is drawn by its source's kind and title**, so a stored conversation woken by a schedule or an event
+  reads as it did. A wake that quotes data shows that data alone, without the sentence before it, and every kind but a
+  monitor's and a sub-agent's carries the bell.
+- A monitor's wake that waits carries the monitor's eye in the drawer's Messages, as it does in the thread.
+- `krystal` is the same code, at the chat's version.
+
 ## [29.3.1]
 
 ### Fixed

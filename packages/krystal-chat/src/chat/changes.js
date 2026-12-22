@@ -111,21 +111,21 @@ function editTotals(edits) {
 
 /**
  * @typedef {object} Holding
- * @property {"change" | "schedule" | "subscription" | "monitor" | "subagent"} kind What still holds.
+ * @property {"change" | "monitor" | "subagent"} kind What still holds.
  * @property {import("./types.js").Message} [msg] The `command` entry that acted, on a change, an edit or a proposal.
- * @property {import("./types.js").ScheduleInfo | import("./types.js").EventSubscriptionInfo | import("./types.js").MonitorInfo | import("./types.js").SubagentInfo} [item] The schedule, subscription, monitor or sub-agent, as the conversation's list holds it now.
+ * @property {import("./types.js").MonitorInfo | import("./types.js").SubagentInfo} [item] The monitor or sub-agent, as the conversation's list holds it now.
  * @property {string} outcome How it stands, in a word.
  */
 
 /**
  * What the conversation did after the message at `index` that still holds in the world, which taking the
  * conversation back to that message does not rewind: a change that is done and not undone, an edit that
- * was kept, a proposal that was confirmed and ran, a schedule, an event subscription or a monitor still standing, and a
+ * was kept, a proposal that was confirmed and ran, a monitor still standing, and a
  * sub-agent that is working, waiting or has reported. An edit nobody decided was never written and a declined,
  * expired or failed proposal never ran, so neither holds.
  * @param {import("./types.js").Message[]} messages The open transcript.
  * @param {number} index The message the conversation is taken back to.
- * @param {{ schedules?: import("./types.js").ScheduleHandle, events?: import("./types.js").EventHandle, monitors?: import("./types.js").MonitorHandle, subagents?: import("./types.js").SubagentHandle }} [standing] How each schedule, subscription, monitor and sub-agent stands now; an answer's own card is read when absent.
+ * @param {{ monitors?: import("./types.js").MonitorHandle, subagents?: import("./types.js").SubagentHandle }} [standing] How each monitor and sub-agent stands now; an answer's own card is read when absent.
  * @returns {Holding[]}
  */
 function holdsAfter(messages, index, standing = {}) {
@@ -142,14 +142,6 @@ function holdsAfter(messages, index, standing = {}) {
     const m = messages[i];
     if (!m) continue;
     if (m.role === "assistant") {
-      for (const made of m.schedules || []) {
-        const s = standing.schedules ? standing.schedules.current(made) : made;
-        if (s && !s.removedAt && s.nextAt && once("schedule", s.id)) held.push({ kind: "schedule", item: s, outcome: "stands" });
-      }
-      for (const made of m.subscriptions || []) {
-        const s = standing.events ? standing.events.current(made) : made;
-        if (s && !s.removedAt && once("subscription", s.id)) held.push({ kind: "subscription", item: s, outcome: "stands" });
-      }
       for (const made of m.monitors || []) {
         const s = standing.monitors ? standing.monitors.current(made) : made;
         if (s && !s.endedAt && once("monitor", s.id)) held.push({ kind: "monitor", item: s, outcome: "watching" });

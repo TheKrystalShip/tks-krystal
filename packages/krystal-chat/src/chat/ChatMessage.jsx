@@ -11,12 +11,12 @@
 // `lead` marks the first assistant entry of a run — consecutive assistant-side entries with no message
 // from the person between them — and only that one carries the assistant's mark and name. A turn that
 // failed (`error`) says so in a warning line under whatever it had already written; `errorText` is the
-// reason, and without one the content is the reason. An answer nobody started (`unattended`: a schedule's wake, an
-// event) carries one "On its own" tag at its head, and nothing else of it changes; a schedule's wake also says so and that
-// the conversation's rules apply, and an event's wake says the same; the message of either is drawn as its source's
-// (ChatWakeSource), not as a bubble of the person's. The schedules and event subscriptions an answer's calls made are
-// cards under it, read as the conversation's list holds them now. So are the sub-agents its calls started, which the
-// card reads live, opens and stops, and stands under the activity line, ahead of the answer.
+// reason, and without one the content is the reason. An answer nobody started (`unattended`, such as a monitor's wake)
+// carries one "On its own" tag at its head, which says what started it and that the conversation's rules apply, and
+// nothing else of it changes; the message that woke it is drawn as its source's (ChatWakeSource), not as a bubble of the
+// person's. The monitors an answer's calls made are cards under it, read as the conversation's list holds them now. So
+// are the sub-agents its calls started, which the card reads live, opens and stops, and stands under the activity line,
+// ahead of the answer.
 
 import React from "react";
 
@@ -31,12 +31,12 @@ import { renderMarkdown } from "./markdown.jsx";
 import { useArrivalFade } from "./arrivalFade.jsx";
 import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
-import { ChatScheduleCard, ChatWakeSource } from "./ChatSchedules.jsx";
-import { ChatEventSubscriptionCard } from "./ChatEventSubscriptions.jsx";
+import { ChatWakeSource } from "./ChatWakeSource.jsx";
 import { ChatMonitorCard } from "./ChatMonitors.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
-import { momentWords } from "./schedules.js";
+import { momentWords } from "./moments.js";
 import { isSilentReply } from "./silent.js";
+import { starterWords } from "./wakes.js";
 
 const FAILED = "This turn didn’t complete.";
 
@@ -200,7 +200,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, schedules, monitors, events, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -215,6 +215,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
   // What has just arrived of a live answer fades in; a recorded answer draws as it is.
   const fade = useArrivalFade(answer, !!msg.live);
   const words = React.useRef(null);
+  const starter = starterWords(msg.source);
 
   return (
     <div className={"k-chat-turn k-chat-turn--assistant" + (lead ? " k-chat-turn--lead" : "") + (msg.error ? " k-chat-turn--error" : "") + (tapped ? " k-is-tapped" : "")}>
@@ -227,9 +228,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
       {msg.unattended && (
         <div className="k-chat-turn__alone">
           <Pill size="sm">On its own</Pill>
-          {msg.source && (msg.source.kind === "schedule" || msg.source.kind === "event" || msg.source.kind === "monitor") && (
-            <span className="k-chat-turn__alone-note">Started by {msg.source.kind === "event" ? "an event" : msg.source.kind === "monitor" ? "a monitor" : "a schedule"} · the rules for this conversation apply</span>
-          )}
+          {starter && <span className="k-chat-turn__alone-note">Started by {starter} · the rules for this conversation apply</span>}
         </div>
       )}
       <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCallCard} />
@@ -263,16 +262,8 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
         </div>
       )}
       {msg.pictures && msg.pictures.map((p, i) => <ChatPictureCard key={p.callId ?? p.id ?? i} picture={p} pictures={pictures} />)}
-      {msg.schedules && msg.schedules.map((s) => (
-        <ChatScheduleCard key={s.id} schedule={schedules ? schedules.current(s) : s}
-          onRemove={schedules && schedules.onRemove} onSignIn={schedules && schedules.onSignIn} />
-      ))}
       {msg.monitors && msg.monitors.map((m) => (
         <ChatMonitorCard key={m.id} monitor={monitors ? monitors.current(m) : m} onStop={monitors && monitors.onStop} />
-      ))}
-      {msg.subscriptions && msg.subscriptions.map((s) => (
-        <ChatEventSubscriptionCard key={s.id} subscription={events ? events.current(s) : s}
-          onRemove={events && events.onRemove} onSignIn={events && events.onSignIn} />
       ))}
       {msg.cards && msg.cards.length > 0 && renderCards && renderCards(msg)}
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
@@ -316,9 +307,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
- * @param {import("./types.js").ScheduleHandle} [props.schedules] What the answer's schedule cards read and may do: each schedule as it stands now, and removing it.
  * @param {import("./types.js").MonitorHandle} [props.monitors] What the answer's monitor cards read and may do: each monitor as it stands now, and stopping it.
- * @param {import("./types.js").EventHandle} [props.events] What the answer's event subscription cards read and may do: each subscription as it stands now, and removing it.
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answer's sub-agent cards read and may do: each sub-agent as it stands now, opening it and stopping it; on a sub-agent's own conversation, its parent's title.
  * @param {() => void} [props.onFork] Starts a new conversation from the message or the answer, sending nothing; without it the message has no Fork.
  * @param {() => void} [props.onEdit] Puts a person's message in the composer to be sent again with the conversation taken back to it; without it the message has no Edit.
@@ -337,14 +326,14 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, schedules, monitors, events, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} remember={remember} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
-      renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} schedules={schedules} monitors={monitors} events={events} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
+      renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} monitors={monitors} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
       onOpenMemory={onOpenMemory} remember={remember} />

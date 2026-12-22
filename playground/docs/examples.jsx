@@ -88,7 +88,6 @@ export const EXAMPLES = {
   "chat-frame": E.ChatFrameExamples,
   "chat-changes": fromSection("chat-changes"),
   "chat-todos": fromSection("chat-todos"),
-  "chat-schedules": fromSection("chat-schedules"),
   "chat-monitors": fromSection("chat-monitors"),
   "chat-subagents": fromSection("chat-subagents"),
   "chat-asks": fromSection("chat-asks"),

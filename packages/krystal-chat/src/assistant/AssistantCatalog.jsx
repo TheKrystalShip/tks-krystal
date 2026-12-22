@@ -9,8 +9,8 @@ import { skillTitle, toolLabel } from "../chat/conversation.js";
 // the same for every person: a skill is used by asking for what it describes, and a tool is the assistant's to call.
 // For the host's operators, whom the assistant answers its tool switches for, the Tools list is every tool the agent's
 // model may be offered, the assistant's own and the agent's, each with a switch that turns it on or off for every
-// person of the agent, from each conversation's next message. Turning one off that made work still standing (monitors,
-// schedules, event subscriptions) asks first, saying how much stands and that it keeps going. A switch is undone from
+// person of the agent, from each conversation's next message. Turning one off that made work still standing (monitors)
+// asks first, saying how much stands and that it keeps going. A switch is undone from
 // the notice it leaves.
 //
 // `client` is the assistant client (`createAssistantClient`), stable across renders. With no client
@@ -79,10 +79,10 @@ function AssistantSkills({ client, unavailable = null }) {
 }
 
 // The groups of the operators' list, in its order, and what each is called.
-const GROUPS = [["assistant", "The assistant's own"], ["schedules", "Schedules and events"], ["agent", "The agent's"]];
+const GROUPS = [["assistant", "The assistant's own"], ["agent", "The agent's"]];
 
 // What a tool that makes standing work calls what stands.
-const STANDS = { monitor: "monitors", cron_create: "schedules", event_subscribe: "event subscriptions" };
+const STANDS = { monitor: "monitors" };
 
 /**
  * Every tool the agent's model may be offered, with the operators' switch of each.

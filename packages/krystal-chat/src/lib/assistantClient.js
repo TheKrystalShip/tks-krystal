@@ -576,18 +576,6 @@ function createAssistantClient({ baseUrl, session, agent }) {
     changeInput: (id, inputId, delivery) =>
       json("PATCH", "/conversations/" + enc(id) + "/inbox/" + enc(inputId), { delivery }),
     cancelInput: (id, inputId) => json("DELETE", "/conversations/" + enc(id) + "/inbox/" + enc(inputId)),
-    // Schedules: every standing one of the caller's conversations, soonest first; a conversation's, removed ones
-    // included, in the order made; and removing one, which a second time finds none standing.
-    schedules: (opts) => json("GET", "/schedules", null, opts).then(listOf("schedules")),
-    conversationSchedules: (id, opts) =>
-      json("GET", "/conversations/" + enc(id) + "/schedules", null, opts).then(listOf("schedules")),
-    removeSchedule: (id, scheduleId) => json("DELETE", "/conversations/" + enc(id) + "/schedules/" + enc(scheduleId)),
-    // Event subscriptions, after the schedules: every standing one of the caller's, a conversation's with removed ones
-    // included, and removing one, which a second time finds none standing.
-    eventSubscriptions: (opts) => json("GET", "/event-subscriptions", null, opts).then(listOf("subscriptions")),
-    conversationEventSubscriptions: (id, opts) =>
-      json("GET", "/conversations/" + enc(id) + "/event-subscriptions", null, opts).then(listOf("subscriptions")),
-    removeEventSubscription: (subscriptionId) => json("DELETE", "/event-subscriptions/" + enc(subscriptionId)),
     // Monitors: every standing one of the caller's, soonest first, then those that ended in the last day; a conversation's,
     // ended ones included; and stopping one, which a second time finds none standing.
     monitors: (opts) => json("GET", "/monitors", null, opts).then(listOf("monitors")),
