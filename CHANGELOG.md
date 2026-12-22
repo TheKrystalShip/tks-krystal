@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **The Activity line shows the whole of its letters.** "Used the knowledge" lost the tail of its g, as the line was only as
+  tall as the font.
+
 ## [30.1.0]
 
 ### Added

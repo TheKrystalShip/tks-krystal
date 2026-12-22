@@ -327,8 +327,10 @@
   color: var(--krystal-teal);
 }
 
+/* Its box clips what runs past the end, so it is as tall as the letters that hang below the line. */
 .k-chat-activity__text {
   min-width: 0;
+  line-height: var(--lh-snug);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
