@@ -3,6 +3,7 @@
 // entry of the parent's `subagents` with the same id, kept by `subagents.updated`. A report is the parent's next input,
 // whose text is the child's whole last answer in the harness's `<background-result>` envelope. Pure functions, no React.
 
+import { fromSubagent, wakeWords } from "./wakes.js";
 import { momentWords } from "./moments.js";
 
 // The assistant's own tool for handing work to a sub-agent, by the name its turns record it under.
@@ -120,14 +121,18 @@ function sourceText(source) {
 }
 
 /**
- * What a message held in the inbox says, for a place that lists it in a line: the person's words, or what a sub-agent's
- * source states (a report's answer, a task's prompt) in place of the harness's text for the model, which is never shown.
+ * What a message held in the inbox says, for a place that lists it in a line: the person's words, or what a
+ * wake reports in place of the harness's text for the model, which is never shown: a sub-agent's report's answer or task's
+ * prompt, how followed work stands, what a monitor quotes. A wake that reports nothing a person reads is its title.
  * @param {{ text?: string, source?: import("./types.js").TurnSource | null }} input
  * @returns {string}
  */
 function heldText(input) {
   const s = input.source;
-  return s && (s.kind === "subagent" || s.kind === "subagent-report") ? sourceText(s) : input.text || "";
+  if (!s) return input.text || "";
+  if (fromSubagent(s)) return sourceText(s);
+  const said = wakeWords(s, input.text || "");
+  return said.works ? said.works.map((w) => [w.title, w.line].filter(Boolean).join(" · ")).join("; ") : said.data || said.text || s.title || "";
 }
 
 /**

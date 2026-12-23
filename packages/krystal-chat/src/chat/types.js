@@ -26,9 +26,9 @@ export {};
 /**
  * What started a turn nobody started, or what a message the inbox holds comes from.
  * @typedef {object} TurnSource
- * @property {string} kind `monitor` for a monitor's wake, `subagent` for the task a sub-agent's conversation was given by its parent, `subagent-report` for the report a sub-agent sent its parent; any other kind is drawn by its own name and `title`
+ * @property {string} kind `monitor` for a monitor's wake, `work` for news of work the assistant follows, whose text quotes how each piece stands, `subagent` for the task a sub-agent's conversation was given by its parent, `subagent-report` for the report a sub-agent sent its parent; any other kind is drawn by its own name and `title`
  * @property {string} [id] the monitor's id; a sub-agent's task names its parent's conversation, and its report the sub-agent's
- * @property {string} [title] its name as a person reads it, a monitor's description; a sub-agent's description
+ * @property {string} [title] its name as a person reads it, a monitor's description, or the followed works' names; a sub-agent's description
  * @property {boolean} [attended] on a sub-agent's task and report, whether a person follows the work
  * @property {string} [text] on a sub-agent's task, the prompt its parent gave it; on its report, its whole last answer, or why it failed or was stopped
  * @property {string[]} [told] on a sub-agent's report, what the person wrote to the sub-agent since its last report, each message as they wrote it
@@ -169,9 +169,9 @@ export {};
  * @property {string} conversationId
  * @property {string} description its name, as the assistant wrote it
  * @property {string} prompt what the assistant meant to do once it happened
- * @property {"clock" | "poll" | "event"} source a time, a read tool's result, or an event of the agent's server
+ * @property {"clock" | "poll" | "event" | "work"} source a time, a read tool's result, an event of the agent's server, or work a tool began, which the assistant follows unasked
  * @property {string} watches what it watches, in the assistant's words
- * @property {string} [target] the read tool or the event type; absent for a time
+ * @property {string} [target] the read tool or the event type; absent for a time and for followed work
  * @property {Record<string, string>} [arguments] the tool's or the event's argument values, as text
  * @property {string} [until] the text it waits for; absent when any change wakes it
  * @property {"match" | "no-match" | "change"} [on] for a poll, what wakes it
@@ -181,7 +181,7 @@ export {};
  * @property {string} [nextAt] when it next looks or comes due
  * @property {string} createdAt
  * @property {string} [endedAt]
- * @property {string} [endedBecause] `woke`, `expired`, `stopped by the person`, `stopped by the assistant` or `stopped by the server`
+ * @property {string} [endedBecause] `woke`, `expired`, `over` (followed work ended), `stopped by the person`, `stopped by the assistant` or `stopped by the server`
  * @property {number} checks how many times a poll called its tool
  * @property {MonitorCheck} [lastCheck]
  * @property {MonitorRun[]} runs its latest wakes, ends and failed reads, oldest first

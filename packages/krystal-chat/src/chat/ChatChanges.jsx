@@ -41,7 +41,7 @@ import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes
 import { draftCount, draftsWords, keptDrafts } from "./knowledge.js";
 import { dayWords } from "./memories.js";
 import { useStop } from "./ChatMonitors.jsx";
-import { monitorIcon, monitorProgress, monitorStanding } from "./monitors.js";
+import { monitorIcon, monitorProgress, monitorStanding, monitorUntil, stopWords } from "./monitors.js";
 import { momentWords } from "./moments.js";
 
 const OPEN_SHARE = 0.75; // the open sheet stands at most this share of the room above the composer
@@ -299,7 +299,7 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
 
 /**
  * One monitor standing in the conversation, as the drawer's Watching section draws it: what it watches and until when,
- * what its last check showed, and Stop.
+ * what its last check showed, and Stop. Followed work stands there too, with how it stands, and what stops is the following.
  * @param {object} props
  * @param {import("./types.js").MonitorInfo} props.monitor
  * @param {DockWatching} props.watching
@@ -307,12 +307,14 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
 function WatchRow({ monitor, watching }) {
   const { busy, failed, stop } = useStop(monitor, watching.onStop);
   const progress = monitorProgress(monitor);
+  const until = monitorUntil(monitor);
+  const work = monitor.source === "work";
   return (
     <div className="k-chat-changes__item k-chat-changes__watch" data-watch={monitor.id} tabIndex={-1} role="group" aria-label={monitor.description}>
       <div className="k-chat-changes__row">
         <span className="k-chat-change__pen"><Icon name={monitorIcon(monitor)} size={14} strokeWidth={2} /></span>
         <span className="k-chat-changes__titles">
-          <span className="k-chat-change__path">{"Monitor" + (monitor.endsAt ? " · until " + momentWords(monitor.endsAt) : "")}</span>
+          <span className="k-chat-change__path">{(work ? "Goes on by itself" : "Monitor") + (until ? " · until " + momentWords(until) : "")}</span>
           <span className="k-chat-change__title">{monitor.description}</span>
         </span>
       </div>
@@ -324,7 +326,9 @@ function WatchRow({ monitor, watching }) {
           )}
         {watching.onStop && (
           <span className="k-chat-changes__actions">
-            <IconButton icon="circle-stop" label={"Stop " + monitor.description} variant="ghost" size="lg" busy={busy} onClick={stop} />
+            {work
+              ? <Button variant="ghost" size="xs" aria-label={stopWords(monitor)} title={stopWords(monitor)} busy={busy} onClick={stop}>Stop following</Button>
+              : <IconButton icon="circle-stop" label={stopWords(monitor)} variant="ghost" size="lg" busy={busy} onClick={stop} />}
           </span>
         )}
       </div>

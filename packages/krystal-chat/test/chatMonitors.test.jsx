@@ -4,7 +4,7 @@ import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatMonitorCard } from "../src/chat/ChatMonitors.jsx";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
 import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
-import { monitorLine, monitorNotes, monitorProgress, watchWords } from "../src/chat/monitors.js";
+import { monitorEnd, monitorLine, monitorNotes, monitorProgress, watchWords } from "../src/chat/monitors.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -20,6 +20,12 @@ const UPDATE = {
   arguments: { server: "Sunday Factory" }, until: "up to date", on: "match", once: true, endsAt: "2099-01-01T22:02:00Z",
   nextAt: "2099-01-01T20:06:00Z", createdAt: "2026-12-13T20:02:00Z", checks: 9,
   lastCheck: { at: "2026-12-13T20:05:00Z", saw: "Updating, 64%" }, runs: [],
+};
+
+const WORK = {
+  id: "w1", conversationId: "c1", description: "Growing tomatoes", prompt: "", source: "work", watches: "work that goes on: Growing tomatoes",
+  once: false, endsAt: "2099-01-07T20:02:00Z", nextAt: "2099-01-01T20:06:00Z", createdAt: "2026-12-13T20:02:00Z", checks: 3,
+  lastCheck: { at: "2026-12-13T20:05:00Z", saw: "Remove noise is working." }, runs: [],
 };
 
 function client(extra = {}) {
@@ -69,6 +75,47 @@ describe("a monitor's words", () => {
     const stopped = { ...UPDATE, endedAt: "2026-12-13T20:30:00Z", endedBecause: "stopped by the person" };
     expect(monitorLine(fired, NOW)).toMatch(/ · Fired /);
     expect(monitorNotes([fired, stopped]).map((n) => n.text)).toEqual(["Factorio update stopped by you"]);
+  });
+});
+
+describe("work the assistant follows, among what it watches", () => {
+  it("says how the work stands, and no bound, tool or count of checks", () => {
+    expect(monitorLine(WORK, NOW)).toBe("Follows it to its end");
+    expect(monitorProgress(WORK, NOW)).toEqual({ label: "Now", value: "Remove noise is working." });
+    expect(monitorProgress({ ...WORK, checks: 0, lastCheck: undefined }, NOW)).toEqual({ label: "Now", value: "Under way" });
+    expect(monitorEnd({ ...WORK, endedAt: "2026-12-13T20:30:00Z", endedBecause: "over" })).toBe("Ended");
+    expect(monitorEnd({ ...WORK, endedAt: "2026-12-13T20:30:00Z", endedBecause: "stopped by the person" })).toBe("No longer followed");
+  });
+
+  it("stands in the drawer with Stop following, which says the work goes on", async () => {
+    const { c } = client({ conversationMonitors: vi.fn(() => Promise.resolve([WORK])) });
+    draw(c, [{ role: "user", content: "clean this", ts: 1 }, { role: "assistant", content: "Cleaning it.", ts: 2 }]);
+    fireEvent.click(await screen.findByText("1 watching"));
+    const sheet = await screen.findByRole("dialog");
+    const row = within(sheet).getByRole("group", { name: "Growing tomatoes" });
+    expect(within(row).getByText("Goes on by itself")).toBeTruthy();
+    expect(within(row).getByText("Remove noise is working.")).toBeTruthy();
+    const stop = within(row).getByRole("button", { name: "Stop following Growing tomatoes. The work itself goes on." });
+    expect(stop.textContent).toBe("Stop following");
+    fireEvent.click(stop);
+    await waitFor(() => expect(c.stopMonitor).toHaveBeenCalledWith("w1"));
+  });
+
+  it("leaves a quiet line once it is no longer followed, and none when the work ended", () => {
+    const ended = { ...WORK, endedAt: "2026-12-13T20:30:00Z" };
+    expect(monitorNotes([{ ...ended, endedBecause: "stopped by the person" }]).map((n) => n.text))
+      .toEqual(["No longer following Growing tomatoes. The work itself goes on."]);
+    expect(monitorNotes([{ ...ended, endedBecause: "over" }])).toEqual([]);
+  });
+
+  it("is on the Monitors page the same way", async () => {
+    const { AssistantMonitors } = await import("../src/assistant/AssistantMonitors.jsx");
+    const { c } = client({ monitors: vi.fn(() => Promise.resolve([WORK])) });
+    render(<AssistantMonitors client={c} titleOf={() => "Tomatoes"} />);
+    const row = (await screen.findByText("Growing tomatoes")).closest(".k-settings-row");
+    expect(within(row).getByText("Tomatoes · Remove noise is working.")).toBeTruthy();
+    fireEvent.click(within(row).getByRole("button", { name: /^Stop following .* The work itself goes on\.$/ }));
+    expect(await screen.findByText(/^No longer followed /)).toBeTruthy();
   });
 });
 

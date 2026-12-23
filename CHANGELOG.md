@@ -1,5 +1,15 @@
 # Changelog
 
+## [30.5.0]
+
+### Added
+- **Work the assistant follows.** What a tool began and goes on by itself is told by its name and what came of it, "Growing tomatoes, Remove noise finished", one
+  line for each piece where one wake tells of several, and never the text written for the assistant. It stands in the drawer's Watching section and on the
+  Monitors page with how it stands. Stop following ends the following and says that the work itself goes on.
+
+### Fixed
+- A wake waiting in the drawer reads as what it reports, or by its name, where it showed the words written for the assistant.
+
 ## [30.4.2]
 
 ### Fixed

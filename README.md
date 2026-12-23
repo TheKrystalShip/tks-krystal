@@ -1088,11 +1088,15 @@ its head, and a message sent while such a run works "Waits for this run, then ru
 (`monitors`, `conversationMonitors`, `stopMonitor`, followed on `monitors.updated`) are drawn where they matter: the
 monitor a `monitor` call made is a card under its answer (`ChatMonitorCard`: what it watches and until when, what its last
 check showed, Stop, or how it ended); the drawer's Watching section holds the standing ones, each with Stop; one that was
-stopped is a quiet line among the turns by its time (`ChatQuietNote`); and the options menu's Monitors page
+stopped is a quiet line among the turns by its time (`ChatQuietNote`). Work a tool began that goes on by itself is followed by
+the assistant unasked, and stands among them with how it stands and Stop following, which ends the following and leaves the
+work going; and the options menu's Monitors page
 (`AssistantMonitors`) lists every one the person holds across conversations, each opening its conversation. A client
 without the calls draws none of it. A wake opens with its source's message, the source's kind and title over it ("Monitor
 · {title}"), rather than a bubble of yours (`ChatWakeSource`): the data it quotes is shown as text, and its answer says
-what started it. Unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are no turn at
+what started it. A wake for followed work opens with the work's name and one line for each piece it tells of: the first line of
+what the product's server wrote, so that line is a sentence a person can read ("Remove noise finished"), and what is under it is the
+assistant's alone. Unattended runs that replied `[SILENT]` (`silent` on `turn.ended` and on the history turn) are no turn at
 all: consecutive ones are one quiet line that counts them (`ChatSilentNote`), and none marks the conversation
 unread. A conversation's sub-agents
 (`subagent` calls, the conversation's `subagents`, followed on `subagents.updated`) are drawn where they matter: the call is a

@@ -1,5 +1,5 @@
 // A message that comes from a source rather than the person, such as a monitor's wake: its tile, the source's kind and
-// title ("Monitor · {title}") and the time, over the words of it a person reads (wakes.js). Quoted data is drawn as the
+// title ("Monitor · {title}"; followed work by its title alone, or how many pieces a wake tells of) and the time, over the words of it a person reads (wakes.js). Quoted data is drawn as the
 // text it is and never acted on. A sub-agent's task and report are drawn as theirs (ChatSubagents).
 
 import { Icon } from "@thekrystalship/krystal";
@@ -23,8 +23,11 @@ function ChatWakeSource({ source, text, at, held = false, parentTitle }) {
     <div className={"k-chat-source" + (held ? " k-chat-source--held" : "")}>
       <span className="k-chat-source__tile"><Icon name={sourceIcon(source)} size={12} strokeWidth={2} /></span>
       <div className="k-chat-source__body">
-        <span className="k-chat-source__from">{sourceWords(source) + (time ? " · " + time : "")}</span>
+        <span className="k-chat-source__from">{(said.works ? said.works.length + " pieces of work" : sourceWords(source)) + (time ? " · " + time : "")}</span>
         {said.data != null && <pre className="k-chat-source__quoted">{said.data}</pre>}
+        {said.works && said.works.map((w, i) => (
+          <span key={i} className="k-chat-source__text">{w.title ? <><b>{w.title}</b>{" · " + w.line}</> : w.line}</span>
+        ))}
         {said.text && <span className="k-chat-source__text">{said.text}</span>}
       </div>
     </div>
