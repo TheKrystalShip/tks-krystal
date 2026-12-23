@@ -1,5 +1,10 @@
 # Changelog
 
+## [30.4.1]
+
+### Fixed
+- The Hooks page shows what a built-in check does whole in a narrow chat, and says when a hook runs beside its name.
+
 ## [30.4.0]
 
 ### Changed

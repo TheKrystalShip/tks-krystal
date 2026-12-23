@@ -174,7 +174,7 @@ function AssistantHooks({ client, view, onView, drafts, onList, unavailable = nu
     const what = mine ? momentOf(h.point, h.tool) + (drafts.current[h.name] ? " · not saved" : "") : h.description;
     return (
       <ListRow key={h.name} lead={<Tile icon={h.broken ? "alert-triangle" : mine ? "code" : "list-checks"} broken={!!h.broken} />}
-        title={h.title} sub={h.broken ? "Broke at " + whenOf(h.broken.at) : what} tone={h.broken ? "danger" : undefined}
+        title={h.title} sub={h.broken ? "Broke at " + whenOf(h.broken.at) : mine ? what : undefined} detail={!mine && !h.broken ? what : undefined} tone={h.broken ? "danger" : undefined}
         actions={<Toggle on={h.on} label={h.title} disabled={busy} onChange={(on) => flip(h, on)} />}
         onOpen={mine ? () => onView({ page: "editor", name: h.name, title: h.title, point: h.point, tool: h.tool }) : undefined} />
     );
