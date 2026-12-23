@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AssistantHooks } from "../src/assistant/AssistantHooks.jsx";
+import { AssistantHooks, hooksBack, hooksHead } from "../src/assistant/AssistantHooks.jsx";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
 import { ChatMessage } from "../src/chat/ChatMessage.jsx";
 import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
@@ -9,17 +9,11 @@ import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
 afterEach(() => cleanup());
 
 const CHECK = { name: "unmade-change", title: "A change that wasn't made", description: "Catches a claim.", source: "assistant", point: "before-end", on: true };
-const KETCHUP = {
-  name: "own-1", title: "Ketchup stays", description: "", source: "operator", point: "before-call", on: true, does: "script",
-  tools: ["remove_server"], script: "exit 0\n", timeoutSeconds: 10,
-};
-const BLOCK = { name: "own-2", title: "No installs", description: "", source: "operator", point: "before-call", on: true, does: "refuse", tools: ["install_server"], text: "Use the catalog." };
+const HAND = { name: "own-1", title: "Updates by hand", description: "", source: "operator", point: "before-call", on: true, tool: "server_action", script: "exit 0\n" };
+const SCHEMA = { type: "object", properties: { action: { type: "string", enum: ["stop", "update"] } }, required: ["action"] };
 const LIST = {
-  hooks: [CHECK, KETCHUP, BLOCK], scripts: true,
-  tools: [{ name: "install_server", sample: "{}" }, {
-    name: "remove_server", sample: "{\n  \"server\": \"example\"\n}", description: "Removes a server.",
-    parameters: { type: "object", required: ["server"], properties: { server: { type: "string", description: "The server." }, mode: { enum: ["keep", "drop"] } } },
-  }],
+  hooks: [CHECK, HAND], scripts: true, tools: [{ name: "remove_server", parameters: { type: "object" } }, { name: "server_action", parameters: SCHEMA }],
+  starts: [{ point: "before-call", script: "# a call\n" }, { point: "after-call", script: "# a result\n" }, { point: "before-end", script: "# an answer\n" }],
 };
 
 function clientOf(extra = {}, list = LIST) {
@@ -27,139 +21,121 @@ function clientOf(extra = {}, list = LIST) {
     hooks: vi.fn(() => Promise.resolve(list)),
     switchHook: vi.fn((name, on) => Promise.resolve({ ...list, hooks: list.hooks.map((h) => (h.name === name ? { ...h, on } : h)) })),
     writeHook: vi.fn(() => Promise.resolve(list)),
-    removeHook: vi.fn(() => Promise.resolve({ ...list, hooks: list.hooks.filter((h) => h.name !== "own-1") })),
+    removeHook: vi.fn(() => Promise.resolve({ ...list, hooks: [CHECK] })),
     tryHook: vi.fn(() => Promise.resolve({ outcome: "passed" })),
     ...extra,
   };
 }
 
-function Page({ client, start = { page: "list" }, drafts }) {
+const EDITOR = { page: "editor", name: "own-1", title: HAND.title, point: HAND.point, tool: HAND.tool };
+
+// The page under the header the chat draws, which names it and leads back.
+function Page({ client, start = { page: "list" } }) {
   const [view, setView] = React.useState(start);
-  const own = React.useRef({});
+  const drafts = React.useRef({});
+  const head = hooksHead(view);
   return (
     <>
-      <button type="button" onClick={() => setView({ page: "list" })}>Back</button>
-      <AssistantHooks client={client} view={view} onView={setView} drafts={drafts || own} />
+      <button type="button" onClick={() => setView(hooksBack(view))}>Back</button>
+      <h1>{head.title}</h1><p>{head.sub}</p>
+      <button type="button" onClick={() => setView({ page: "when" })}>Add</button>
+      <AssistantHooks client={client} view={view} onView={setView} drafts={drafts} />
     </>
   );
 }
+const heading = (name) => screen.findByRole("heading", { name, level: 1 });
+const write = (words) => fireEvent.change(screen.getByRole("textbox", { name: "Script" }), { target: { value: words } });
 
 describe("the hooks page", () => {
-  it("lists the assistant's checks and what was added, and undoes a switch", async () => {
+  it("lists what was added over the assistant's own checks, and switches either", async () => {
     const client = clientOf();
     render(<Page client={client} />);
-    expect(await screen.findByText("Script · before Remove server")).toBeTruthy();
-    expect(screen.getByText("Blocks Install server")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit A change that wasn't made" })).toBeNull();
-
+    expect(await screen.findByText("Before Server action")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "A change that wasn't made" }));
     await waitFor(() => expect(client.switchHook).toHaveBeenCalledWith("unmade-change", false));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(client.switchHook).toHaveBeenLastCalledWith("unmade-change", true));
+    expect(screen.queryByRole("button", { name: "A change that wasn't made" })).toBeNull();
   });
 
-  it("writes a script for a tool, and says what it still needs until then", async () => {
+  it("adds one a question at a time: when, which tool, the script", async () => {
     const client = clientOf();
     render(<Page client={client} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Write a hook" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("button", { name: "After a tool" }));
+    await heading("After which tool?");
+    fireEvent.click(screen.getByRole("button", { name: "Server action" }));
+    await heading("New hook");
+    expect(screen.getByText("After Server action")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Script" }).value).toBe("# a result\n");
     expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
-    expect(screen.getByText("Needs a tool, a script and a name")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Tool" }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Remove server" }));
-    fireEvent.change(screen.getByLabelText(/^Script/), { target: { value: "exit 2" } });
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Nothing goes" } });
+    write("exit 2");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Say who was on" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(client.writeHook).toHaveBeenCalledWith(
-      { title: "Nothing goes", does: "script", point: "before-call", tools: ["remove_server"], script: "exit 2", timeoutSeconds: 10 }, undefined));
-    expect(await screen.findByText("Checks before it answers")).toBeTruthy();
+    await waitFor(() => expect(client.writeHook).toHaveBeenCalledWith({ title: "Say who was on", point: "after-call", tool: "server_action", script: "exit 2" }, undefined));
+    await heading("Hooks");
   });
 
-  it("tries a script on the tool's own arguments and shows what the assistant would read, until the script changes", async () => {
-    const client = clientOf({ tryHook: vi.fn(() => Promise.resolve({ outcome: "spoke", reads: "Nothing was done." })) });
-    render(<Page client={client} start={{ page: "form", name: "own-1" }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Try it" }));
-    await waitFor(() => expect(client.tryHook).toHaveBeenCalledWith(expect.objectContaining({ tool: "remove_server", arguments: LIST.tools[1].sample })));
-    expect(await screen.findByText("Nothing was done.")).toBeTruthy();
+  it("asks for no tool before the answer, and shows no schema", async () => {
+    render(<Page client={clientOf()} start={{ page: "when" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Before it answers" }));
+    await heading("New hook");
+    expect(screen.queryByRole("tab", { name: "Schema" })).toBeNull();
+  });
+
+  it("prints the tool's schema as the assistant gave it", async () => {
+    render(<Page client={clientOf()} start={EDITOR} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Schema" }));
+    expect(screen.getByLabelText("Schema of server_action").textContent).toBe(JSON.stringify(SCHEMA, null, 2));
+  });
+
+  it("tests the script as it stands, saving nothing", async () => {
+    const client = clientOf({ tryHook: vi.fn(() => Promise.resolve({ outcome: "spoke", said: "Done by hand." })) });
+    render(<Page client={client} start={EDITOR} />);
+    await screen.findByRole("textbox", { name: "Script" });
+    write("exit 2");
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
+    const dialog = await screen.findByRole("dialog", { name: "Test on a call" });
+    fireEvent.change(within(dialog).getByLabelText("Arguments"), { target: { value: "{\"action\":\"update\"}" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run" }));
+    expect(await within(dialog).findByText("Stopped: Done by hand.")).toBeTruthy();
+    expect(client.tryHook).toHaveBeenCalledWith({
+      hook: { title: "Updates by hand", point: "before-call", tool: "server_action", script: "exit 2" }, arguments: "{\"action\":\"update\"}",
+    });
     expect(client.writeHook).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText(/^Script/), { target: { value: "exit 1" } });
-    await waitFor(() => expect(screen.queryByText("Nothing was done.")).toBeNull());
   });
 
-  it("shows what the script reads for a call, each argument and the schema", async () => {
-    render(<Page client={clientOf()} start={{ page: "form", name: "own-1" }} />);
-    const reads = JSON.parse((await screen.findByLabelText("What the script reads for Remove server")).textContent);
-    expect(reads).toMatchObject({ hook_event_name: "PreToolUse", tool_name: "remove_server", tool_input: { server: "example" } });
-    expect(screen.getByText("The server.")).toBeTruthy();
-    expect(screen.getByText('"keep" | "drop"').parentElement.textContent).toContain("may be absent");
-
-    fireEvent.click(screen.getByRole("radio", { name: "After a tool" }));
-    expect(screen.getByLabelText("What the script reads for Remove server").textContent).toContain("tool_response");
-    fireEvent.click(screen.getByRole("radio", { name: "Before it answers" }));
-    expect(screen.getByLabelText("What the script reads").textContent).toContain("last_assistant_message");
-    fireEvent.click(screen.getByRole("radio", { name: "Block" }));
-    expect(screen.queryByLabelText(/What the script reads/)).toBeNull();
-  });
-
-  it("says that a script broke when it was tried", async () => {
-    const client = clientOf({ tryHook: vi.fn(() => Promise.resolve({ outcome: "broke", reason: "its script ended with exit code 1." })) });
-    render(<Page client={client} start={{ page: "form", name: "own-1" }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Try it" }));
-    expect(await screen.findByText(/ended with exit code 1\. In a conversation this stops the work/)).toBeTruthy();
-    expect(screen.getByText("It broke when tried")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/^Script/), { target: { value: "exit 0 # mended" } });
-    expect(screen.getByText("Not tried since it changed")).toBeTruthy();
-  });
-
-  it("asks for no tool before the answer, and offers no script where the host runs none", async () => {
-    const client = clientOf();
-    const { unmount } = render(<Page client={client} start={{ page: "form", name: null }} />);
-    fireEvent.click(await screen.findByRole("radio", { name: "Before it answers" }));
-    expect(screen.queryByRole("button", { name: "Tool" })).toBeNull();
-    unmount();
-
-    render(<Page client={clientOf({}, { ...LIST, scripts: false })} start={{ page: "form", name: null }} />);
-    expect(await screen.findByRole("radio", { name: "Block" })).toBeTruthy();
-    expect(screen.queryByRole("radio", { name: "Script" })).toBeNull();
-  });
-
-  it("keeps what was written when the form is left, and drops it on Cancel", async () => {
+  it("keeps what was written when the editor is left", async () => {
     render(<Page client={clientOf()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit Ketchup stays" }));
-    fireEvent.change(screen.getByLabelText(/^Script/), { target: { value: "exit 3" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Updates by hand" }));
+    write("exit 3");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByText("Changes not saved")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Ketchup stays" }));
-    expect(screen.getByLabelText(/^Script/).value).toBe("exit 3");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("Changes not saved")).toBeNull();
+    expect(await screen.findByText("Before Server action · not saved")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Updates by hand" }));
+    expect(screen.getByRole("textbox", { name: "Script" }).value).toBe("exit 3");
   });
 
   it("asks before removing one", async () => {
     const client = clientOf();
-    render(<Page client={client} start={{ page: "form", name: "own-1" }} />);
+    render(<Page client={client} start={EDITOR} />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-    const dialog = await screen.findByRole("dialog", { name: "Remove Ketchup stays?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Remove Updates by hand?" })).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(client.removeHook).toHaveBeenCalledWith("own-1"));
-    await waitFor(() => expect(screen.queryByText("Ketchup stays")).toBeNull());
+    await heading("Hooks");
+    expect(screen.queryByText("Updates by hand")).toBeNull();
   });
 
-  it("shows a tool that is gone and saves nothing until it is taken out", async () => {
-    const client = clientOf({}, { ...LIST, tools: [LIST.tools[0]] });
-    render(<Page client={client} start={{ page: "form", name: "own-1" }} />);
-    expect(await screen.findByText("Remove server · gone")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
-  });
-
-  it("shows how a hook broke, on its row and in its form", async () => {
-    const broken = { ...KETCHUP, broken: { hook: "own-1", title: "Ketchup stays", point: "before-call", reason: "jq is missing.", at: "2026-12-23T20:42:00Z" } };
+  it("says why one broke on its own page", async () => {
+    const broken = { ...HAND, broken: { hook: "own-1", title: HAND.title, point: "before-call", reason: "its script ended with exit code 1.", at: "2026-12-23T20:42:00Z" } };
     render(<Page client={clientOf({}, { ...LIST, hooks: [broken] })} />);
-    expect(await screen.findByText(/^Broke at .*jq is missing\.$/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Ketchup stays" }));
-    expect(screen.getByText("jq is missing.")).toBeTruthy();
+    expect(await screen.findByText(/^Broke at/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Updates by hand" }));
+    expect(screen.getByText("Its script ended with exit code 1.")).toBeTruthy();
+  });
+
+  it("says that the tool is gone", async () => {
+    render(<Page client={clientOf({}, { ...LIST, tools: [] })} start={EDITOR} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Schema" }));
+    expect(screen.getByText("The assistant has no Server action any longer.")).toBeTruthy();
   });
 });
 
@@ -175,9 +151,9 @@ describe("hooks in a conversation", () => {
     expect(screen.getByText(/stopped by Ketchup stays/)).toBeTruthy();
     cleanup();
 
-    const kept = scaffoldHistory([{ turn: { prompt: "Remove Ketchup", final: "It stays.", outcome: "ok", tools: [{ tool: "remove_server", summary: "Nothing was done.", isError: true, hook: { ...answered, answer: "held" } }], hooks: [answered] } }]);
+    const kept = scaffoldHistory([{ turn: { prompt: "Remove Ketchup", final: "It stays.", outcome: "ok", tools: [{ tool: "remove_server", summary: "Nothing was done.", isError: true, hook: answered }], hooks: [answered] } }]);
     open(kept.at(-1));
-    expect(screen.getByText(/reminder: Ketchup stays/)).toBeTruthy();
+    expect(screen.getByText(/stopped by Ketchup stays/)).toBeTruthy();
   });
 
   it("says that an answer was written again and which check asked, live and from the history", () => {
@@ -195,21 +171,21 @@ describe("hooks in a conversation", () => {
     expect(screen.getByText("Answer written again")).toBeTruthy();
   });
 
-  it("tells an operator which hook broke and why, and anyone else that a check did", () => {
+  it("tells an operator which hook broke and leads to it, and anyone else that a check did", () => {
     const hook = { hook: "own-1", title: "Ketchup stays", point: "before-call", tool: "remove_server" };
     const msg = reduceTurnFrame(live, { type: "turn.error", code: "interrupted", message: "The hook broke", hook }).at(-1);
-    const hooks = { onOpen: vi.fn(), reasonOf: () => "jq is missing." };
+    const hooks = { onOpen: vi.fn() };
     const onContinue = vi.fn();
     const { rerender } = render(<ChatMessage msg={{ ...msg, live: false }} onContinue={onContinue} hooks={hooks} />);
     expect(screen.getByText("Remove server was not run")).toBeTruthy();
-    expect(screen.getByText("“Ketchup stays” broke: jq is missing.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open the hook" }));
+    expect(screen.getByText("“Ketchup stays” broke.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fix" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(hooks.onOpen).toHaveBeenCalledWith("own-1");
     expect(onContinue).toHaveBeenCalled();
 
     rerender(<ChatMessage msg={{ ...msg, live: false }} onContinue={onContinue} />);
-    expect(screen.queryByText(/jq is missing/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fix" })).toBeNull();
     expect(screen.getByText(/A check of the assistant broke/)).toBeTruthy();
   });
 });

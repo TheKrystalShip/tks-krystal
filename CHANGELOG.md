@@ -1,5 +1,12 @@
 # Changelog
 
+## [30.4.0]
+
+### Changed
+- **Adding a hook is a page for each thing there is to decide**: when it runs, which tool, the script. A hook is a moment, a script and a name; blocks, reminders,
+  the time limit and several tools on one hook are gone. The tool's schema stands beside the script, printed as the assistant is given it, or in a tab where
+  the chat is narrow. Test runs the script on a call before it is saved.
+
 ## [30.3.0]
 
 ### Added

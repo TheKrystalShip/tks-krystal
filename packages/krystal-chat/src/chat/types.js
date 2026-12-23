@@ -237,18 +237,15 @@ export {};
  * @property {boolean} on
  * @property {string} [by] the subject of the operator who switched or wrote it last
  * @property {string} [at]
- * @property {"hold" | "refuse" | "note" | "script"} [does]
- * @property {string[]} [tools]
- * @property {string} [text]
+ * @property {string} [tool] on one an operator added, the tool whose calls it is for; absent at the turn's end
  * @property {string} [script]
- * @property {number} [timeoutSeconds]
  * @property {HookBreak} [broken] how it broke last, while it has not run since
  */
-/** @typedef {{ name: string, sample: string, description?: string, parameters?: any }} HookTool A tool a hook may be for: what it does, the JSON Schema of its arguments, and arguments of that shape as JSON text. */
-/** @typedef {{ hooks: HookInfo[], scripts: boolean, tools: HookTool[] }} HookList `scripts` says whether the assistant's host runs scripts. */
-/** @typedef {{ title: string, does: string, tools: string[], text?: string, point?: string, script?: string, timeoutSeconds?: number }} HookWrite */
-/** @typedef {{ hook: HookWrite, tool?: string, arguments?: string, text?: string }} HookTry A hook asked about a call or an answer that never happened. */
-/** @typedef {{ outcome: "passed" | "spoke" | "broke", reads?: string, reason?: string, durationMs?: number }} HookTried `reads` is what the assistant would read, whole. */
+/** @typedef {{ name: string, description?: string, parameters?: any }} HookTool A tool a hook may be for, with the JSON Schema of its arguments as the assistant is given it. */
+/** @typedef {{ hooks: HookInfo[], scripts: boolean, tools: HookTool[], starts: { point: string, script: string }[] }} HookList `scripts` says whether hooks may be added on the assistant's host, and `starts` what a new script begins as at each point. */
+/** @typedef {{ title: string, point: string, tool?: string, script: string }} HookWrite */
+/** @typedef {{ hook: HookWrite, arguments?: string, text?: string }} HookTry A hook asked about a call or an answer that never happened. */
+/** @typedef {{ outcome: "passed" | "spoke" | "broke", said?: string, reason?: string, durationMs?: number }} HookTried `said` is what the script said against it. */
 /**
  * What the chat reads of a sub-agent (wire contract §4.2): a child conversation of the same agent. `prompt` and
  * `parentTitle` are on the sub-agent's own history only; `asked` is on the card of a follow-up call only.
@@ -1124,7 +1121,7 @@ export {};
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer
  * @property {TodoItem[]} [todos] the whole todo list a finished `todowrite` call left; an empty one cleared it
  * @property {boolean} [allowedHere] the conversation's own rules let the call run without asking
- * @property {{ title: string, held: boolean }} [hook] the hook that stopped the call, which never ran; held, it was there to be read, and a next call goes through
+ * @property {{ title: string }} [hook] the hook that stopped the call, which never ran
  * @property {SubagentCall} [subagent] on a `subagent` call, what it asked and the sub-agent it started
  */
 

@@ -406,7 +406,7 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
   // The structured result as the tool returned it: a product's card is drawn from it, and the row shows it raw.
   if (result != null) settled.card = result;
   if (allowedHere) settled.allowedHere = true;
-  if (hook) settled.hook = { title: hook.title, held: hook.answer === "held" };
+  if (hook) settled.hook = { title: hook.title };
   if (outcome) settled.outcome = outcome;
   if (durationMs > 0) settled.durationMs = durationMs;
   // The todo tool's result is the whole list as the call left it; a call that failed left none.

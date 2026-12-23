@@ -179,12 +179,11 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn, hooks }) {
         title={point === "before-call" ? toolLabel(tool) + " was not run" : point === "after-call" ? "Stopped after " + toolLabel(tool) : "This answer is not checked"}
         action={(hooks || onContinue) && (
           <>
-            {hooks && <Button variant="ghost" size="xs" onClick={() => hooks.onOpen(msg.brokenBy.hook)}>Open the hook</Button>}
+            {hooks && <Button variant="ghost" size="xs" onClick={() => hooks.onOpen(msg.brokenBy.hook)}>Fix</Button>}
             {onContinue && <Button variant="outline" size="xs" onClick={onContinue}>Continue</Button>}
           </>
         )}>
-        {hooks ? "“" + title + "” broke" + (hooks.reasonOf(msg.brokenBy.hook) ? ": " + hooks.reasonOf(msg.brokenBy.hook) : ".")
-          : "A check of the assistant broke. Its operators can mend it."}
+        {hooks ? "“" + title + "” broke." : "A check of the assistant broke."}
       </Notice>
     );
   }
@@ -335,7 +334,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {boolean} [props.reading] The answer is being read aloud now: its button reads Stop.
  * @param {boolean} [props.readFailed] The last reading of the answer could not be played: the button says so.
  * @param {boolean} [props.rows] Draws the row of actions under a message and under a finished answer; `true` by default.
- * @param {{ onOpen: (hook: string) => void, reasonOf: (hook: string) => string }} [props.hooks] Opens a hook that broke and says why it did; given to the host's operators alone.
+ * @param {{ onOpen: (hook: string) => void }} [props.hooks] Opens a hook that broke; given to the host's operators alone.
  * @param {() => void} [props.onContinue] Continues an answer that was cut off, as a turn with no prompt; without it the closing line offers nothing.
  * @param {() => void} [props.onResume] Resumes an answer that stopped part-way, as the same turn; without it the closing line offers nothing.
  * @param {() => void} [props.onCarryOn] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.

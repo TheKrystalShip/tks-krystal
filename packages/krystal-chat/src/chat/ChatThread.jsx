@@ -103,7 +103,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {boolean} [props.rows] Draws each message's row of actions; `true` by default.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a fork marker names; without it the marker is only read.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
- * @param {{ onOpen: (hook: string) => void, reasonOf: (hook: string) => string }} [props.hooks] Opens a hook that broke an answer and says why it did, for the host's operators.
+ * @param {{ onOpen: (hook: string) => void }} [props.hooks] Opens a hook that broke an answer, for the host's operators.
  * @param {() => void} [props.onContinue] Continues the last answer when it was cut off, as a turn with no prompt.
  * @param {() => void} [props.onResume] Resumes the last answer when it stopped part-way, as the same turn.
  * @param {() => void} [props.onCarryOn] Asks the assistant to carry on, offered under the last answer when it stopped itself.

@@ -39,7 +39,7 @@ import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantKnowledge } from "../assistant/AssistantKnowledge.jsx";
-import { AssistantHooks } from "../assistant/AssistantHooks.jsx";
+import { AssistantHooks, hooksBack, hooksHead } from "../assistant/AssistantHooks.jsx";
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
 import { keptDrafts, knowledgeBack } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
@@ -2656,7 +2656,7 @@ function Chat({
   // the conversation names — `{ view: "knowledge", agent, know }` for the agent's knowledge, `agent` the one opened
   // from All agents (null for the site's own) and `know` the page that stands open (see AssistantKnowledge) —
   // `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
-  // what it can use, or `{ view: "hooks", page, name, title }` for the agent's hooks (see AssistantHooks), or `{ view: "notifications", settings }` for what it has told the person — `settings`
+  // what it can use, or `{ view: "hooks", page, … }` for the agent's hooks (see AssistantHooks), or `{ view: "notifications", settings }` for what it has told the person — `settings`
   // true for the switches in place of the list. Opening a
   // conversation, or turning to another assistant, leaves it.
   const [panel, setPanel] = React.useState(null);
@@ -2735,9 +2735,9 @@ function Chat({
 
   // The agent's hooks are offered to whoever the assistant answers `GET /hooks` for: the people who run the host. A refusal
   // (403 for everyone else) or a client without the call offers nothing. Read again when one stops a turn, so the menu says so.
-  const [hooksSeen, setHooksSeen] = React.useState(/** @type {import("./types.js").HookInfo[] | null} */ (null));
-  const takeHooks = React.useCallback((list) => setHooksSeen(list.hooks), []);
-  const brokenHooks = (hooksSeen || []).filter(h => h.on && h.broken).length;
+  const [hooksSeen, setHooksSeen] = React.useState(/** @type {import("./types.js").HookList | null} */ (null));
+  const takeHooks = setHooksSeen;
+  const brokenHooks = (hooksSeen ? hooksSeen.hooks : []).filter(h => h.on && h.broken).length;
   const hookDrafts = React.useRef({});
   const lastBroke = active && active.messages.length ? active.messages[active.messages.length - 1].brokenBy : undefined;
   React.useEffect(() => {
@@ -2751,10 +2751,9 @@ function Chat({
   const moveHooks = React.useCallback((view) => setPanel(prev => (prev && prev.fromAnswer && view.page === "list" ? null : { view: "hooks", ...view })), []);
   const brokenHere = hooksSeen ? {
     onOpen: (name) => {
-      const hook = hooksSeen.find(h => h.name === name);
-      setPanel(hook && hook.source === "operator" ? { view: "hooks", page: "form", name, title: hook.title, fromAnswer: true } : { view: "hooks", page: "list" });
+      const hook = hooksSeen.hooks.find(h => h.name === name);
+      setPanel(hook && hook.source === "operator" ? { view: "hooks", page: "editor", name, title: hook.title, point: hook.point, tool: hook.tool, fromAnswer: true } : { view: "hooks", page: "list" });
     },
-    reasonOf: (name) => { const hook = hooksSeen.find(h => h.name === name); return hook && hook.broken ? hook.broken.reason : ""; },
   } : undefined;
 
   // The agent's knowledge is offered to whoever the assistant answers `GET /knowledge` for: the people who run the host.
@@ -2861,7 +2860,7 @@ function Chat({
     : panel.view === "monitors" ? "Monitors"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
     : panel.view === "models" ? "Models"
-    : panel.view === "hooks" ? (panel.page === "list" ? "Hooks" : panel.title || "Write a hook")
+    : panel.view === "hooks" ? hooksHead(panel).title
     : panel.view === "knowledge" ? "Knowledge"
       : !panel.editing ? "Memory"
         : memoryTitle(panel.editing.memory || null);
@@ -3101,7 +3100,7 @@ function Chat({
           {panel ? (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
               onClick={() => setPanel(panel.view === "knowledge" ? backFromKnowledge(panel)
-                : panel.view === "hooks" && panel.page === "form" ? (panel.fromAnswer ? null : { view: "hooks", page: "list" })
+                : panel.view === "hooks" ? (panel.fromAnswer || !hooksBack(panel) ? null : { view: "hooks", ...hooksBack(panel) })
                 : panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
           ) : !empty && childOf ? (
@@ -3112,7 +3111,10 @@ function Chat({
               className="k-chat-head__back" onClick={backToStart} />
           )}
           {panel ? (
-            <span className="k-chat-head__title">{panelTitle}</span>
+            <>
+              <span className="k-chat-head__title">{panelTitle}</span>
+              {panel.view === "hooks" && hooksHead(panel).sub && <span className="k-chat-head__sub">{hooksHead(panel).sub}</span>}
+            </>
           ) : childOf ? (
             <span className="k-chat-head__title k-chat-head__title--child" title={conversationTitle(active)}>
               {parentTitle && <span className="k-chat-head__parent">{parentTitle + " \u203a"}</span>}
@@ -3134,6 +3136,9 @@ function Chat({
             </span>
           )}
           <div className="k-chat-head__actions">
+            {panel && panel.view === "hooks" && panel.page === "list" && hooksSeen && hooksSeen.scripts && (
+              <Button variant="outline" size="sm" icon="plus" onClick={() => moveHooks({ page: "when" })}>Add</Button>
+            )}
             {!panel && renderSlot(slots.headerActions, chat)}
             {/* The phone-width and dock replacement for the rail (CSS decides, at the breakpoint
                 that hides it), so the rail's foot travels here with it. */}
@@ -3195,7 +3200,7 @@ function Chat({
               <AssistantModels client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so its models can’t be read until it’s back.</Notice>} />
             ) : panel.view === "hooks" ? (
-              <AssistantHooks client={panelClient} view={{ page: panel.page, name: panel.name }} onView={moveHooks} drafts={hookDrafts} onList={takeHooks}
+              <AssistantHooks client={panelClient} view={panel} onView={moveHooks} drafts={hookDrafts} onList={takeHooks}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so its hooks can’t be read until it’s back.</Notice>} />
             ) : panel.view === "knowledge" ? (
               <AssistantKnowledge client={panelClient} view={{ agent: panel.agent, know: panel.know }} onView={moveKnowledge}

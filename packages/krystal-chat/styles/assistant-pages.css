@@ -656,182 +656,58 @@ button.k-assistant-memory-editor__pic {
 
 /* ---- The agent's hooks ------------------------------------------------------- */
 
-/* What an added hook tells the assistant, and that its form holds something not saved, under its row's line. */
-.k-assistant-hooks__said {
-  display: block;
-  margin-top: 2px;
-  color: var(--fg-3);
-}
-
-.k-assistant-hooks__form {
+.k-assistant-hooks {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.k-assistant-hooks__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+/* A script and a schema beside each other take more than the thread's measure. */
+.k-assistant-panel--wide {
+  max-width: 1100px;
 }
 
-.k-assistant-hooks__tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 0 4px 0 10px;
-  background: var(--surface-3);
-  border-radius: var(--r-sm);
-  font-size: 13px;
-  color: var(--fg-1);
+.k-assistant-hooks__tile--broken {
+  color: var(--danger-fg);
 }
 
-.k-assistant-hooks__tool--gone {
-  color: var(--warning-fg);
+.k-assistant-hooks__beside {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
 }
 
-.k-assistant-hooks__pick {
+.k-assistant-hooks__beside > .k-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  box-sizing: border-box;
-  width: min(300px, 80vw);
-  padding: 10px;
 }
 
-.k-assistant-hooks__options {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 260px;
-  overflow-y: auto;
+.k-assistant-hooks__beside .k-assistant-hooks__script {
+  flex: 1 1 auto;
 }
 
-.k-assistant-hooks__none,
-.k-assistant-hooks__why {
-  font-size: 12.5px;
-  color: var(--fg-3);
-}
-
-/* What a call looks like to a script: the JSON whole, then each argument. */
-.k-assistant-hooks__shape {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.k-assistant-hooks__json {
+.k-assistant-hooks__schema {
   margin: 0;
-  max-height: 320px;
   padding: 10px 12px;
-  overflow: auto;
-  background: var(--surface-0);
+  overflow-x: auto;
   border: var(--edge);
   border-radius: var(--r-sm);
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--fg-1);
 }
 
-.k-assistant-hooks__args {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-}
-
-.k-assistant-hooks__args dt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-}
-
-.k-assistant-hooks__args dd {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  color: var(--fg-2);
-}
-
-.k-assistant-hooks__code,
-.k-assistant-hooks__type {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--fg-1);
-  overflow-wrap: anywhere;
-}
-
-.k-assistant-hooks__type {
-  color: var(--fg-3);
-}
-
-/* What each way a script can end does, read as a table of two columns. */
-.k-assistant-hooks__ends {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--fg-2);
-}
-
-.k-assistant-hooks__ends dt {
-  font-family: var(--font-mono);
-  color: var(--fg-1);
-}
-
-.k-assistant-hooks__ends dd {
-  margin: 0;
-}
-
-.k-assistant-hooks__pair {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.k-assistant-hooks__pair > :first-child {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-/* The script tried on a call that never happened, set apart from what is saved. */
-.k-assistant-hooks__try {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: var(--edge);
-}
-
-.k-assistant-hooks__run,
 .k-assistant-hooks__foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.k-assistant-hooks__foot {
   padding-top: 12px;
   border-top: var(--edge);
 }
 
-.k-assistant-hooks__why {
-  flex: 1 1 auto;
-}
-
-.k-assistant-hooks__reads {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.k-assistant-hooks__test {
+  margin-left: auto;
 }
 
 }

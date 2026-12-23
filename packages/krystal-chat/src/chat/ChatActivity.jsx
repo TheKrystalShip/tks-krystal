@@ -127,7 +127,7 @@ function summarize(thought, tools, changes, memories, rewrites) {
   if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
   if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
   const failed = tools.filter((t) => !t.hook && (t.state === "failed" || t.state === "refused")).length;
-  const stopped = tools.filter((t) => t.hook && !t.hook.held).length;
+  const stopped = tools.filter((t) => t.hook).length;
   const again = rewrites.length ? rewrites[rewrites.length - 1].title : null;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   // Memory alone says how many entries it was.
@@ -200,7 +200,6 @@ function RowMark({ row, standing }) {
   if (standing === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (standing) return <Icon name="pen-line" size={11} strokeWidth={2.2} />;
   if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
-  if (row.hook && row.hook.held) return <Icon name="circle-pause" size={11} strokeWidth={2.2} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
   if (row.subagent) return <Icon name="git-fork" size={11} strokeWidth={2.2} />;
@@ -286,7 +285,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const todos = row.todos && row.todos.length ? row.todos : null;
   const handed = !!row.subagent;
   // A refused sub-agent call says why on its row; a call that went through has nothing more to read.
-  const inline = row.hook ? (row.hook.held ? "reminder: " : "stopped by ") + row.hook.title
+  const inline = row.hook ? "stopped by " + row.hook.title
     : handed ? (failed && summary ? summary : null)
     : row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded.
