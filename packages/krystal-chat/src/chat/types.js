@@ -244,7 +244,7 @@ export {};
  * @property {number} [timeoutSeconds]
  * @property {HookBreak} [broken] how it broke last, while it has not run since
  */
-/** @typedef {{ name: string, sample: string }} HookTool A tool a hook may be for, with arguments of the shape it takes, as JSON text. */
+/** @typedef {{ name: string, sample: string, description?: string, parameters?: any }} HookTool A tool a hook may be for: what it does, the JSON Schema of its arguments, and arguments of that shape as JSON text. */
 /** @typedef {{ hooks: HookInfo[], scripts: boolean, tools: HookTool[] }} HookList `scripts` says whether the assistant's host runs scripts. */
 /** @typedef {{ title: string, does: string, tools: string[], text?: string, point?: string, script?: string, timeoutSeconds?: number }} HookWrite */
 /** @typedef {{ hook: HookWrite, tool?: string, arguments?: string, text?: string }} HookTry A hook asked about a call or an answer that never happened. */

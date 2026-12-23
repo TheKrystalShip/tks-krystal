@@ -1,5 +1,11 @@
 # Changelog
 
+## [30.3.0]
+
+### Added
+- **A hook's form shows what a call looks like to its script**: the JSON it reads, each argument of the tool with its type and meaning, and the tool's JSON
+  Schema.
+
 ## [30.2.0]
 
 ### Added

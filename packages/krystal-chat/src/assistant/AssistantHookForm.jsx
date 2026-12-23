@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  Button, Checkbox, ConfirmDialog, Field, Icon, IconButton, Input, Notice, Popover, RadioGroup, SearchField, Textarea,
+  Button, Checkbox, ConfirmDialog, Disclosure, Field, Icon, IconButton, Input, Notice, Popover, RadioGroup, SearchField, Textarea,
 } from "@thekrystalship/krystal";
 import { toolLabel } from "../chat/conversation.js";
 
@@ -31,12 +31,34 @@ const STOPS = {
   "after-call": "the assistant reads what it wrote to stderr under the result",
   "before-end": "the answer is written again, after what it wrote to stderr; twice at most, then it stands",
 };
-// What a script reads on its standard input at each point, beside session_id and cwd.
-const READS = {
-  "before-call": "tool_name, tool_input",
-  "after-call": "tool_name, tool_input, tool_response",
-  "before-end": "last_assistant_message",
-};
+
+/**
+ * What a script reads on its standard input at a point, whole, as JSON text.
+ * @param {string} point
+ * @param {import("../chat/types.js").HookTool} [tool]
+ */
+function inputOf(point, tool) {
+  const common = { session_id: "a conversation's id", cwd: "the folder the script runs in" };
+  if (point === "before-end") {
+    return JSON.stringify({ ...common, hook_event_name: "Stop", last_assistant_message: "The answer, whole.", stop_hook_active: false }, null, 2);
+  }
+  let args = {};
+  try { args = JSON.parse(tool ? tool.sample : "{}"); } catch { /* a sample that is no JSON shows none */ }
+  return JSON.stringify({
+    ...common, hook_event_name: point === "after-call" ? "PostToolUse" : "PreToolUse", tool_name: tool ? tool.name : "", tool_input: args,
+    tool_use_id: "the call's id", ...(point === "after-call" ? { tool_response: "What the tool answered, as text." } : {}),
+  }, null, 2);
+}
+
+// A property's type as a schema gives it: its words, a list's items, or the kinds it may be.
+function typeOf(schema) {
+  if (!schema || typeof schema !== "object") return "any";
+  if (Array.isArray(schema.enum)) return schema.enum.map((v) => JSON.stringify(v)).join(" | ");
+  const either = schema.anyOf || schema.oneOf;
+  if (Array.isArray(either)) return either.map(typeOf).join(" | ");
+  const type = Array.isArray(schema.type) ? schema.type.join(" | ") : schema.type || "any";
+  return type === "array" && schema.items ? "array of " + typeOf(schema.items) : type;
+}
 
 /**
  * A hook as its form holds it.
@@ -141,6 +163,41 @@ function ToolPicker({ value, tools, onChange }) {
   );
 }
 
+/**
+ * What a call of a tool looks like to the script: the JSON it reads, each argument, and the schema as the assistant has it.
+ * @param {{ tool: import("../chat/types.js").HookTool, point: string, open: boolean }} props
+ */
+function CallShape({ tool, point, open }) {
+  const schema = tool.parameters || {};
+  const required = new Set(schema.required || []);
+  const args = Object.entries(schema.properties || {});
+  return (
+    <Disclosure summary={"A call of " + toolLabel(tool.name)} aside={<code className="k-assistant-hooks__code">{tool.name}</code>} level={4} defaultOpen={open}>
+      <div className="k-assistant-hooks__shape">
+        <span className="k-assistant-hooks__none">The script reads</span>
+        <pre className="k-assistant-hooks__json" tabIndex={0} aria-label={"What the script reads for " + toolLabel(tool.name)}>{inputOf(point, tool)}</pre>
+        {args.length === 0 ? <span className="k-assistant-hooks__none">This tool takes no arguments.</span> : (
+          <dl className="k-assistant-hooks__args">
+            {args.map(([name, prop]) => (
+              <div key={name}>
+                <dt>
+                  <code className="k-assistant-hooks__code">{name}</code>
+                  <span className="k-assistant-hooks__type">{typeOf(prop)}</span>
+                  {!required.has(name) && <span className="k-assistant-hooks__none">may be absent</span>}
+                </dt>
+                {prop && prop.description && <dd>{prop.description}</dd>}
+              </div>
+            ))}
+          </dl>
+        )}
+        <Disclosure summary="JSON Schema" variant="plain" level={5}>
+          <pre className="k-assistant-hooks__json" tabIndex={0} aria-label={"The schema of " + toolLabel(tool.name)}>{JSON.stringify(schema, null, 2)}</pre>
+        </Disclosure>
+      </div>
+    </Disclosure>
+  );
+}
+
 // What a try came to, in the words of the point it was tried at.
 function Tried({ tried, point }) {
   if (tried.outcome === "broke") {
@@ -199,7 +256,7 @@ function TryIt({ client, draft, onChange, tools, needs, onTried }) {
           options={draft.tools.map((t) => ({ value: t, label: toolLabel(t) }))} />
       )}
       {ofCall && (
-        <Field label={tool ? "A call of " + toolLabel(tool) : "A call"} aside="tool_input">
+        <Field label="Try it on" aside="tool_input">
           <Textarea mono rows={Math.min(8, Math.max(3, call.split("\n").length))} value={call} spellCheck={false} onChange={(e) => onChange({ call: e.target.value })} />
         </Field>
       )}
@@ -279,6 +336,14 @@ function AssistantHookForm({ client, hook, scripts, tools, draft: kept, onDraft,
           <ToolPicker value={draft.tools} tools={tools} onChange={(next) => change({ tools: next })} />
         </Field>
       )}
+      {isScript && draft.point === "before-end" && (
+        <Field group label="The script reads">
+          <pre className="k-assistant-hooks__json" tabIndex={0} aria-label="What the script reads">{inputOf(draft.point)}</pre>
+        </Field>
+      )}
+      {isScript && draft.point !== "before-end" && tools.filter((t) => draft.tools.includes(t.name)).map((t, i) => (
+        <CallShape key={t.name} tool={t} point={draft.point} open={i === 0} />
+      ))}
       {isScript ? (
         <>
           <Field label="Script" aside={draft.script.length.toLocaleString("en-US") + " / " + MAX_SCRIPT.toLocaleString("en-US")}>
@@ -286,7 +351,6 @@ function AssistantHookForm({ client, hook, scripts, tools, draft: kept, onDraft,
               onChange={(e) => change({ script: e.target.value })} />
           </Field>
           <dl className="k-assistant-hooks__ends">
-            <dt>stdin</dt><dd>JSON: {READS[draft.point]}</dd>
             <dt>exit 0</dt><dd>{draft.point === "before-end" ? "the answer stands" : draft.point === "after-call" ? "nothing is added" : "the call runs"}</dd>
             <dt>exit 2</dt><dd>{STOPS[draft.point]}</dd>
             <dt>other</dt><dd>the hook broke: the work stops there, for everyone</dd>

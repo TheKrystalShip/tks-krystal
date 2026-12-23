@@ -16,7 +16,10 @@ const KETCHUP = {
 const BLOCK = { name: "own-2", title: "No installs", description: "", source: "operator", point: "before-call", on: true, does: "refuse", tools: ["install_server"], text: "Use the catalog." };
 const LIST = {
   hooks: [CHECK, KETCHUP, BLOCK], scripts: true,
-  tools: [{ name: "install_server", sample: "{}" }, { name: "remove_server", sample: "{\n  \"server\": \"example\"\n}" }],
+  tools: [{ name: "install_server", sample: "{}" }, {
+    name: "remove_server", sample: "{\n  \"server\": \"example\"\n}", description: "Removes a server.",
+    parameters: { type: "object", required: ["server"], properties: { server: { type: "string", description: "The server." }, mode: { enum: ["keep", "drop"] } } },
+  }],
 };
 
 function clientOf(extra = {}, list = LIST) {
@@ -83,6 +86,21 @@ describe("the hooks page", () => {
 
     fireEvent.change(screen.getByLabelText(/^Script/), { target: { value: "exit 1" } });
     await waitFor(() => expect(screen.queryByText("Nothing was done.")).toBeNull());
+  });
+
+  it("shows what the script reads for a call, each argument and the schema", async () => {
+    render(<Page client={clientOf()} start={{ page: "form", name: "own-1" }} />);
+    const reads = JSON.parse((await screen.findByLabelText("What the script reads for Remove server")).textContent);
+    expect(reads).toMatchObject({ hook_event_name: "PreToolUse", tool_name: "remove_server", tool_input: { server: "example" } });
+    expect(screen.getByText("The server.")).toBeTruthy();
+    expect(screen.getByText('"keep" | "drop"').parentElement.textContent).toContain("may be absent");
+
+    fireEvent.click(screen.getByRole("radio", { name: "After a tool" }));
+    expect(screen.getByLabelText("What the script reads for Remove server").textContent).toContain("tool_response");
+    fireEvent.click(screen.getByRole("radio", { name: "Before it answers" }));
+    expect(screen.getByLabelText("What the script reads").textContent).toContain("last_assistant_message");
+    fireEvent.click(screen.getByRole("radio", { name: "Block" }));
+    expect(screen.queryByLabelText(/What the script reads/)).toBeNull();
   });
 
   it("says that a script broke when it was tried", async () => {

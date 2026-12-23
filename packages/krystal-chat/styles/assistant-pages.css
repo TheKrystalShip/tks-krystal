@@ -715,6 +715,59 @@ button.k-assistant-memory-editor__pic {
   color: var(--fg-3);
 }
 
+/* What a call looks like to a script: the JSON whole, then each argument. */
+.k-assistant-hooks__shape {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.k-assistant-hooks__json {
+  margin: 0;
+  max-height: 320px;
+  padding: 10px 12px;
+  overflow: auto;
+  background: var(--surface-0);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-1);
+}
+
+.k-assistant-hooks__args {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.k-assistant-hooks__args dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.k-assistant-hooks__args dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.k-assistant-hooks__code,
+.k-assistant-hooks__type {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
+.k-assistant-hooks__type {
+  color: var(--fg-3);
+}
+
 /* What each way a script can end does, read as a table of two columns. */
 .k-assistant-hooks__ends {
   display: grid;
