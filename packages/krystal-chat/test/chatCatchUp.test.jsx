@@ -69,6 +69,44 @@ async function listed() {
   return within(await screen.findByRole("menu", { name: "Chat history" }));
 }
 
+describe("a conversation opened by its id in a browser that has never listed it", () => {
+  const props = (c) => ({ docked: true, assistantHost: { id: "a", name: "Assistant" }, clientFor: () => c, authed: true, focus: { conversationId: "c2", nonce: 1 } });
+
+  it("shows what was said once the list has it", async () => {
+    const srv = server();
+    srv.turns.c2 = [["is factorio up", "Factorio is up."]];
+    const c = client(srv, [open]);
+    render(<Chat {...props(c)} user={{ userId: "p" }} />);
+
+    expect(await screen.findByText("Factorio is up.")).toBeTruthy();
+  });
+
+  it("is still the one opened when the chat learns who the person is after it", async () => {
+    const srv = server();
+    srv.turns.c2 = [["is factorio up", "Factorio is up."]];
+    const c = client(srv, [open]);
+    const { rerender } = render(<Chat {...props(c)} user={null} authed={false} />);
+
+    rerender(<Chat {...props(c)} user={{ userId: "p" }} />);
+
+    expect(await screen.findByText("Factorio is up.")).toBeTruthy();
+  });
+
+  it("gives way to the conversation the person turns to", async () => {
+    const srv = server();
+    srv.turns.c2 = [["is factorio up", "Factorio is up."]];
+    const c = client(srv, [open]);
+    const { rerender } = render(<Chat {...props(c)} user={{ userId: "p" }} />);
+    await screen.findByText("Factorio is up.");
+
+    fireEvent.click((await listed()).getByText("Servers"));
+    expect(await screen.findByText("Up.")).toBeTruthy();
+    rerender(<Chat {...props(c)} user={{ userId: "p", name: "Pat" }} />);
+
+    expect(screen.queryByText("Factorio is up.")).toBeNull();
+  });
+});
+
 describe("a chat that comes back after its tab slept", () => {
   it("shows the turn that ended on the open conversation, and marks the others in the list", async () => {
     const srv = server();

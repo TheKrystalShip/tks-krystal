@@ -482,7 +482,8 @@ function Chat({
     const loaded = loadConversations(storageKey);
     setHeldKey(storageKey);
     setConvos(loaded);
-    setActiveId(loaded[0]?.id || null);
+    // A conversation the site asked to open before the chat knew the person is still the one to open.
+    if (heldKey !== null || !focus || !focus.conversationId || activeId !== focus.conversationId) setActiveId(loaded[0]?.id || null);
   }
   const [input, setInput]       = React.useState("");
   const [busy, setBusy]         = React.useState(false);
@@ -537,6 +538,9 @@ function Chat({
   // grew somewhere else. Read as a scalar so the detail effect can depend on it without depending on
   // the whole conversation list.
   const activeStale = !!(active && active.stale);
+  // Whether the list holds the open conversation: one opened by its id may be in no list this browser has read yet, and
+  // is read when it is.
+  const activeListed = !!active;
 
   // Reflect what the assistant answered, and say so in the transcript. The assistant's `state` is what lands —
   // a toggle asked for is not a toggle granted, and showing the asked-for value would report a
@@ -1317,8 +1321,8 @@ function Chat({
       },
       () => {});
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (in deps); convos is intentionally excluded (depping it would refetch on every streamed message) in favour of the two scalars read off the open one
-  }, [activeId, assistantHost && assistantHost.id, assistantAuthed, activeStale, busy]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (in deps); convos is intentionally excluded (depping it would refetch on every streamed message) in favour of the scalars read off the open one
+  }, [activeId, assistantHost && assistantHost.id, assistantAuthed, activeListed, activeStale, busy]);
 
   // ===== Review mode =====
   // Replaying someone ELSE's conversation, read-only. The review transcript DTO is deliberately the

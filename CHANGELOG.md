@@ -1,5 +1,11 @@
 # Changelog
 
+## [30.4.2]
+
+### Fixed
+- **A conversation opened by its id shows what was said in it** in a browser that has never listed it, as when a notification opens it on a new device. It stood
+  empty when it was opened before the list of conversations had arrived, or before the site knew who the person was.
+
 ## [30.4.1]
 
 ### Fixed
