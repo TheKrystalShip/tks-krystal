@@ -1,6 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [30.2.0]
+
+### Added
+- **The agent's hooks, for the host's operators.** Options offers Hooks to whoever the assistant answers `GET /hooks` for: its own checks with a switch
+  each, and the hooks added here, a script, a block or a reminder, written, tried, changed, switched and removed. What is written and not saved is kept
+  while the chat stands. The assistant client has `hooks`, `switchHook`, `writeHook`, `removeHook` and `tryHook`.
+- **A conversation says what a hook did**, to everyone: the call it stopped, and the answer it had written again with the check that asked, which the folded
+  Activity line says as well.
+- **An answer a broken hook cut off says what was left undone.** An operator reads why, opens the hook from there and is led back once it is saved. The
+  Options button is marked while one is broken.
+
+### Changed
+- A call a hook stopped is counted as stopped, not as failed.
 
 ### Fixed
 - **The Activity line shows the whole of its letters.** "Used the knowledge" lost the tail of its g, as the line was only as

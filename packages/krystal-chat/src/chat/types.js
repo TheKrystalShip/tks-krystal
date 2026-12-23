@@ -34,14 +34,14 @@ export {};
  * @property {string[]} [told] on a sub-agent's report, what the person wrote to the sub-agent since its last report, each message as they wrote it
  */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
-/** @typedef {{ type: "text.reset", seq?: number }} TextResetFrame */
+/** @typedef {{ type: "text.reset", seq?: number, hook?: HookAnswer }} TextResetFrame */
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
 /** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
 /** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame */
 /** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
-/** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean, allowedHere?: boolean }} ToolResultFrame `allowedHere` marks a call the conversation's own rules let run without asking. */
+/** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean, allowedHere?: boolean, hook?: HookAnswer }} ToolResultFrame `hook` is what stopped a call that never ran; `allowedHere` marks a call the conversation's own rules let run without asking. */
 /** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
 /** @typedef {{ type: "tool.confirmation", seq?: number, callId?: string | number, tool?: string, confirmation: Confirmation }} ToolConfirmationFrame */
 /** @typedef {{ type: "question", seq?: number, callId?: string | number, questions: Question[] }} QuestionFrame */
@@ -54,7 +54,7 @@ export {};
 /** @typedef {{ type: "image.kept" | "image.discarded", seq?: number, imageId: string, conversationId: string }} ImageDecidedFrame */
 /** @typedef {ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame} ImageCourseFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
-/** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled" | "interrupted", message: string }} TurnErrorFrame */
+/** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled" | "interrupted", message: string, hook?: HookBreak }} TurnErrorFrame */
 /** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number, outcome?: "ok" | "capHit" | "empty" }} TurnFinalFrame `outcome` is `capHit` when the loop guard or the step limit ended the turn. */
 
 /**
@@ -82,6 +82,7 @@ export {};
 /** @typedef {{ type: "turn.resumed", seq?: number, after: number }} TurnResumedFrame The turn picks up where a restart of the assistant left it. */
 /** @typedef {{ type: "memory.used", seq?: number, entries: MemoryUse[] }} MemoryUsedFrame The saved entries the harness put beside the person's message, best match first, sent once before the answer. */
 /** @typedef {{ gate: "todo", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
+/** @typedef {{ title: string, after: number }} RewriteNote An answer a check took back and had written again, after `after` of its calls. */
 /** @typedef {{ after: number }} ResumeNote The answer picking up after a restart of the assistant, after `after` of its calls. */
 
 /**
@@ -204,6 +205,51 @@ export {};
  * @property {number} [standing] for a tool that makes standing work, how much of it stands, everyone's
  */
 /**
+ * What a hook answered in a turn, on the frame of what it stopped and in the history.
+ * @typedef {object} HookAnswer
+ * @property {string} hook
+ * @property {string} title the hook as a person reads it
+ * @property {"before-call" | "after-call" | "before-end"} point
+ * @property {"held" | "refused" | "noted" | "continued" | "taken-back" | "amended" | "broke"} answer
+ * @property {string} [tool]
+ * @property {string} [callId]
+ * @property {number} [after] at the turn's end, how many of its calls had answered
+ * @property {string} [at]
+ */
+/**
+ * A hook that broke and stopped a turn.
+ * @typedef {object} HookBreak
+ * @property {string} hook
+ * @property {string} title
+ * @property {string} point
+ * @property {string} [tool] the tool of the call it was asked about
+ * @property {string} [reason] what went wrong, in the operators' list alone
+ * @property {string} [at]
+ */
+/**
+ * One of the agent's hooks, as its operators manage it.
+ * @typedef {object} HookInfo
+ * @property {string} name
+ * @property {string} title
+ * @property {string} description what it does; empty on one an operator wrote
+ * @property {"assistant" | "operator"} source the assistant's own check, or one an operator wrote
+ * @property {string} point
+ * @property {boolean} on
+ * @property {string} [by] the subject of the operator who switched or wrote it last
+ * @property {string} [at]
+ * @property {"hold" | "refuse" | "note" | "script"} [does]
+ * @property {string[]} [tools]
+ * @property {string} [text]
+ * @property {string} [script]
+ * @property {number} [timeoutSeconds]
+ * @property {HookBreak} [broken] how it broke last, while it has not run since
+ */
+/** @typedef {{ name: string, sample: string }} HookTool A tool a hook may be for, with arguments of the shape it takes, as JSON text. */
+/** @typedef {{ hooks: HookInfo[], scripts: boolean, tools: HookTool[] }} HookList `scripts` says whether the assistant's host runs scripts. */
+/** @typedef {{ title: string, does: string, tools: string[], text?: string, point?: string, script?: string, timeoutSeconds?: number }} HookWrite */
+/** @typedef {{ hook: HookWrite, tool?: string, arguments?: string, text?: string }} HookTry A hook asked about a call or an answer that never happened. */
+/** @typedef {{ outcome: "passed" | "spoke" | "broke", reads?: string, reason?: string, durationMs?: number }} HookTried `reads` is what the assistant would read, whole. */
+/**
  * What the chat reads of a sub-agent (wire contract §4.2): a child conversation of the same agent. `prompt` and
  * `parentTitle` are on the sub-agent's own history only; `asked` is on the card of a follow-up call only.
  * @typedef {object} SubagentInfo
@@ -321,6 +367,7 @@ export {};
  * @property {boolean} [isError]
  * @property {StoredConfirmation} [confirmation]
  * @property {StoredPermission} [permission] what the call asked the person, and how they answered
+ * @property {HookAnswer} [hook] the hook that stopped the call, which never ran
  * @property {Resolution} [resolution]
  * @property {Question[]} [questions] what a tool of the agent's server put to the person, drawn as questions beside the turn
  */
@@ -411,6 +458,7 @@ export {};
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {{ gate: "todo", open?: string[], after?: number, at?: string }[]} [gates] the times a stop gate sent the reply back
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
+ * @property {HookAnswer[]} [hooks] what the agent's hooks answered during the turn
  * @property {MemoryUse[]} [memories] the saved entries the harness put beside the message
  * @property {boolean} [unattended] a turn nobody started, such as a monitor's wake
  * @property {boolean} [silent] an unattended turn that replied `[SILENT]`: it had nothing to tell the person
@@ -1076,6 +1124,7 @@ export {};
  * @property {number} [startedAt] when a running call began, epoch ms, for its timer
  * @property {TodoItem[]} [todos] the whole todo list a finished `todowrite` call left; an empty one cleared it
  * @property {boolean} [allowedHere] the conversation's own rules let the call run without asking
+ * @property {{ title: string, held: boolean }} [hook] the hook that stopped the call, which never ran; held, it was there to be read, and a next call goes through
  * @property {SubagentCall} [subagent] on a `subagent` call, what it asked and the sub-agent it started
  */
 
@@ -1239,6 +1288,8 @@ export {};
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
+ * @property {RewriteNote[]} [rewrites] the times a check had the answer written again
+ * @property {HookBreak} [brokenBy] on an answer cut off by a hook that broke, which one and why
  * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
  * @property {MemoryUse[]} [memoryUses] the saved entries the harness put beside the message the answer is to
  * @property {boolean} [unattended] an answer nobody started, such as a monitor's wake
@@ -1553,6 +1604,11 @@ export {};
  * @property {(monitorId: string) => Promise<null>} [stopMonitor] stops a standing monitor; refused 404 when none stands
  * @property {(opts?: CallOptions) => Promise<ToolSwitchInfo[]>} [toolSwitches] every tool the agent's model may be offered, with its switch; refused 403 for anyone but the host's operators
  * @property {(name: string, on: boolean) => Promise<ToolSwitchInfo[]>} [switchTool] switches one tool for every person of the agent, answered with the whole list
+ * @property {(opts?: CallOptions) => Promise<HookList>} [hooks] the agent's hooks; refused 403 for anyone but the host's operators
+ * @property {(name: string, on: boolean) => Promise<HookList>} [switchHook] switches one for every person of the agent
+ * @property {(hook: HookWrite, name?: string) => Promise<HookList>} [writeHook] writes a hook, or the one of that name again
+ * @property {(name: string) => Promise<HookList>} [removeHook] removes one an operator wrote
+ * @property {(trial: HookTry) => Promise<HookTried>} [tryHook] tries a hook as it stands in the form, keeping nothing; a script does run
  * @property {(id: string, turnId: number, body: FeedbackBody) => Promise<null>} feedback
  * @property {(opts?: CallOptions) => Promise<CommandInfo[]>} commands
  * @property {(name: string, body?: { conversationId?: string, argument?: string }) => Promise<CommandResult>} runCommand sent once

@@ -20,7 +20,7 @@
 
 import React from "react";
 
-import { Button, Pill } from "@thekrystalship/krystal";
+import { Button, Notice, Pill } from "@thekrystalship/krystal";
 import { SelectionToolbar } from "@thekrystalship/krystal";
 import { IconButton } from "@thekrystalship/krystal";
 import { Icon } from "@thekrystalship/krystal";
@@ -35,6 +35,7 @@ import { ChatWakeSource } from "./ChatWakeSource.jsx";
 import { ChatMonitorCard } from "./ChatMonitors.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./moments.js";
+import { toolLabel } from "./conversation.js";
 import { isSilentReply } from "./silent.js";
 import { starterWords } from "./wakes.js";
 
@@ -166,9 +167,26 @@ function AnswerWithSteers({ answer, steers, onTap, fade }) {
 // How an answer that did not simply finish ended, as one closing line: the person stopped it, a call nobody answered
 // cut it off (which offers to continue it), it stopped part-way (which offers to resume it) or it stopped itself (the
 // loop guard or its step limit), which offers to carry on.
-function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
+function TurnEnd({ msg, onContinue, onResume, onCarryOn, hooks }) {
   if (msg.ended === "stopped") {
     return <div className="k-chat-turn__end"><Icon name="square" size={12} strokeWidth={2} /><span>You stopped it</span></div>;
+  }
+  // A hook that broke stopped the work: what was left undone, why for the people who can mend it, and the way on.
+  if (msg.brokenBy) {
+    const { point, tool, title } = msg.brokenBy;
+    return (
+      <Notice tone="warn" className="k-chat-turn__broke"
+        title={point === "before-call" ? toolLabel(tool) + " was not run" : point === "after-call" ? "Stopped after " + toolLabel(tool) : "This answer is not checked"}
+        action={(hooks || onContinue) && (
+          <>
+            {hooks && <Button variant="ghost" size="xs" onClick={() => hooks.onOpen(msg.brokenBy.hook)}>Open the hook</Button>}
+            {onContinue && <Button variant="outline" size="xs" onClick={onContinue}>Continue</Button>}
+          </>
+        )}>
+        {hooks ? "“" + title + "” broke" + (hooks.reasonOf(msg.brokenBy.hook) ? ": " + hooks.reasonOf(msg.brokenBy.hook) : ".")
+          : "A check of the assistant broke. Its operators can mend it."}
+      </Notice>
+    );
   }
   if (msg.ended === "cutoff") {
     return (
@@ -200,7 +218,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -247,7 +265,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
         </div>
       )}
       {finished && remember && <SelectedWords within={words} msg={msg} remember={remember} />}
-      {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} />}
+      {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} />}
       {msg.heldUntil != null && !msg.live && (
         <div className="k-chat-turn__end">
           <Icon name="moon" size={12} strokeWidth={2} />
@@ -317,6 +335,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {boolean} [props.reading] The answer is being read aloud now: its button reads Stop.
  * @param {boolean} [props.readFailed] The last reading of the answer could not be played: the button says so.
  * @param {boolean} [props.rows] Draws the row of actions under a message and under a finished answer; `true` by default.
+ * @param {{ onOpen: (hook: string) => void, reasonOf: (hook: string) => string }} [props.hooks] Opens a hook that broke and says why it did; given to the host's operators alone.
  * @param {() => void} [props.onContinue] Continues an answer that was cut off, as a turn with no prompt; without it the closing line offers nothing.
  * @param {() => void} [props.onResume] Resumes an answer that stopped part-way, as the same turn; without it the closing line offers nothing.
  * @param {() => void} [props.onCarryOn] Asks the assistant to carry on after an answer that stopped itself; without it the closing line offers nothing.
@@ -326,7 +345,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
@@ -335,7 +354,7 @@ function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = tru
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
       renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} monitors={monitors} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
-      onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
+      onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
       onOpenMemory={onOpenMemory} remember={remember} />
   );
 }

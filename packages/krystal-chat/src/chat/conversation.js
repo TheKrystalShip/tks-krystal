@@ -397,15 +397,16 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
  * A row settled by its call's result: done, failed, or refused before it ran. `allowedHere` marks a call the
  * conversation's own rules let run without asking.
  * @param {import("./types.js").ToolRow} row
- * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number, result?: any, allowedHere?: boolean }} result
+ * @param {{ summary?: string, outcome?: string, isError?: boolean, refused?: boolean, durationMs?: number, result?: any, allowedHere?: boolean, hook?: import("./types.js").HookAnswer }} result
  * @returns {import("./types.js").ToolRow}
  */
-function settleRow(row, { summary, outcome, isError, refused, durationMs, result, allowedHere }) {
+function settleRow(row, { summary, outcome, isError, refused, durationMs, result, allowedHere, hook }) {
   /** @type {import("./types.js").ToolRow} */
-  const settled = { ...row, state: refused ? "refused" : isError ? "failed" : "done", summary: summary || "" };
+  const settled = { ...row, state: refused || hook ? "refused" : isError ? "failed" : "done", summary: summary || "" };
   // The structured result as the tool returned it: a product's card is drawn from it, and the row shows it raw.
   if (result != null) settled.card = result;
   if (allowedHere) settled.allowedHere = true;
+  if (hook) settled.hook = { title: hook.title, held: hook.answer === "held" };
   if (outcome) settled.outcome = outcome;
   if (durationMs > 0) settled.durationMs = durationMs;
   // The todo tool's result is the whole list as the call left it; a call that failed left none.
@@ -419,12 +420,12 @@ function settleRow(row, { summary, outcome, isError, refused, durationMs, result
 /**
  * What a `tool.success` or `tool.failed` frame settles a row with: the words the model read, the card, how it ended.
  * @param {import("./types.js").ToolResultFrame} ev
- * @returns {{ id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError: boolean, refused: boolean, allowedHere: boolean }}
+ * @returns {{ id: string | number, tool: string, summary: string, outcome?: string, result?: any, durationMs?: number, isError: boolean, refused: boolean, allowedHere: boolean, hook?: import("./types.js").HookAnswer }}
  */
 function settledBy(ev) {
   return {
     id: ev.callId, tool: ev.tool, summary: ev.text || "", outcome: ev.outcome, result: ev.card, durationMs: ev.durationMs,
-    isError: ev.type === "tool.failed", refused: ev.refused === true, allowedHere: ev.allowedHere === true,
+    isError: ev.type === "tool.failed", refused: ev.refused === true, allowedHere: ev.allowedHere === true, hook: ev.hook,
   };
 }
 
@@ -648,7 +649,10 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       break;
     case "text.reset":
       // The reply failed its review and is being written again: what it said so far is taken back.
-      msgs[lastIdx] = { ...withoutCompacting(bubble), content: "" };
+      msgs[lastIdx] = {
+        ...withoutCompacting(bubble), content: "",
+        ...(ev.hook && ev.hook.title ? { rewrites: (bubble.rewrites || []).concat({ title: ev.hook.title, after: (bubble.tools || []).length }) } : {}),
+      };
       break;
     case "thinking.delta":
       msgs[lastIdx] = { ...withoutCompacting(bubble), thinking: (bubble.thinking || "") + (ev.text || "") };
@@ -782,7 +786,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       const ended = ev.code === "cancelled"
         ? { ...base, ended: "stopped", endedAt: Date.now() }
         : ev.code === "interrupted"
-          ? { ...base, ended: "cutoff", errorText: ev.message || "", endedAt: Date.now() }
+          ? { ...base, ended: "cutoff", errorText: ev.message || "", endedAt: Date.now(), ...(ev.hook ? { brokenBy: ev.hook } : {}) }
           : { ...base, error: true, errorText: ev.message || "The assistant failed.", endedAt: Date.now() };
       msgs[lastIdx] = promotePendingCards(ended);
       break;
@@ -1075,6 +1079,11 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     }
     const gates = Array.isArray(t.gates) ? t.gates.filter(g => g.gate === "todo") : [];
     if (gates.length) bubble.gates = gates.map(g => ({ gate: g.gate, open: g.open || [], after: g.after || 0 }));
+    const answered = Array.isArray(t.hooks) ? t.hooks : [];
+    const again = answered.filter(h => h.answer === "taken-back");
+    if (again.length) bubble.rewrites = again.map(h => ({ title: h.title, after: h.after || 0 }));
+    const broke = t.outcome === "interrupted" ? answered.find(h => h.answer === "broke") : undefined;
+    if (broke) bubble.brokenBy = broke;
     if (Array.isArray(t.resumes) && t.resumes.length) bubble.resumes = t.resumes.map(r => ({ after: r.after || 0 }));
     const beside = memoryUses(t.memories);
     if (beside.length) bubble.memoryUses = beside;
@@ -1089,7 +1098,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const used = calls.filter(tl => tl && tl.tool !== ASK_QUESTION);
     /** @type {import("./types.js").ToolRow[]} */
     const tools = used.map((tl, ti) => settleRow(toolRow("h" + ei + "_" + ti, tl),
-      { ...tl, result: tl.card || tl.result, allowedHere: !!(tl.permission && tl.permission.reply === "here") }));
+      { ...tl, result: tl.card || tl.result, allowedHere: !!(tl.permission && tl.permission.reply === "here"),
+        hook: tl.hook }));
     if (tools.length) bubble.tools = tools;
     const pictures = used
       .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))

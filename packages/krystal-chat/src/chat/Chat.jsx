@@ -39,6 +39,7 @@ import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantKnowledge } from "../assistant/AssistantKnowledge.jsx";
+import { AssistantHooks } from "../assistant/AssistantHooks.jsx";
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
 import { keptDrafts, knowledgeBack } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
@@ -235,18 +236,18 @@ function useWatchedInbox(inbox) {
 // told the person, the host's models and the agent's knowledge for the people who run the host (with how many are unread, and a dot on the button while any are), and deleting the
 // open conversation. Deleting asks twice: the second press is on the same row, which now says what it is
 // about to do. Each entry is drawn only when there is something for it to do.
-function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMonitors, onNotifications, unread = 0, onModels, onKnowledge, onDelete }) {
+function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMonitors, onNotifications, unread = 0, onModels, onKnowledge, onHooks, brokenHooks = 0, onDelete }) {
   const [open, setOpen] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => { if (!open) setArmed(false); }, [open]);
-  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onMonitors && !onNotifications && !onModels && !onKnowledge && !onDelete) return null;
+  if (!onMemory && !onAbout && !onSkills && !onTools && !onPermissions && !onMonitors && !onNotifications && !onModels && !onKnowledge && !onHooks && !onDelete) return null;
   return (
     <>
       <span className="k-chat-options">
-        <IconButton ref={ref} icon="ellipsis" label={unread > 0 ? "Options, " + unread + " unread" : "Options"} variant="ghost" size="sm"
+        <IconButton ref={ref} icon="ellipsis" label={"Options" + (unread > 0 ? ", " + unread + " unread" : "") + (brokenHooks > 0 ? ", " + brokenHooks + (brokenHooks === 1 ? " hook" : " hooks") + " broke" : "")} variant="ghost" size="sm"
           aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} />
-        {unread > 0 && <span className="k-chat-options__dot" aria-hidden="true" />}
+        {(unread > 0 || brokenHooks > 0) && <span className={"k-chat-options__dot" + (brokenHooks > 0 ? " k-chat-options__dot--broke" : "")} aria-hidden="true" />}
       </span>
       <ChatMenu open={open} setOpen={setOpen} anchorRef={ref} label="Options">
         {onMemory && (
@@ -293,7 +294,7 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
           </Button>
         )}
         {/* The host's models and the agent's knowledge come last, after a divider: they are about the host rather than the person. */}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications) && (onModels || onKnowledge) && <div className="k-chat-menu__sep" role="separator" />}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications) && (onModels || onKnowledge || onHooks) && <div className="k-chat-menu__sep" role="separator" />}
         {onModels && (
           <Button variant="ghost" size="sm" wide icon="cpu" role="menuitem" className="k-chat-menu__item"
             onClick={() => { setOpen(false); onModels(); }}>
@@ -308,7 +309,14 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
             <Pill size="sm" className="k-chat-menu__tag">Operators</Pill>
           </Button>
         )}
-        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications || onModels || onKnowledge) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
+        {onHooks && (
+          <Button variant="ghost" size="sm" wide icon="code" role="menuitem" className="k-chat-menu__item"
+            onClick={() => { setOpen(false); onHooks(); }}>
+            Hooks
+            <Pill size="sm" tone={brokenHooks > 0 ? "danger" : "neutral"} className="k-chat-menu__tag">{brokenHooks > 0 ? brokenHooks + " broke" : "Operators"}</Pill>
+          </Button>
+        )}
+        {(onMemory || onAbout || onSkills || onTools || onPermissions || onMonitors || onNotifications || onModels || onKnowledge || onHooks) && onDelete && <div className="k-chat-menu__sep" role="separator" />}
         {onDelete && (
           <Button variant={armed ? "danger" : "ghost"} size="sm" wide icon="trash-2" role="menuitem"
             className="k-chat-menu__item k-chat-menu__item--danger"
@@ -2648,7 +2656,7 @@ function Chat({
   // the conversation names — `{ view: "knowledge", agent, know }` for the agent's knowledge, `agent` the one opened
   // from All agents (null for the site's own) and `know` the page that stands open (see AssistantKnowledge) —
   // `{ view: "skills" }` for what it knows how to do, or `{ view: "tools" }` for
-  // what it can use, or `{ view: "notifications", settings }` for what it has told the person — `settings`
+  // what it can use, or `{ view: "hooks", page, name, title }` for the agent's hooks (see AssistantHooks), or `{ view: "notifications", settings }` for what it has told the person — `settings`
   // true for the switches in place of the list. Opening a
   // conversation, or turning to another assistant, leaves it.
   const [panel, setPanel] = React.useState(null);
@@ -2724,6 +2732,30 @@ function Chat({
     return () => { live = false; };
   }, [panelClient]);
   const openModels = offersModels ? () => setPanel({ view: "models" }) : null;
+
+  // The agent's hooks are offered to whoever the assistant answers `GET /hooks` for: the people who run the host. A refusal
+  // (403 for everyone else) or a client without the call offers nothing. Read again when one stops a turn, so the menu says so.
+  const [hooksSeen, setHooksSeen] = React.useState(/** @type {import("./types.js").HookInfo[] | null} */ (null));
+  const takeHooks = React.useCallback((list) => setHooksSeen(list.hooks), []);
+  const brokenHooks = (hooksSeen || []).filter(h => h.on && h.broken).length;
+  const hookDrafts = React.useRef({});
+  const lastBroke = active && active.messages.length ? active.messages[active.messages.length - 1].brokenBy : undefined;
+  React.useEffect(() => {
+    if (!panelClient || typeof panelClient.hooks !== "function") { setHooksSeen(null); return undefined; }
+    let live = true;
+    panelClient.hooks().then((list) => { if (live) takeHooks(list); }, () => { if (live) setHooksSeen(null); });
+    return () => { live = false; };
+  }, [panelClient, lastBroke, takeHooks]);
+  const openHooks = hooksSeen ? () => setPanel({ view: "hooks", page: "list" }) : null;
+  // A hook opened from the answer it broke leads back to that conversation, saved or not; one opened from the list, to the list.
+  const moveHooks = React.useCallback((view) => setPanel(prev => (prev && prev.fromAnswer && view.page === "list" ? null : { view: "hooks", ...view })), []);
+  const brokenHere = hooksSeen ? {
+    onOpen: (name) => {
+      const hook = hooksSeen.find(h => h.name === name);
+      setPanel(hook && hook.source === "operator" ? { view: "hooks", page: "form", name, title: hook.title, fromAnswer: true } : { view: "hooks", page: "list" });
+    },
+    reasonOf: (name) => { const hook = hooksSeen.find(h => h.name === name); return hook && hook.broken ? hook.broken.reason : ""; },
+  } : undefined;
 
   // The agent's knowledge is offered to whoever the assistant answers `GET /knowledge` for: the people who run the host.
   // A refusal (403 for everyone else) or a client without the call offers nothing.
@@ -2829,6 +2861,7 @@ function Chat({
     : panel.view === "monitors" ? "Monitors"
     : panel.view === "notifications" ? (panel.settings ? "Notification settings" : "Notifications")
     : panel.view === "models" ? "Models"
+    : panel.view === "hooks" ? (panel.page === "list" ? "Hooks" : panel.title || "Write a hook")
     : panel.view === "knowledge" ? "Knowledge"
       : !panel.editing ? "Memory"
         : memoryTitle(panel.editing.memory || null);
@@ -3068,6 +3101,7 @@ function Chat({
           {panel ? (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
               onClick={() => setPanel(panel.view === "knowledge" ? backFromKnowledge(panel)
+                : panel.view === "hooks" && panel.page === "form" ? (panel.fromAnswer ? null : { view: "hooks", page: "list" })
                 : panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
           ) : !empty && childOf ? (
@@ -3116,7 +3150,7 @@ function Chat({
             {!panel && (
               <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
                 onMonitors={openMonitors}
-                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels} onKnowledge={openKnowledge}
+                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels} onKnowledge={openKnowledge} onHooks={openHooks} brokenHooks={brokenHooks}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
             {docked && !asPage && showPin && (
@@ -3160,6 +3194,9 @@ function Chat({
             ) : panel.view === "models" ? (
               <AssistantModels client={panelClient}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so its models can’t be read until it’s back.</Notice>} />
+            ) : panel.view === "hooks" ? (
+              <AssistantHooks client={panelClient} view={{ page: panel.page, name: panel.name }} onView={moveHooks} drafts={hookDrafts} onList={takeHooks}
+                unavailable={<Notice tone="warn">The assistant can’t be reached, so its hooks can’t be read until it’s back.</Notice>} />
             ) : panel.view === "knowledge" ? (
               <AssistantKnowledge client={panelClient} view={{ agent: panel.agent, know: panel.know }} onView={moveKnowledge}
                 onChanged={refreshKnowledge} BodyEditor={MemoryBodyEditor}
@@ -3204,7 +3241,7 @@ function Chat({
               readingIndex={readAloud.reading} readFailedIndex={readAloud.failed}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
-              onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} onSignIn={onSignIn}
+              onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} hooks={brokenHere} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
               unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} />
           )}

@@ -97,8 +97,9 @@ function usedWords(memories) {
 }
 
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
-// kind, how many failed, and the edits it made with their lines.
-function summarize(thought, tools, changes, memories) {
+// kind, how many failed, how many a hook stopped, the last check that had the answer written again, and the edits it made with
+// their lines.
+function summarize(thought, tools, changes, memories, rewrites) {
   const parts = [];
   // The entries put beside the message came before anything the model did.
   if (memories.length) parts.push(usedWords(memories));
@@ -125,11 +126,13 @@ function summarize(thought, tools, changes, memories) {
   if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
   if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
   if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
-  const failed = tools.filter((t) => t.state === "failed" || t.state === "refused").length;
+  const failed = tools.filter((t) => !t.hook && (t.state === "failed" || t.state === "refused")).length;
+  const stopped = tools.filter((t) => t.hook && !t.hook.held).length;
+  const again = rewrites.length ? rewrites[rewrites.length - 1].title : null;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   // Memory alone says how many entries it was.
   if (parts.length === 1 && memories.length && !made) parts.push(memories.every((m) => m.knowledge) ? plural(memories.length, "section", "sections") : plural(memories.length, "entry", "entries"));
-  return { words: parts.join(" · "), failed, edits: made };
+  return { words: parts.join(" · "), failed, stopped, again, edits: made };
 }
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
@@ -197,6 +200,7 @@ function RowMark({ row, standing }) {
   if (standing === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (standing) return <Icon name="pen-line" size={11} strokeWidth={2.2} />;
   if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
+  if (row.hook && row.hook.held) return <Icon name="circle-pause" size={11} strokeWidth={2.2} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
   if (row.subagent) return <Icon name="git-fork" size={11} strokeWidth={2.2} />;
@@ -282,10 +286,11 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const todos = row.todos && row.todos.length ? row.todos : null;
   const handed = !!row.subagent;
   // A refused sub-agent call says why on its row; a call that went through has nothing more to read.
-  const inline = handed ? (failed && summary ? summary : null)
+  const inline = row.hook ? (row.hook.held ? "reminder: " : "stopped by ") + row.hook.title
+    : handed ? (failed && summary ? summary : null)
     : row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded.
-  const reason = !handed && failed && summary && isShort(summary) ? summary : null;
+  const reason = !row.hook && !handed && failed && summary && isShort(summary) ? summary : null;
   // The product's card for the call's result, which the fold opens to in place of what the model read.
   const card = !pending && !edits.length && !todos && !handed && renderCard ? renderCard(row) : null;
   // The todo list is the call's own text: its list opens in place of what the model read.
@@ -369,22 +374,25 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   );
 }
 
-// A step the harness took in the turn that is no call: a stop gate that sent the reply back over what was still open,
+// A step the harness took in the turn that is no call: a stop gate that sent the reply back over what was still open, a
+// check that had the answer written again,
 // or the turn picking up after a restart of the assistant. It stands after the calls that had answered by then.
 function MarkRow({ mark }) {
   const gate = mark.kind === "gate";
+  const rewrite = mark.kind === "rewrite";
   const open = gate && mark.open && mark.open.length ? mark.open : null;
-  const label = !gate ? "Picked up where it left off after the assistant restarted"
+  const label = rewrite ? "Answer written again" : !gate ? "Picked up where it left off after the assistant restarted"
     : open ? "Went on: " + plural(open.length, "item", "items") + " on its list " + (open.length === 1 ? "was" : "were") + " still open"
     : "Went on: its list was not finished";
   return (
     <li className={"k-chat-activity__row k-chat-activity__row--mark k-is-done"}>
-      <span className="k-chat-activity__mark"><Icon name={gate ? "list-checks" : "rotate-ccw"} size={11} strokeWidth={2} /></span>
+      <span className="k-chat-activity__mark"><Icon name={rewrite ? "undo-2" : gate ? "list-checks" : "rotate-ccw"} size={11} strokeWidth={2} /></span>
       <div className="k-chat-activity__row-body">
         <div className="k-chat-activity__line">
           <span className="k-chat-activity__head">
             <span className="k-chat-activity__label">{label}</span>
             {open && <span className="k-chat-activity__detail"> · {open.join(", ")}</span>}
+            {rewrite && <span className="k-chat-activity__detail"> · {mark.title}</span>}
           </span>
         </div>
       </div>
@@ -392,10 +400,11 @@ function MarkRow({ mark }) {
   );
 }
 
-// The gates and resumes of a turn, each with the number of calls that had answered before it.
+// The gates, rewrites and resumes of a turn, each with the number of calls that had answered before it.
 function marksOf(msg) {
   return [
     ...(msg.gates || []).map((g) => ({ ...g, kind: "gate" })),
+    ...(msg.rewrites || []).map((r) => ({ ...r, kind: "rewrite" })),
     ...(msg.resumes || []).map((r) => ({ ...r, kind: "resume" })),
   ];
 }
@@ -484,7 +493,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
 
   const duration = !work && msg.startedAt && msg.endedAt && msg.endedAt >= msg.startedAt
     ? formatDuration(msg.endedAt - msg.startedAt) : null;
-  const done = work ? null : summarize(thought, tools, changes, memories);
+  const done = work ? null : summarize(thought, tools, changes, memories, msg.rewrites || []);
 
   const lead = work
     ? <Spinner size={12} />
@@ -497,6 +506,8 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
       {work && work.count && <span className="k-chat-activity__aside">· {work.count}</span>}
       {work && work.since && <span className="k-chat-activity__aside">· {formatDuration(Math.max(0, now - work.since))}</span>}
       {done && done.failed > 0 && <span className="k-chat-activity__failed">· {done.failed} failed</span>}
+      {done && done.stopped > 0 && <span className="k-chat-activity__aside">· {done.stopped} stopped</span>}
+      {done && done.again && <span className="k-chat-activity__aside k-chat-activity__aside--again">{(done.words ? "· answer" : "Answer") + " written again: " + done.again}</span>}
       {done && done.edits && (
         <span className="k-chat-activity__aside">
           {(done.words ? "· " : "Made ") + plural(done.edits.count, "edit", "edits") + " "}

@@ -103,6 +103,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {boolean} [props.rows] Draws each message's row of actions; `true` by default.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation a fork marker names; without it the marker is only read.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from the row of the call that made it; without it the row's counts are only read.
+ * @param {{ onOpen: (hook: string) => void, reasonOf: (hook: string) => string }} [props.hooks] Opens a hook that broke an answer and says why it did, for the host's operators.
  * @param {() => void} [props.onContinue] Continues the last answer when it was cut off, as a turn with no prompt.
  * @param {() => void} [props.onResume] Resumes the last answer when it stopped part-way, as the same turn.
  * @param {() => void} [props.onCarryOn] Asks the assistant to carry on, offered under the last answer when it stopped itself.
@@ -121,7 +122,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
-  onContinue, onResume, onCarryOn, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
+  onContinue, onResume, onCarryOn, hooks, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
   remember,
 }) {
   const onRows = changesOnRows(messages);
@@ -176,7 +177,7 @@ function ChatThread({
         onContinue={onContinue && i === lastAnswer && i > lastUser && m.ended === "cutoff" ? onContinue : undefined}
         onResume={onResume && i === lastAnswer && i > lastUser && m.ended === "unfinished" ? onResume : undefined}
         onCarryOn={onCarryOn && i === lastAnswer && i > lastUser && m.ended === "capHit" ? onCarryOn : undefined}
-        onSignIn={onSignIn} />
+        hooks={hooks} onSignIn={onSignIn} />
     );
   };
 

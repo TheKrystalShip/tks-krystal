@@ -201,6 +201,11 @@
   pointer-events: none;
 }
 
+/* A hook that stops everyone's work outranks what is unread. */
+.k-chat-options__dot--broke {
+  background: var(--danger);
+}
+
 .k-chat-menu__count {
   margin-left: auto;
   padding: 0 6px;

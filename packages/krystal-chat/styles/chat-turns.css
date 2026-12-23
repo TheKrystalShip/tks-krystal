@@ -192,6 +192,17 @@
   color: var(--fg-3);
 }
 
+/* What a hook that broke left undone: its buttons go under the words where the two do not fit beside each other. */
+.k-chat-turn__broke {
+  flex-wrap: wrap;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.k-chat-turn__broke > .k-notice__text {
+  flex: 1 1 220px;
+}
+
 .k-chat-turn__end--warn {
   color: var(--warning-fg);
 }
@@ -339,6 +350,16 @@
 .k-chat-activity__aside {
   flex-shrink: 0;
   color: var(--fg-3);
+}
+
+/* It names a check, so where the line is short it is what gives way. */
+.k-chat-activity__aside--again {
+  flex-shrink: 1;
+  min-width: 0;
+  line-height: var(--lh-snug);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .k-chat-activity__list {

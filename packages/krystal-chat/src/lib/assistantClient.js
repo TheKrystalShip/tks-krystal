@@ -604,6 +604,14 @@ function createAssistantClient({ baseUrl, session, agent }) {
     // sent twice, and answers the whole list.
     toolSwitches: (opts) => json("GET", "/tools/switches", null, opts).then(listOf("tools")),
     switchTool: (name, on) => json("PUT", "/tools/switches/" + enc(name), { on }).then(listOf("tools")),
+    // The operators' hooks of the agent: what runs at a fixed point of every turn, for every person of the agent. Refused with
+    // 403 for anyone but the host's operators. Every change answers the whole list. Writing a new one and trying one are sent
+    // once: a second send would write it twice, or run its script again.
+    hooks: (opts) => json("GET", "/hooks", null, opts),
+    switchHook: (name, on) => json("PUT", "/hooks/" + enc(name), { on }),
+    writeHook: (hook, name) => (name ? json("PUT", "/hooks/" + enc(name) + "/text", hook) : jsonOnce("POST", "/hooks", hook)),
+    removeHook: (name) => json("DELETE", "/hooks/" + enc(name)),
+    tryHook: (trial) => jsonOnce("POST", "/hooks/try", trial),
     // What the assistant knows how to do: `[{ name, description }]`, the skills its product registered.
     skills: (opts) => json("GET", "/skills", null, opts).then(listOf("skills")),
     // What the assistant has written down about the caller, and what one memory may weigh. Writing
