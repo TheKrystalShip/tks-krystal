@@ -1,5 +1,10 @@
 # Changelog
 
+## [30.6.0]
+
+### Added
+- **`AssistantSurface` takes `launcher`.** False leaves the floating launcher out, for a page that opens the assistant from a control of its own.
+
 ## [30.5.0]
 
 ### Added

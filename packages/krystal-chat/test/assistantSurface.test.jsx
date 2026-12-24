@@ -13,13 +13,13 @@ function Probe({ frame, mounts }) {
   );
 }
 
-function Site({ options, mounts, onSurface }) {
+function Site({ options, mounts, onSurface, launcher }) {
   const surface = useAssistantSurface({ storageKey: "test:dock", ...options });
   onSurface(surface);
   return (
     <div data-testid="shell" data-push={surface.dockPush}>
       <div data-testid="main">{options.onPage ? <AssistantPageSlot surface={surface} className="site-chat" /> : "a page"}</div>
-      <AssistantSurface surface={surface}
+      <AssistantSurface surface={surface} launcher={launcher}
         renderChat={(frame) => <Probe frame={frame} mounts={mounts} />} />
     </div>
   );
@@ -61,6 +61,18 @@ describe("the assistant surface: where the one chat stands", () => {
     expect(screen.getByRole("button", { name: "Open assistant" })).toBeTruthy();
     expect(screen.queryByTestId("chat")).toBeNull();
     expect(site.mounts.count).toBe(0);
+  });
+
+  it("leaves the launcher out where the page opens the dock itself, and keeps the dock as it stood", () => {
+    const site = mount({}, { launcher: false });
+    expect(screen.queryByRole("button", { name: "Open assistant" })).toBeNull();
+    act(() => site.surface().open());
+    expect(screen.getByTestId("chat").dataset.docked).toBe("true");
+    site.update({}, { launcher: true });
+    expect(screen.queryByRole("button", { name: "Open assistant" })).toBeNull();
+    expect(site.mounts.count).toBe(1);
+    act(() => site.surface().dock.setOpen(false));
+    expect(screen.getByRole("button", { name: "Open assistant" })).toBeTruthy();
   });
 
   it("draws nothing without an assistant", () => {

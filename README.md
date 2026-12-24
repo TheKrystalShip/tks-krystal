@@ -1235,7 +1235,7 @@ askAssistant("A film I half remember", { send: true });          // or send them
 
 `useAssistantSurface` holds the dock's state (`useDock`), which of the dock and the page shows the chat,
 and the pending request; `dockPush` is what the shell pads by. `AssistantSurface` draws the dock, its
-launcher and the one chat, which it moves between the dock, the page's slot and a parking element
+launcher (`launcher={false}` leaves it out, for a page whose own control calls `surface.open`) and the one chat, which it moves between the dock, the page's slot and a parking element
 without mounting it again, so a streaming reply survives navigation; `renderChat` gets the frame props it
 decides (`docked`, `layout`, `framed`, `showPin`, `pinned`, `pinDisabled`, `onTogglePin`, `onClose`, `seed`,
 `handoff`, `onHandoff`) to spread onto `Chat`. `AssistantPageSlot` is the page: the area the chat is drawn

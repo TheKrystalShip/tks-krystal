@@ -217,8 +217,9 @@ function useAssistantSurface({
  * @param {AssistantSurfaceState} props.surface What `useAssistantSurface` returned.
  * @param {(frame: AssistantFrame) => import("react").ReactNode} props.renderChat Draws the site's `Chat`, spreading the frame props the surface decides onto it.
  * @param {string} [props.fabLabel] The launcher's accessible name.
+ * @param {boolean} [props.launcher] False draws no launcher, on a page that has a control of its own calling `surface.open`.
  */
-function AssistantSurface({ surface, renderChat, fabLabel }) {
+function AssistantSurface({ surface, renderChat, fabLabel, launcher = true }) {
   const { dock, docked, online, kept, dockSlot, pageSlot } = surface;
   const [host] = React.useState(() => {
     const el = document.createElement("div");
@@ -242,7 +243,7 @@ function AssistantSurface({ surface, renderChat, fabLabel }) {
           <div ref={surface.setDockSlot} style={{ display: "contents" }} />
         </Dock>
       )}
-      {docked && !dock.open && online && <DockFab onClick={surface.open} label={fabLabel} />}
+      {launcher && docked && !dock.open && online && <DockFab onClick={surface.open} label={fabLabel} />}
       <div ref={parking} hidden />
       {kept && createPortal(
         <React.Suspense fallback={<div className="k-assistant-loading"><Spinner label="Loading" /></div>}>
