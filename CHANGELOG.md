@@ -1,5 +1,12 @@
 # Changelog
 
+## [30.8.0]
+
+### Added
+- **`ReadyList`**, the seats of a room before something begins: who holds each, what they bring, and whether they are ready, in the room, not here, or the
+  seat is open.
+- **`QrCode`**, a text as a QR code a camera reads in every palette, and `qrModules` in `lib/qr` behind it.
+
 ## [30.7.0]
 
 ### Added

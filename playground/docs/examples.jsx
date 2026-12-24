@@ -68,6 +68,8 @@ export const EXAMPLES = {
   pips: fromSection("pips"),
   "tree-list": fromSection("tree-list"),
   "turn-order": fromSection("turn-order"),
+  "ready-list": fromSection("ready-list"),
+  "qr-code": fromSection("qr-code"),
   bands: fromSection("bands"),
   story: fromSection("story"),
   "form-dialog": fromSection("form-dialog"),

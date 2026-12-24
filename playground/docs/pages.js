@@ -172,6 +172,16 @@ export const PAGES = [
     versus: "List for rows with no order and no one acting; Steps to move around a sequence.",
   },
   {
+    id: "ready-list", name: "ReadyList", group: "Labels and data", exports: ["ReadyList"], examples: ["ready-list"],
+    summary: "The seats of a room before something begins: who holds each, what they bring, and whether they are ready, in the room, not here, or the seat is open.",
+    versus: "TurnOrder once someone acts; List for rows that stand for anything but a person's place.",
+  },
+  {
+    id: "qr-code", name: "QrCode", group: "Labels and data", exports: ["QrCode"], examples: ["qr-code"],
+    summary: "A text as a QR code a phone's camera reads, dark on light in every palette.",
+    versus: "CopyField for an address to copy; put what the code holds beside it in words, for whoever cannot scan it.",
+  },
+  {
     id: "tree-list", name: "TreeList", group: "Labels and data", exports: ["TreeList"], examples: ["tree-list"],
     summary: "Records that grow from one another: a line of them on one spine, a branch indented under the record it grew from.",
     versus: "List for records that do not come from one another; Disclosure for detail that opens.",

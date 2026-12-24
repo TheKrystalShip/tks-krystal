@@ -494,6 +494,14 @@ export const BEHAVIOUR = {
       "An entry with no figure shows a dash and says \"Not rolled\" (`labels.unrolled`) to a screen reader. A button for a gauge is named \"name: subOpens\".",
     ],
   },
+  "ready-list": {
+    keys: [["Tab", "Moves between the seats that open and the controls each seat brings"], ["Enter, Space", "With `onOpen` on a seat, opens it"]],
+    semantics: ["A list named by `label`, a seat to an item. Every standing is said in a word of `labels`; the avatar's check and ring only repeat it."],
+  },
+  "qr-code": {
+    keys: [],
+    semantics: ["One `role=\"img\"` named by `label`. What it holds is not spoken: the page says it beside the code."],
+  },
   bands: {
     keys: [["Tab, Enter", "With `onOpen`, each item is a button"]],
     semantics: ["Each band is a region named by its name; `onOpen` receives the item's `id` and the band's key. A dim item is drawn quieter and italic."],

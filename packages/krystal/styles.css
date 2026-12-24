@@ -26,6 +26,8 @@
 @import "./styles/pips.css";
 @import "./styles/tree-list.css";
 @import "./styles/turn-order.css";
+@import "./styles/ready-list.css";
+@import "./styles/qr.css";
 @import "./styles/bands.css";
 @import "./styles/searchfield.css";
 @import "./styles/filters.css";

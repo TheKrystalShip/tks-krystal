@@ -1,0 +1,29 @@
+/* ============================================================================
+   qr.css — <QrCode>: a text as a QR code, dark on light in every palette, as a camera reads it.
+   ============================================================================ */
+@layer krystal.tokens, krystal.base, krystal.components;
+
+@layer krystal.components {
+  .k-qr {
+    display: block;
+    margin-inline: auto;
+    width: 100%;
+    max-width: var(--k-qr-max, 100%);
+    height: auto;
+    border-radius: var(--r-sm);
+  }
+
+  @media (max-width: 480px) {
+    .k-qr {
+      max-width: 100%;
+    }
+  }
+
+  .k-qr__ground {
+    fill: var(--art-fg-white);
+  }
+
+  .k-qr__modules {
+    fill: var(--art-fg-inverse);
+  }
+}
