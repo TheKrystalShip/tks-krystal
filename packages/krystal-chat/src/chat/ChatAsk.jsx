@@ -127,9 +127,11 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
           <Button variant="primary" size="sm" icon="check" busy={sending === "once"} disabled={!!sending} onClick={() => send("once")}>
             Allow once
           </Button>
-          <Button variant="secondary" size="sm" icon="check-check" busy={sending === "always"} disabled={!!sending} onClick={() => send("always")}>
-            Always allow
-          </Button>
+          {!msg.everyTime && (
+            <Button variant="secondary" size="sm" icon="check-check" busy={sending === "always"} disabled={!!sending} onClick={() => send("always")}>
+              Always allow
+            </Button>
+          )}
           <Button variant="ghost" size="sm" tone="danger" icon="x" disabled={!!sending} onClick={() => setRejecting(true)}>
             Reject
           </Button>

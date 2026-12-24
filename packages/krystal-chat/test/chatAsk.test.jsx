@@ -71,6 +71,14 @@ describe("ChatAsk", () => {
   const msg = { role: "ask", id: "c1", requestId: "r1", tool: "edit_file", title: "Edit server.cfg", state: "open",
     edits: [{ path: "server.cfg", before: "a\n", after: "b\n" }] };
 
+  it("has no Always allow where the ask is put every time", () => {
+    const [, msg] = run(live(), [asked({ always: [] })]);
+    render(<ChatAsk msg={msg} open onReply={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+  });
+
   it("answers once or always with one press, and shows the diff it asks about", async () => {
     const onReply = vi.fn(() => Promise.resolve());
     render(<ChatAsk msg={msg} open onReply={onReply} />);

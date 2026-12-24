@@ -377,7 +377,7 @@ export {};
  * @property {string} tool
  * @property {string} permission
  * @property {string[]} patterns what the call acts on
- * @property {string[]} always the patterns an Always allow saves
+ * @property {string[]} always the patterns an Always allow saves; empty for an ask that is put every time, which has no Always allow
  * @property {string} title the action as a person reads it
  * @property {string} [summary]
  * @property {ChangeEdit[]} [edits] what the call would edit
@@ -524,7 +524,7 @@ export {};
  * sent and is never stored.
  * @typedef {object} AttachmentInfo
  * @property {string} [id]
- * @property {"image" | "text"} kind
+ * @property {"image" | "text" | "document"} kind
  * @property {string} name
  * @property {string} [mimeType]
  * @property {number} [size]
@@ -542,12 +542,14 @@ export {};
  * @property {number} [imageTokens]
  * @property {number} [maxTextTokens]
  * @property {number} [maxTextBytes]
+ * @property {string[]} [documentTypes] the documents it reads, by their media type
+ * @property {number} [maxDocumentBytes]
  */
 
 /**
  * A file as it will be uploaded.
  * @typedef {object} PreparedAttachment
- * @property {"image" | "text"} kind
+ * @property {"image" | "text" | "document"} kind
  * @property {Blob} blob
  * @property {string} name
  * @property {string} mimeType
@@ -565,7 +567,7 @@ export {};
  * One attachment waiting in the composer.
  * @typedef {object} ComposerAttachment
  * @property {string} key
- * @property {"image" | "text"} [kind]
+ * @property {"image" | "text" | "document"} [kind]
  * @property {string} name
  * @property {string} [previewUrl]
  * @property {"preparing" | "uploading" | "ready" | "error"} status
@@ -1304,6 +1306,7 @@ export {};
  * @property {number} [repliedAt] on an ask, epoch ms it was answered, when the assistant states it
  * @property {number} [heldUntil] epoch ms the notification of an unattended answer, or of an ask, is held until, for the person's quiet hours
  * @property {boolean} [reasked] an ask put again because what it will do changed since the person answered
+ * @property {boolean} [everyTime] an ask that is put every time, whatever the rules say, and so has no Always allow
  * @property {boolean} [signIn] the turn failed because the person's grant ended, which signing in again mends
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
  * @property {ChatCardData[]} [pendingCards] cards held back until the turn ends

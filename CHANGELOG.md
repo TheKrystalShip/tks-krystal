@@ -1,5 +1,13 @@
 # Changelog
 
+## [30.7.0]
+
+### Added
+- **A PDF is attached to a message** where the assistant's limits say it reads them (`documentTypes`, `maxDocumentBytes`), from the picker, a drop or a paste.
+
+### Fixed
+- An ask that is put every time shows no Always allow, which would save nothing.
+
 ## [30.6.0]
 
 ### Added

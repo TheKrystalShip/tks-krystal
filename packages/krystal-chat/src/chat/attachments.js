@@ -10,8 +10,9 @@
 // among them. A PNG already within the size is sent as it is.
 //
 // A text file is UTF-8 with no NUL byte, counted in tokens as the assistant counts them (three
-// characters each), and refused with how to trim it when it is longer than a message carries. A PDF,
-// an office document, a recording, a video or an archive is refused with what to send instead.
+// characters each), and refused with how to trim it when it is longer than a message carries. A PDF is
+// sent as it is where the assistant's limits name it (`documentTypes`), which reads its text and carries
+// what fits. An office document, a recording, a video or an archive is refused with what to send instead.
 
 const IMAGE_EDGE = 2048;
 const IMAGE_TARGET_BYTES = 3 * 1024 * 1024;
@@ -30,19 +31,20 @@ const TEXT_ACCEPT = [
   ".lua", ".html", ".css", ".service",
 ].join(",");
 
-// The `accept` of one picker for pictures and files: pictures only where the assistant reads them. A
+// The `accept` of one picker for pictures and files: pictures and PDFs only where the assistant reads them. A
 // phone given pictures among its types opens its photo and camera chooser alone, which is why the chat
 // draws two pickers.
 /**
  * @typedef {object} PickerLimits
  * @property {boolean} [images] whether the assistant reads pictures; true adds `image/*` to the types offered
+ * @property {string[]} [documentTypes] the documents the assistant reads, added to the types offered
  */
 /**
  * @param {PickerLimits | null | undefined} limits
  * @returns {string}
  */
 function acceptFor(limits) {
-  return (limits && limits.images ? "image/*," : "") + TEXT_ACCEPT;
+  return (limits && limits.images ? "image/*," : "") + [...((limits && limits.documentTypes) || []), TEXT_ACCEPT].join(",");
 }
 
 const isImage = (file) => (file.type || "").startsWith("image/") || IMAGE_NAME.test(file.name || "");
@@ -177,13 +179,28 @@ async function prepareText(file, limits) {
   return { kind: "text", blob: new Blob([bytes], { type: "text/plain" }), name, mimeType: "text/plain", tokens };
 }
 
-// A file as it will be uploaded — `{ kind, blob, name, mimeType, tokens? }` — or `{ error }`, a
-// sentence for the person.
+const PDF = "application/pdf";
+const isPdf = (file) => (file.type || "").toLowerCase() === PDF || /\.pdf$/i.test(file.name || "");
+
+/**
+ * @param {File} file
+ * @param {import("./types.js").AttachmentLimits} limits
+ * @returns {import("./types.js").PreparedOrError}
+ */
+function preparePdf(file, limits) {
+  const name = file.name || "document.pdf";
+  if (!(limits.documentTypes || []).includes(PDF)) {
+    return { error: "`" + name + "` is a PDF, which this assistant can\u2019t read. Paste the text you need, or attach a screenshot of the page." };
+  }
+  if (limits.maxDocumentBytes && file.size > limits.maxDocumentBytes) {
+    return { error: "`" + name + "` is " + sizeLabel(file.size) + ", and a PDF may be up to " + sizeLabel(limits.maxDocumentBytes) + ". Attach the pages that matter instead." };
+  }
+  return { kind: "document", blob: file, name, mimeType: PDF };
+}
+
 // The kinds of file a person reaches for that are neither a picture nor text, each with what to send
 // instead. Told apart by name or type before anything is read, so the chip says it at once.
 const UNSUPPORTED = [
-  { test: (t, n) => t === "application/pdf" || /\.pdf$/i.test(n),
-    why: (name) => "`" + name + "` is a PDF, which can\u2019t be attached yet. Paste the text you need, or attach a screenshot of the page." },
   { test: (t, n) => /\.(docx?|xlsx?|pptx?|od[tsp]|pages|numbers|key)$/i.test(n)
       || /^application\/(msword|vnd\.ms-|vnd\.openxmlformats|vnd\.oasis\.opendocument)/.test(t),
     why: (name) => "`" + name + "` is an office document, which can\u2019t be attached yet. Paste the text you need, or save it as plain text (a spreadsheet as CSV)." },
@@ -212,6 +229,7 @@ async function prepareAttachment(file, limits) {
   if (!file || file.size === 0) return { error: "`" + ((file && file.name) || "file") + "` is empty." };
   const refused = unsupported(file);
   if (refused) return { error: refused };
+  if (isPdf(file)) return preparePdf(file, limits);
   return isImage(file) ? prepareImage(file, limits) : prepareText(file, limits);
 }
 
