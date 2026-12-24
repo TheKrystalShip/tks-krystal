@@ -1,5 +1,10 @@
 # Changelog
 
+## [30.9.1]
+
+### Fixed
+- The assistant's launcher stands under an open drawer and its scrim, where it covered the end of the drawer's actions.
+
 ## [30.9.0]
 
 ### Added
