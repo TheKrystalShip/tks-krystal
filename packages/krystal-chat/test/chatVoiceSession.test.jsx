@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { armAudio } from "../src/chat/spokenReply.js";
 
 // The microphone is the listener's: what the chat hands it is what is under test, and the test speaks through it.
 let listener;
@@ -152,6 +153,28 @@ describe("Chat's voice session", () => {
     await waitFor(() => expect(bar()).not.toBeNull());
     expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ speak: true }));
     expect(talk).toBeTruthy();
+  });
+
+  it("opens by itself, once, in a window opened to talk", async () => {
+    const c = client();
+    draw(c, { talkOnOpen: true });
+    await waitFor(() => expect(bar()).not.toBeNull());
+    expect(c.openVoice).toHaveBeenCalledWith(expect.objectContaining({ speak: true }));
+    fireEvent.click(screen.getByRole("button", { name: "End" }));
+    await screen.findByRole("button", { name: "Talk" });
+    expect(c.openVoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Talk to press in a window opened to talk whose browser wants a press for the audio", async () => {
+    let allow = () => {};
+    armAudio.mockImplementationOnce(() => new Promise((resolve) => { allow = resolve; }));
+    const c = client();
+    draw(c, { talkOnOpen: true });
+    const talk = await screen.findByRole("button", { name: "Talk" });
+    expect(c.openVoice).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(talk); allow(true); });
+    await waitFor(() => expect(bar()).not.toBeNull());
+    expect(c.openVoice).toHaveBeenCalledTimes(1);
   });
 
   it("shows no Talk where nobody talks", async () => {

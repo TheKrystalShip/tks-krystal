@@ -384,6 +384,7 @@ function connectionOf(standing, labels) {
  * @param {HTMLElement | null} [props.listTarget] a page of the site's own that shows the same list full width
  * @param {(() => void) | null} [props.onShowConversation] the person opened a conversation while the site shows something else
  * @param {boolean} [props.conversationShown] whether the chat is what is on screen
+ * @param {boolean} [props.talkOnOpen] opens the session where both talk by itself, once, as the assistant answers: for a window the person opened in order to talk, whose browser lets a page play and listen with no press. Where the browser refuses, Talk stands in the composer.
  * @param {string} [props.assistantName] What the thread calls the assistant on its turns.
  * @param {import("./types.js").Profile} [props.profile] what a product shows of its own: cards, and how a proposed action reads
  * @param {import("./types.js").ToggleCopy} [props.toggleCopy] what each switch means in the state it stands at
@@ -440,6 +441,8 @@ function Chat({
   // `listTarget` is a page of the site's own that shows the same list full width — a phone's tab of
   // conversations. A chat whose list a site draws elsewhere carries no history popover in its header.
   railTarget = null, listTarget = null, onShowConversation = null, conversationShown = true,
+  // The window was opened in order to talk: the session opens by itself.
+  talkOnOpen = false,
   // ---- what the product says and draws ----
   assistantName = "Assistant",
   profile = DEFAULT_PROFILE,
@@ -1892,9 +1895,12 @@ function Chat({
     () => (voicePlayingRef.current ? readAloudLevel() : 0),
     [readAloudLevel]);
 
+  // Whether the session `talkOnOpen` asks for is still to be opened.
+  const talkWaits = React.useRef(talkOnOpen);
   // Choosing who talks. A talking mode opens the session at once: the choice is the gesture a browser needs for the
   // microphone and the audio, so the audio context is created and resumed here, in the press.
   const chooseWho = async (next) => {
+    talkWaits.current = false;
     setWho(next);
     // The choice is made: the menu is done, and its button may be replaced by the voice bar.
     setOptsOpen(false);
@@ -1912,12 +1918,26 @@ function Chat({
   };
   // Talk opens the session of a talking mode that is not open.
   const talkNow = async () => {
+    talkWaits.current = false;
     const loud = who === "both-talk";
     const ready = loud ? await armAudio() : true;
     setSpeakBlocked(loud && !ready);
     const opened = await voiceSession.open({ speak: loud && ready });
     if (!opened) notice("Couldn\u2019t start the voice session.");
   };
+  // A window opened in order to talk opens the session itself, once the assistant is known to hear and speak. A browser that
+  // wants a press first leaves the audio waiting for it: Talk stands in the composer, and pressing it takes this one's place.
+  const canTalk = talkOnOpen && voiceSession.offered && canReadAloud;
+  React.useEffect(() => {
+    if (!canTalk || !talkWaits.current) return;
+    setWho("both-talk");
+    armAudio().then(async (ready) => {
+      if (!ready || !talkWaits.current) return;
+      talkWaits.current = false;
+      if (!(await voiceSession.open({ speak: true }))) notice("Couldn\u2019t start the voice session.");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, when the assistant can hear and speak
+  }, [canTalk]);
   const toggleMute = () => {
     // A turn held open for more words is settled as the microphone stops.
     if (!muted && voiceSession.mic.onQuiet) voiceSession.mic.onQuiet();

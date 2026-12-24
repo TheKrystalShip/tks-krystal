@@ -1,5 +1,11 @@
 # Changelog
 
+## [30.9.0]
+
+### Added
+- **`Chat` takes `talkOnOpen`**, for a window a person opens in order to talk: the session where both talk opens by itself once the assistant answers. Where the
+  browser wants a press first, Talk stands in the composer.
+
 ## [30.8.0]
 
 ### Added
