@@ -401,7 +401,7 @@ export {};
  * @property {ChangeEdit[]} [edits] what the call would edit
  * @property {boolean} [notification] whether a push notification's buttons may answer it
  * @property {boolean} [reasked] put again because what the person was shown changed since they answered
- * @property {string} [rule] on a command that asks every time whatever was allowed, the rule it met: `push`, `download`, `delete`, `disk`, `publish` or `unclear`; `summary` is then the command
+ * @property {string} [rule] on a command that asks every time whatever was allowed, the rule it met: `push`, `download`, `source`, `delete`, `disk`, `publish` or `unclear`; `summary` is then the command
  */
 
 /**

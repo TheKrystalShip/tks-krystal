@@ -36,6 +36,7 @@ const CLIENT = {
     always: [
       { rule: "push", title: "Push to a remote", folder: "/srv/work/tks-toolbox", asks: true },
       { rule: "download", title: "Run what it downloads", asks: true },
+      { rule: "source", title: "Add a package source", asks: true },
       { rule: "publish", title: "Publish a package", asks: true },
     ],
   }),
