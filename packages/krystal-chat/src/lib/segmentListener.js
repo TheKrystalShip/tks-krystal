@@ -13,6 +13,11 @@
 //   - says `onQuiet` once when `fallbackMs` have passed since a segment was cut and nobody has begun another: the page
 //     settles the turn it holds open then.
 //
+// While the session is muted by voice (`muted`) one word is listened for, and a video or people talking can hold a stretch of
+// speech open for as long as they go on, with the word inside it. So a stretch is handed on in short pieces that overlap
+// (MUTED_PIECE), which a recogniser reads the word out of where it loses it in the whole. What a piece carried is not handed on again
+// once the session is open: the segment that follows begins after it.
+//
 // A frame is speech at a probability of `speechAbove` or more; a segment goes on while frames stay at `silenceBelow` or more.
 // The cut is measured in frames; the quiet is measured on the clock (`now`), so it runs on while listening is held.
 
@@ -28,6 +33,9 @@ export const SEGMENT_LIMITS = Object.freeze({
   maxSegment: 30000,
 });
 
+/** The pieces a stretch of speech is handed on in while the session is muted by voice: how long each is, and how often one is, in milliseconds. */
+export const MUTED_PIECE = Object.freeze({ length: 2000, every: 1000 });
+
 const FRAME_MS = (FRAME * 1000) / 16000;
 
 /**
@@ -41,6 +49,7 @@ const FRAME_MS = (FRAME * 1000) / 16000;
  * @property {() => void} onQuiet the person has stayed quiet for `fallbackMs` since the last segment
  * @property {(state: "listening" | "capturing") => void} [onState]
  * @property {(error: Error) => void} [onFailed] the detector failed; the listener is stopped
+ * @property {() => boolean} [muted] whether the session is muted by voice now
  * @property {() => number} [now] the clock, milliseconds
  * @property {Partial<typeof SEGMENT_LIMITS>} [limits]
  */
@@ -48,11 +57,13 @@ const FRAME_MS = (FRAME * 1000) / 16000;
 /**
  * @param {SegmentListenerOptions} options
  */
-export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd, onState, onFailed, now = () => Date.now(), limits = {} }) {
+export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd, onState, onFailed, muted = () => false, now = () => Date.now(), limits = {} }) {
   const L = { ...SEGMENT_LIMITS, ...limits };
   const leadFrames = Math.ceil(L.lead / FRAME_MS);
   const stopFrames = Math.max(1, Math.round(stopMs / FRAME_MS));
   const ceilingFrames = Math.floor(L.maxSegment / FRAME_MS);
+  const pieceFrames = Math.round(MUTED_PIECE.length / FRAME_MS);
+  const everyFrames = Math.round(MUTED_PIECE.every / FRAME_MS);
   let carry = new Int16Array(0);
   let generation = 0;
   let stopped = false;
@@ -68,6 +79,8 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
   let frames = [];
   let speech = 0;
   let silent = 0;
+  // How many of the segment's frames a piece has carried already; `speech` counts from there.
+  let told = 0;
   // After a segment was cut: when, so the quiet that follows can be told.
   let armedAt = -1;
   // Whether `onOnset` has been said for the speech under way.
@@ -86,12 +99,26 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
     frames = [];
     speech = 0;
     silent = 0;
+    told = 0;
+  };
+
+  /** @param {Int16Array[]} list */
+  const joined = (list) => {
+    const pcm = new Int16Array(list.length * FRAME);
+    list.forEach((f, i) => pcm.set(f, i * FRAME));
+    return pcm;
+  };
+
+  // What of the segment is still to be handed on as it is cut.
+  const rest = () => {
+    if (told === 0) return speech >= L.startFrames ? frames : [];
+    if (muted()) return speech > 0 ? frames.slice(-pieceFrames) : [];
+    return speech >= L.startFrames ? frames.slice(told) : [];
   };
 
   const cut = () => {
-    const kept = speech >= L.startFrames ? frames : [];
-    const pcm = new Int16Array(kept.length * FRAME);
-    kept.forEach((f, i) => pcm.set(f, i * FRAME));
+    const kept = rest();
+    const pcm = joined(kept);
     const wasSegment = kept.length > 0;
     forget();
     if (onState) onState("listening");
@@ -133,6 +160,12 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQu
       silent++;
     }
     if (silent >= stopFrames) cut();
+    else if (muted() && frames.length >= pieceFrames && frames.length - told >= everyFrames) {
+      if (speech > 0) onSegment(joined(frames.slice(-pieceFrames)));
+      frames = frames.slice(-pieceFrames);
+      told = frames.length;
+      speech = 0;
+    }
     else if (frames.length >= ceilingFrames) {
       // The ceiling: what was heard goes on, and what follows is a segment of its own.
       cut();

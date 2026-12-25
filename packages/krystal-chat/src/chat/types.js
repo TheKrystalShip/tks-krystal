@@ -1056,7 +1056,7 @@ export {};
  * @typedef {object} VoiceOutcome
  * @property {string} utteranceId
  * @property {string} heard the transcript, or the text as sent
- * @property {"empty" | "close" | "stop" | "repeat" | "cancel" | "command" | "answer" | "unclear" | "question" | "steer" | "turn" | "pending" | "settled"} became `pending` is an utterance held for the words that continue it (`heard` is the words so far); `settled` is a provisional turn made final
+ * @property {"empty" | "close" | "stop" | "repeat" | "cancel" | "mute" | "unmute" | "muted" | "command" | "answer" | "unclear" | "question" | "steer" | "turn" | "pending" | "settled"} became `mute` and `unmute` are said about the microphone; `muted` is something said while muted, thrown away (`heard` is empty); `pending` is an utterance held for the words that continue it (`heard` is the words so far); `settled` is a provisional turn made final
  * @property {string} [turnId]
  * @property {string} [inputId]
  * @property {string} [requestId]
@@ -1612,7 +1612,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is
  * @property {() => Promise<null>} [closeVoice] closes the session
  * @property {() => Promise<null>} [voiceAlive] says the page is still there; sent at least every 30 s while a session is open
- * @property {(input: ArrayBuffer | ArrayBufferView | { text?: string, language?: string, continues?: string }, opts?: CallOptions & { continues?: string }) => Promise<VoiceOutcome>} [utterance] what the person said, as 16 kHz mono signed 16-bit PCM or as text; answers what it became. `continues` names the utterance a recording or text carries on (`opts.continues` for a recording); `{ continues }` alone is a settle. An error with `envCode` `voice-closed` says the session is gone
+ * @property {(input: ArrayBuffer | ArrayBufferView | { text?: string, language?: string, continues?: string, muted?: boolean }, opts?: CallOptions & { continues?: string, muted?: boolean }) => Promise<VoiceOutcome>} [utterance] what the person said, as 16 kHz mono signed 16-bit PCM or as text; answers what it became. `continues` names the utterance a recording or text carries on (`opts.continues` for a recording); `{ continues }` alone is a settle. `muted` (`opts.muted` for a recording) says it was heard while the session is muted by voice. An error with `envCode` `voice-closed` says the session is gone
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} deleteConversation

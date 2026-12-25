@@ -1825,8 +1825,7 @@ function Chat({
   const talk = useTalkOver();
   // The words of a turn not yet settled, which the voice bar shows until the turn becomes the person's message.
   const [heardNow, setHeardNow] = React.useState("");
-  // The microphone is stopped while the session stays open; the field is the composer's while the session listens.
-  const [muted, setMuted] = React.useState(false);
+  // The field is the composer's while the session listens.
   const [typingIn, setTypingIn] = React.useState(false);
   // The person is speaking now: the bubble draws back.
   const [personTalking, setPersonTalking] = React.useState(false);
@@ -1892,13 +1891,16 @@ function Chat({
   voiceEventRef.current = voiceSession.handleEvent;
   voiceRefreshRef.current = voiceSession.refresh;
   voiceMineRef.current = voiceSession.mine;
+  // Muted by voice the microphone stays open, for "unmute"; both ways of muting are drawn the same.
+  const { mute: muteSession } = voiceSession;
+  const muted = voiceSession.muted !== null;
   React.useEffect(() => {
     if (voiceSession.mine) return;
-    setMuted(false);
+    muteSession(false);
     setTypingIn(false);
     setHeardNow("");
     setPersonTalking(false);
-  }, [voiceSession.mine]);
+  }, [voiceSession.mine, muteSession]);
 
   const micClient = React.useMemo(
     () => (voiceSession.mine && assistantHost ? clientFor(assistantHost.id) : null),
@@ -1906,7 +1908,7 @@ function Chat({
     [voiceSession.mine, assistantHost && assistantHost.id]);
   const { state: micState, level: micLevel } = useHandsFree({
     client: micClient,
-    enabled: !!micClient && !muted,
+    enabled: !!micClient && voiceSession.muted !== "press",
     // The microphone holds while a voice plays only where the browser did not cancel the echo: a person talking over
     // a running turn is steering it, and over a voice that plays is getting it out of the way.
     playing: voiceSession.mine && (saying || readAloud.speaking),
@@ -1969,10 +1971,9 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, when the assistant can hear and speak
   }, [canTalk]);
   const toggleMute = () => {
-    // A turn held open for more words is settled as the microphone stops.
-    if (!muted && voiceSession.mic.onQuiet) voiceSession.mic.onQuiet();
     setHeardNow("");
-    setMuted(m => !m);
+    setPersonTalking(false);
+    muteSession(!muted);
   };
   const voiceState = muted ? "Muted"
     : micState === "denied" ? "Microphone blocked"

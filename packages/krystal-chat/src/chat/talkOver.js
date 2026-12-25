@@ -7,6 +7,7 @@
 //   stop, cancel, close, answer, turn, steer, question, command, settled   the voice stops: what it was reading is not what is wanted now
 //   repeat                                                               the voice stops, and the page reads again what was asked for
 //   empty, unclear                                                       a cough, a hum, a breath: the voice comes back
+//   mute, unmute, muted                                                  said about the microphone, or to somebody else: the voice comes back
 //   pending                                                              the voice stays out of the way until the next segment decides
 //
 // A voice whose speech ended with no outcome in RESTORE_MS comes back as well: a cough raises an onset and never becomes
@@ -21,7 +22,7 @@ import { chatAudio } from "./chatAudio.js";
 export const TALK_OVER_RESTORE_MS = 4000;
 
 const STOPS = new Set(["stop", "cancel", "close", "answer", "turn", "steer", "question", "command", "settled"]);
-const RESTORES = new Set(["empty", "unclear"]);
+const RESTORES = new Set(["empty", "unclear", "mute", "unmute", "muted"]);
 
 /**
  * @typedef {object} TalkOverOptions

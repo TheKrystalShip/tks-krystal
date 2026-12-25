@@ -59,6 +59,16 @@ describe("assistant client: the voice session's routes", () => {
     expect(init.body).toBe(pcm);
   });
 
+  it("marks a recording heard while the session is muted by voice", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
+    fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u3", heard: "", became: "muted" }));
+    await client.utterance(new Int16Array([1, 2]).buffer, { muted: true });
+    expect(fetchMock.mock.calls[0][1].headers["X-Voice-Muted"]).toBe("1");
+    fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u4", heard: "so", became: "turn" }));
+    await client.utterance(new Int16Array([1, 2]).buffer);
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty("X-Voice-Muted");
+  });
+
   it("names the utterance a recording carries on, and sends a settle as JSON with no text", async () => {
     const client = createAssistantClient({ baseUrl: "/a", session: held() });
     fetchMock.mockResolvedValueOnce(json(200, { utteranceId: "u3", heard: "so", became: "pending" }));

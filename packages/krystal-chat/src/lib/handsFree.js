@@ -256,10 +256,13 @@ export function ticksOn(before, after) {
  * each goes to `onUtterance` as it is cut, `onQuiet` is told when the person has stayed quiet for the session's
  * `fallbackMs` after one, and `onActivityFailed` when the detector stops working, after which the session is expected to
  * go on without endpointing. Otherwise every utterance is cut by the loudness gate and quiet rule.
+ *
+ * A session `muted` by voice is listened to for the word that opens it: a voice detector's segments come in short pieces
+ * (`createSegmentListener`), and the phone ticks for none of it.
  * @param {{ client: any, enabled: boolean, paused?: boolean, playing?: boolean,
  *   session: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void,
  *     endpointing?: { stopMs: number, fallbackMs: number } | null,
- *     activity?: import("./voiceActivity.js").VoiceActivity | null,
+ *     activity?: import("./voiceActivity.js").VoiceActivity | null, muted?: boolean,
  *     onQuiet?: () => void, onActivityFailed?: () => void,
  *     onOnset?: () => void, onSpeechEnd?: () => void } }} options
  *   `session.onOnset` and `session.onSpeechEnd` tell speech beginning and ending while a voice detector listens
@@ -305,6 +308,7 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
       vad: activity, stopMs, fallbackMs,
       onSegment: (pcm) => { if (bridgeRef.current) bridgeRef.current.deliver(pcm); },
       onState: (s) => { if (bridgeRef.current) bridgeRef.current.stated(s); },
+      muted: () => !!(sessionRef.current && sessionRef.current.muted),
       onQuiet: () => { const s = sessionRef.current; if (s && s.onQuiet) s.onQuiet(); },
       onOnset: () => { const s = sessionRef.current; if (s && s.onOnset) s.onOnset(); },
       onSpeechEnd: () => { const s = sessionRef.current; if (s && s.onSpeechEnd) s.onSpeechEnd(); },
@@ -316,7 +320,7 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
 
   const lastState = React.useRef(state);
   React.useEffect(() => {
-    if (ticksOn(lastState.current, state)) buzz(HAPTIC.TICK);
+    if (ticksOn(lastState.current, state) && !(sessionRef.current && sessionRef.current.muted)) buzz(HAPTIC.TICK);
     lastState.current = state;
   }, [state]);
 

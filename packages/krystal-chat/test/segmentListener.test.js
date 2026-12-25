@@ -67,6 +67,34 @@ describe("createSegmentListener", () => {
     expect(r.states).toEqual([]);
   });
 
+  it("hands a long stretch on in short overlapping pieces while muted, and whole again once open, without what a piece carried", async () => {
+    let muted = true;
+    const r = rig({ muted: () => muted });
+    await r.feed(quiet(500));
+    await r.feed(loud(5000));
+    expect(r.segments.length).toBeGreaterThanOrEqual(3);
+    for (const piece of r.segments) expect(ms(piece)).toBeCloseTo(2000, -2);
+    for (let i = 1; i < r.cuts.length; i++) expect(r.cuts[i] - r.cuts[i - 1]).toBeLessThanOrEqual(1100);
+    const pieces = r.segments.length;
+    muted = false;
+    await r.feed(loud(3000));
+    expect(r.segments.length).toBe(pieces);
+    await r.feed(quiet(400));
+    expect(r.segments.length).toBe(pieces + 1);
+    // At most what followed the last piece: a second of the stretch before, the three said open, and the stop.
+    expect(ms(r.segments[pieces])).toBeGreaterThanOrEqual(3000);
+    expect(ms(r.segments[pieces])).toBeLessThan(4400);
+  });
+
+  it("hands a short stretch on whole while muted, and nothing for the quiet after a piece", async () => {
+    const r = rig({ muted: () => true });
+    await r.feed(quiet(500));
+    await r.feed(loud(800));
+    await r.feed(quiet(2000));
+    expect(r.segments.length).toBe(1);
+    expect(ms(r.segments[0])).toBeLessThan(1500);
+  });
+
   it("does not cut on a pause shorter than the stop, and goes on in the band between the thresholds", async () => {
     const r = rig();
     await r.feed(loud(600));

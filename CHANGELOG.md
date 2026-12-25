@@ -1,5 +1,18 @@
 # Changelog
 
+## [30.12.0]
+
+### Added
+- **"Mute" and "Unmute", said aloud in a voice session.** *Mute* leaves the microphone open for *unmute* alone, and the assistant is told nothing else of what
+  is said (a harness of 19.11 reads it). The voice bar and the bubble show it as they show the button's, and a phone ticks once.
+- `useVoiceSession` holds how the session is muted: `muted` (`voice`, `press` or null) and `mute(on)`, the person's press. Its `mic` says `muted` to
+  `useHandsFree`, which stays enabled for a session muted by voice.
+- `createSegmentListener` takes `muted`: a stretch of speech is then handed on in short overlapping pieces, out of which the word is read where people or a
+  video talk on.
+
+### Changed
+- Pressing Mute lets the bubble back at once when it is pressed while the person talks.
+
 ## [30.11.0]
 
 ### Added

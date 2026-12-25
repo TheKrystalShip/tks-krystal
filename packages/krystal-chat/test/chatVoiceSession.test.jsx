@@ -225,6 +225,26 @@ describe("Chat's voice session", () => {
     expect(listener.enabled).toBe(true);
   });
 
+  it("mutes by voice as by the button, with the microphone open for the word that opens it", async () => {
+    const c = client();
+    draw(c);
+    await choose("I talk, you type");
+    await waitFor(() => expect(bar()).not.toBeNull());
+    await said(c, { became: "mute", heard: "Mute." });
+    expect(screen.getByRole("status").textContent).toBe("Muted");
+    expect(screen.getByRole("button", { name: "Mute" }).getAttribute("aria-pressed")).toBe("true");
+    expect(listener.enabled).toBe(true);
+    await said(c, { became: "muted", heard: "" });
+    expect(c.utterance).toHaveBeenLastCalledWith(expect.any(ArrayBuffer), { muted: true });
+    await said(c, { became: "unmute", heard: "Unmute" });
+    expect(screen.getByRole("status").textContent).toBe("Listening");
+    // A press opens a session muted by voice.
+    await said(c, { became: "mute", heard: "Mute." });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mute" })); });
+    expect(screen.getByRole("status").textContent).toBe("Listening");
+    expect(listener.enabled).toBe(true);
+  });
+
   it("puts the bubble in its muted pose while Mute is pressed in a session that speaks, and takes it out again", async () => {
     // The bubble's frames are driven by hand, so the pose is read under the test's own clock.
     let queue = new Map();
@@ -446,6 +466,14 @@ describe("Chat's voice session, talked over", () => {
     await said(c, { became: "empty" });
     expect(calls).toEqual(["duck", "restore"]);
     expect(voice.stop).not.toHaveBeenCalled();
+  });
+
+  it.each(["mute", "unmute", "muted"])("brings the voice back on %s", async (became) => {
+    const c = client();
+    await openSession(c);
+    await act(async () => { listener.session.onOnset(); });
+    await said(c, { became });
+    expect(calls).toEqual(["duck", "restore"]);
   });
 
   it("holds the voice out of the way on pending, then stops it when the next segment became a turn", async () => {

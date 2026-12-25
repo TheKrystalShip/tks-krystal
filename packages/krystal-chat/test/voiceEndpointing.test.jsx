@@ -193,6 +193,86 @@ describe("useVoiceSession with endpointing", () => {
     expect(r.result.current.mine).toBe(false);
   });
 
+  describe("muting", () => {
+    const opened = async (answers) => {
+      const r = rig({ answers });
+      await act(async () => { await r.result.current.open({}); });
+      return r;
+    };
+    const hear = (r) => act(async () => { await r.result.current.mic.onUtterance(pcm()); });
+
+    it("by voice goes on listening, marks what it hears, tells nothing of it, and opens on unmute", async () => {
+      const r = await opened([outcome("u1", "mute"), outcome("u2", "muted", { heard: "" }), outcome("u3", "unmute"), outcome("u4", "turn", { turnId: "t1" })]);
+      await hear(r);
+      expect(r.result.current.muted).toBe("voice");
+      expect(r.result.current.mic).toMatchObject({ open: true, muted: true });
+      await hear(r);
+      expect(r.result.current.muted).toBe("voice");
+      await hear(r);
+      expect(r.result.current.muted).toBeNull();
+      await hear(r);
+      expect(sent(r)).toEqual([{ audio: true }, { audio: true, muted: true }, { audio: true, muted: true }, { audio: true }]);
+      expect(r.onHeard.mock.calls.map(([o]) => o.became)).toEqual(["mute", "unmute", "turn"]);
+    });
+
+    it("by voice settles what was held for more words", async () => {
+      const r = await opened([outcome("u1", "pending", { provisional: true }), outcome("u2", "mute", { provisional: true }), outcome("u3", "turn", { turnId: "t1" })]);
+      await hear(r);
+      await hear(r);
+      await act(async () => {});
+      expect(sent(r)).toEqual([{ audio: true }, { audio: true, continues: "u1" }, { continues: "u2" }]);
+      expect(r.result.current.muted).toBe("voice");
+    });
+
+    it("marks what was said right after mute, and drops what a muted session heard once it is open", async () => {
+      const r = await opened([outcome("u1", "mute"), outcome("u2", "muted", { heard: "" }), outcome("u3", "unmute")]);
+      await act(async () => {
+        const { mic } = r.result.current;
+        await Promise.all([mic.onUtterance(pcm()), mic.onUtterance(pcm())]);
+      });
+      expect(sent(r)).toEqual([{ audio: true }, { audio: true, muted: true }]);
+      await act(async () => {
+        const { mic } = r.result.current;
+        await Promise.all([mic.onUtterance(pcm()), mic.onUtterance(pcm())]);
+      });
+      expect(sent(r).length).toBe(3);
+      expect(r.result.current.muted).toBeNull();
+    });
+
+    it("by a press stands against a late word, and a press opens either", async () => {
+      const r = await opened([outcome("u1", "mute"), outcome("u2", "unmute")]);
+      act(() => { r.result.current.mute(true); });
+      expect(r.result.current.muted).toBe("press");
+      await act(async () => { await r.result.current.send({ text: "unmute" }); });
+      await act(async () => { await r.result.current.send({ text: "mute" }); });
+      expect(r.result.current.muted).toBe("press");
+      act(() => { r.result.current.mute(false); });
+      expect(r.result.current.muted).toBeNull();
+    });
+
+    it("never marks a line the person typed, and nobody's talk raises an onset", async () => {
+      const onOnset = vi.fn();
+      const r = rig({ answers: [outcome("u1", "mute"), outcome("u2", "turn", { turnId: "t1" })], options: { onOnset } });
+      await act(async () => { await r.result.current.open({}); });
+      await hear(r);
+      r.result.current.mic.onOnset();
+      expect(onOnset).not.toHaveBeenCalled();
+      await act(async () => { await r.result.current.send({ text: "how is terraria" }); });
+      expect(sent(r)[1]).toEqual({ text: "how is terraria" });
+    });
+
+    it("tells once that what is heard while muted does not arrive", async () => {
+      const onFailed = vi.fn();
+      const r = rig({ answers: [outcome("u1", "mute")], options: { onFailed } });
+      await act(async () => { await r.result.current.open({}); });
+      await hear(r);
+      r.client.utterance.mockRejectedValue(new Error("offline"));
+      await hear(r);
+      await hear(r);
+      expect(onFailed).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("lets the detector go when the session ends", async () => {
     const r = rig();
     await act(async () => { await r.result.current.open({ opener: "button" }); });

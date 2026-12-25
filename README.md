@@ -1301,7 +1301,15 @@ speaking. Silero VAD runs in a worker (onnxruntime-web's wasm, one thread) and c
 each segment is sent at once, carrying on the utterance the last outcome left open (`X-Voice-Continues`), and the
 microphone stays open. A `pending` outcome shows the words so far and holds the utterance; a turn the assistant opened
 may still be provisional, so it stays open too; after `fallbackMs` of quiet the page sends a settle (`{ continues }`),
-which a provisional turn answers `settled`. A segment is cut at 30 s at the latest. A page asks for endpointing whenever the
+which a provisional turn answers `settled`. A segment is cut at 30 s at the latest.
+
+A session is muted in two ways, `useVoiceSession`'s `muted`. *Mute* said aloud (`voice`) keeps the microphone open for *unmute* alone: what it
+hears is marked (`X-Voice-Muted`), the assistant reads it for that word and throws it away, and a stretch of speech goes in 2 s
+pieces, one a second, so the word is read out of a room where a video plays. `mute(true)`, the person's press (`press`), says that nothing is heard, and
+the page closes the microphone (`useHandsFree`'s `enabled`); `mute(false)` opens it, however it was muted. Both are drawn alike. It
+outlives the session, so a page that wants the next one open says `mute(false)`.
+
+A page asks for endpointing whenever the
 browser can run the detector (`useVoiceSession`'s `endpointing: false` asks for none); where the detector cannot load, the
 assistant gives no verdict, or the detector stops working mid-session, utterances are cut by the loudness gate and a quiet
 of 600 ms and sent whole. The detector's worker, the Silero model and the wasm are files of the package under
