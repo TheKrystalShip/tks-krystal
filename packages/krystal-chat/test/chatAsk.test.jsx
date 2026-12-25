@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat, ChatAsk } from "@thekrystalship/krystal-chat";
+import { ChatThread } from "../src/chat/ChatThread.jsx";
 import { reduceTurnFrame, scaffoldHistory, settleAsk } from "../src/chat/conversation.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -77,6 +78,26 @@ describe("ChatAsk", () => {
     expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+  });
+
+  it("shows the command of an ask that comes whatever was allowed, and says so also where the conversation allows the others", () => {
+    const push = asked({ tool: "shell", permission: "shell", patterns: ["git push origin main"], always: [], rule: "push",
+      title: "Push to origin", summary: "git push origin main" });
+    const messages = run(live(), [push]);
+    const draw = (rules) => <ChatThread messages={messages} onReply={vi.fn()} rules={rules} />;
+    const { container, rerender } = render(draw([{ permission: "shell", title: "Run commands", allowed: false }, { permission: "*", title: "", allowed: false }]));
+    expect(screen.getByText("Push to origin?")).toBeTruthy();
+    expect(screen.getByText("Always asks")).toBeTruthy();
+    expect(container.querySelector("pre").textContent).toBe("git push origin main");
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+
+    rerender(draw([{ permission: "shell", title: "Run commands", allowed: true }, { permission: "*", title: "", allowed: false }]));
+    expect(screen.getByText("Always asks, also here")).toBeTruthy();
+    rerender(draw([{ permission: "shell", title: "Run commands", allowed: false }, { permission: "*", title: "", allowed: true }]));
+    expect(screen.getByText("Always asks, also here")).toBeTruthy();
+
+    render(<ChatAsk msg={{ ...messages.find((m) => m.role === "ask"), state: "once" }} />);
+    expect(screen.getByText("Push to origin")).toBeTruthy();
   });
 
   it("answers once or always with one press, and shows the diff it asks about", async () => {

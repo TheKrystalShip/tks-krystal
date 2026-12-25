@@ -1136,7 +1136,10 @@ card beside its turn (`ChatAsk`) with its summary and the diff of what it would 
 allow, or Reject with what the assistant should do instead, which the model reads. It settles to one line
 on the answer, and reads as ended when its turn ends unanswered. Always allow saves an approval the
 options menu's Permissions page (`AssistantPermissions`) lists and removes, beside what the assistant
-asks about. Switches, scope changes, compaction and the assistant coming and going
+asks about. A command that asks whatever was allowed (the ask's `rule`) shows the command, says "Always asks" ("also
+here" where the conversation allows the others) and has no Always allow; the page lists those kinds, with a switch for
+a push in one project. A hidden value's mark, `[secret NAME]`, stands apart from the text around it in what a call read,
+and a command the assistant's service refused reads "Not run". Switches, scope changes, compaction and the assistant coming and going
 are event rows (`ChatEvent`), with a day row where the date changes. The conversation's switches
 (Thinking and Who talks), how full its context window is and Compact stand behind the
 composer's one options button, at every width. The context row opens the Context view in the conversation's place:

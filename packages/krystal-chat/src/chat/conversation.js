@@ -537,6 +537,8 @@ function askMessage(ev, state = "open") {
     ...answeredBy(ev),
     // Put every time, whatever the rules say: there is nothing an Always allow would save.
     ...(Array.isArray(ev.always) && ev.always.length === 0 ? { everyTime: true } : {}),
+    // One of the few commands that ask whatever was allowed, by the rule it met.
+    ...(ev.rule ? { rule: ev.rule, permission: ev.permission } : {}),
     // Put again because what the person was shown changed since they answered.
     ...(ev.reasked === true ? { reasked: true } : {}),
     // The ask of a turn nobody started, in the person's quiet hours: its notification waits until then.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
+import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
 
 const done = (extra) => ({ state: "done", values: [], summary: "", ...extra });
 
@@ -74,5 +75,34 @@ describe("ChatActivity", () => {
     };
     render(<ChatActivity msg={running} />);
     expect(screen.getByRole("status").textContent).toBe("Web search \"datapath\"");
+  });
+
+  const HOLDS = "It holds a value the assistant cannot see: use $STRIPE_KEY in its place.";
+  const command = "echo 'STRIPE_KEY=[secret STRIPE_KEY]' > .env";
+  const refusal = { tool: "shell", title: command, summary: HOLDS, outcome: "it holds a hidden value", isError: true, refused: true };
+
+  it.each([
+    ["as it comes", () => reduceTurnFrame(
+      reduceTurnFrame([{ role: "user", content: "p" }, { role: "assistant", content: "" }],
+        { type: "tool.started", callId: "k1", tool: "shell", title: command, arguments: { command } }),
+      { type: "tool.failed", callId: "k1", text: HOLDS, ...refusal })],
+    ["from the history", () => scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "", outcome: "ok", tools: [refusal] } }])],
+  ])("says a refused command was not run, and why, %s", (_, messages) => {
+    render(<ChatActivity msg={{ ...messages().find((m) => m.role === "assistant"), startedAt: 1_000, endedAt: 2_000 }} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    const row = screen.getByRole("listitem");
+    expect(row.textContent).toContain("Not run: " + command + " · it holds a hidden value");
+    expect(row.className).toContain("k-is-failed");
+  });
+
+  it("sets the mark of a hidden value apart from the text around it", () => {
+    const text = "DATABASE=shop\nSTRIPE_KEY=[secret STRIPE_KEY]\nPORT=5432\nLIST=[secret]";
+    render(<ChatActivity msg={{ role: "assistant", content: "It uses 5432.", startedAt: 1_000, endedAt: 2_000,
+      tools: [done({ id: "1", tool: "shell", label: "cat .env", outcome: "4 lines", summary: text })] }} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Show what it read" }));
+    const block = screen.getByRole("listitem").querySelector("pre");
+    expect(block.textContent).toBe(text);
+    expect([...block.children].map((c) => c.textContent)).toEqual(["[secret STRIPE_KEY]"]);
   });
 });

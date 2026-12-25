@@ -4,12 +4,14 @@
 // rejection with those words, or without any. Once answered, or once its turn has ended, it is one line
 // saying how it ended, and what the person wrote with a rejection.
 //
-// `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message?, reasked?, heldUntil? }`, its
+// `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message?, reasked?, heldUntil?, rule? }`, its
 // state `open`, `once`, `always`, `reject`, `ended` (its turn ended first) or `elsewhere` (answered on another
 // surface). A product names the action its own way through `title`, `sub` (null draws no line), `body` (drawn above
 // the edits) and `icon`. An ask put again because what it will do changed since the person answered says so, and one
-// whose notification waits for the person's quiet hours to end says until when. An answer that carries where it came
-// from (`answeredFrom`, "Cinema", "a notification") and when (`repliedAt`) says both: "Allowed once · from Cinema · 8:20 PM". `open` says the person may still answer;
+// whose notification waits for the person's quiet hours to end says until when. One of a command that asks every time
+// whatever was allowed (`rule`) says so, "also here" where the conversation allows the others (`alsoHere`), and shows the
+// command. An answer that carries where it came from (`answeredFrom`, "Cinema", "a notification") and when (`repliedAt`)
+// says both: "Allowed once · from Cinema · 8:20 PM". `open` says the person may still answer;
 // `onReply(msg, reply, message?)` takes `once`, `always` or `reject` and may return a promise, the buttons staying
 // busy until it settles. A reply that fails leaves the ask answerable and says why on the card, in the assistant's own
 // sentence; one refused because the person's grant ended offers `onSignIn`.
@@ -23,6 +25,7 @@ import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatChangeDiff } from "./ChatChanges.jsx";
 import { clockOf } from "./ChatMessageParts.jsx";
 import { momentWords } from "./moments.js";
+import { SecretText } from "./SecretText.jsx";
 
 const ENDED = {
   once: { icon: "check", sub: "Allowed once" },
@@ -42,10 +45,11 @@ const REASKED = "What this will do changed since you answered, so it asks again.
  * @param {import("react").ReactNode} [props.body] what the action does, under its title
  * @param {string} [props.icon] a Lucide name for the card while it waits
  * @param {boolean} [props.open] whether the person may still answer
+ * @param {boolean} [props.alsoHere] whether the conversation's own rules allow the others of its kind, for an ask that is put all the same
  * @param {(msg: import("./types.js").Message, reply: "once" | "always" | "reject", message?: string) => unknown} [props.onReply]
  * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered when a reply is refused because their grant ended.
  */
-function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, onReply, onSignIn }) {
+function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, alsoHere = false, onReply, onSignIn }) {
   const [sending, setSending] = React.useState(/** @type {string | null} */ (null));
   const [failed, setFailed] = React.useState(/** @type {{ why: string, signIn: boolean } | null} */ (null));
   const [rejecting, setRejecting] = React.useState(false);
@@ -56,6 +60,7 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
   }, [rejecting]);
 
   const title = named || msg.title || msg.tool;
+  const asked = msg.rule && !named ? title + "?" : title;
   const answerable = open && msg.state === "open" && !!onReply;
 
   if (!answerable) {
@@ -88,11 +93,12 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
   };
 
   const edits = Array.isArray(msg.edits) ? msg.edits : [];
+  const own = msg.rule ? (alsoHere ? "Always asks, also here" : "Always asks") : msg.summary || null;
 
   return (
-    <ChatCard className="k-chat-actcard k-chat-ask" tone="warn" icon={icon} title={title}
-      sub={subGiven !== undefined ? subGiven : msg.summary || null} subMono={false}>
-      {body}
+    <ChatCard className="k-chat-actcard k-chat-ask" tone="warn" icon={icon} title={asked}
+      sub={subGiven !== undefined ? subGiven : own} subMono={false}>
+      {body !== undefined ? body : msg.rule && msg.summary && <pre className="k-chat-ask__command"><SecretText text={msg.summary} /></pre>}
       {edits.map((edit, i) => <ChatChangeDiff key={edit.path || i} edit={edit} />)}
       {(msg.reasked || msg.heldUntil != null || failed) && (
         <ChatCardRows>

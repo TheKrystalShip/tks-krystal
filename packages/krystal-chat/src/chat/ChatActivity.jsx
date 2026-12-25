@@ -46,12 +46,16 @@ import { Spinner } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
 import { TaskList } from "@thekrystalship/krystal";
 import { TODOWRITE, TODO_LABELS, todoItems, todoOutcome } from "./todos.js";
+import { SecretText } from "./SecretText.jsx";
 import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
+
+// The tool that runs a command.
+const SHELL = "shell";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -194,12 +198,16 @@ function Title({ label, values }) {
   return <span className="k-chat-activity__label">{out}</span>;
 }
 
+// A command the assistant's service refused. A command's title is the command itself, which reads as one that ran, so its
+// row says it did not.
+const isNotRun = (row) => row.state === "refused" && row.tool === SHELL && !row.hook;
+
 function RowMark({ row, standing }) {
   if (row.state === "pending" || standing === "deciding") return <Spinner size={10} />;
   if (standing === "undone") return <Icon name="undo-2" size={11} strokeWidth={2.4} />;
   if (standing === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (standing) return <Icon name="pen-line" size={11} strokeWidth={2.2} />;
-  if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
+  if (row.state === "failed" || isNotRun(row)) return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
   if (row.subagent) return <Icon name="git-fork" size={11} strokeWidth={2.2} />;
@@ -223,7 +231,7 @@ function Fold({ id, text }) {
           {"Show all " + plural(lines.length, "line", "lines")}
         </Button>
       )}
-      <pre className="k-chat-activity__block">{hidden > 0 ? lines.slice(hidden).join("\n") : text}</pre>
+      <pre className="k-chat-activity__block"><SecretText text={hidden > 0 ? lines.slice(hidden).join("\n") : text} /></pre>
     </div>
   );
 }
@@ -281,6 +289,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const pending = row.state === "pending";
   const failed = row.state === "failed" || row.state === "refused";
   const summary = row.summary || "";
+  const notRun = isNotRun(row);
   // What stands on the row after the title: the tool's own outcome, else a text short enough to.
   const todos = row.todos && row.todos.length ? row.todos : null;
   const handed = !!row.subagent;
@@ -303,7 +312,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
     ? (row.startedAt ? formatDuration(Math.max(0, now - row.startedAt)) : null)
     : (row.durationMs && !row.skill ? formatCallTime(row.durationMs) : null);
   const stateClass = pending || standing === "deciding" ? " k-is-active"
-    : row.state === "failed" || standing === "failed" ? " k-is-failed"
+    : row.state === "failed" || notRun || standing === "failed" ? " k-is-failed"
     : row.state === "refused" ? " k-is-refused" : standing === "undone" ? " k-is-undone" : " k-is-done";
 
   return (
@@ -320,7 +329,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
             ) : handed ? (
               <span className="k-chat-activity__label k-chat-activity__label--asked" title={row.subagent.prompt}>{subagentRowWords(row)}</span>
             ) : (
-              <Title label={row.label} values={row.values} />
+              <Title label={notRun ? "Not run: " + row.label : row.label} values={row.values} />
             )}
             {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
             {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}

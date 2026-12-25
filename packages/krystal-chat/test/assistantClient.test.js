@@ -52,6 +52,18 @@ describe("assistant client: the person's clock", () => {
   });
 });
 
+describe("assistant client: what always asks", () => {
+  it("puts whether a kind of command still asks", async () => {
+    const client = createAssistantClient({ baseUrl: "/a", session: held() });
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await client.setAlwaysAsk("push", false);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/permissions\/always\/push$/);
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ asks: false });
+  });
+});
+
 describe("assistant client: a call that may be sent twice", () => {
   it("renews once on a 401, forced, and sends again with the new bearer", async () => {
     const session = held();

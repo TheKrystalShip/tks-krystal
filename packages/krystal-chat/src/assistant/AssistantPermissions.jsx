@@ -3,32 +3,40 @@ import { IconButton } from "@thekrystalship/krystal";
 import { Notice } from "@thekrystalship/krystal";
 import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
+import { Toggle } from "@thekrystalship/krystal";
 import { toolLabel } from "../chat/conversation.js";
+import { allowsHere } from "../chat/rules.js";
 
 // AssistantPermissions — what the assistant may do without asking, drawn by the chat in the
 // conversation's place. Two lists, both read from the client's `permissions()`: the actions the
 // assistant asks about or never takes, as the assistant's rules declare them, and the approvals the
 // person saved with Always allow, each with a way to remove it, after which the next such action asks
-// again. An action no rule names is one the assistant takes without asking.
+// again. An action no rule names is one the assistant takes without asking. An assistant that runs commands lists after
+// its rules the few that ask every time, whatever was allowed; a push, the one a person may let go for a project, carries
+// a switch. `here` is the open conversation's own rules: what they let happen reads "Allowed here".
 //
 // `client` is the assistant client (`createAssistantClient`), stable across renders. With no client
 // there is nothing to read, and the view shows `unavailable`.
 
 const RULE_WORDS = {
-  ask: { icon: "shield-question", sub: "Asks you first" },
-  deny: { icon: "shield-x", sub: "Never done" },
+  ask: { icon: "shield-question", words: "Asks you" },
+  deny: { icon: "shield-x", words: "Never done" },
 };
 
-/** @param {{ permission: string, pattern: string }} rule */
-const ruleTitle = (rule) => toolLabel(rule.permission) + (rule.pattern && rule.pattern !== "*" ? " · " + rule.pattern : "");
+/** @param {string} folder the project's folder, whose name is what a person calls it by */
+const projectOf = (folder) => folder.split("/").filter(Boolean).pop() || folder;
+
+/** @param {{ permission: string, pattern: string, title?: string }} rule */
+const ruleTitle = (rule) => toolLabel(rule.permission, rule.title) + (rule.pattern && rule.pattern !== "*" ? " · " + rule.pattern : "");
 
 /**
  * @param {object} props
  * @param {import("../chat/types.js").AssistantClient | null} props.client The assistant's client; its permissions call reads the rules and the approvals, and its removeApproval call removes one. Null shows `unavailable`.
+ * @param {import("../chat/types.js").ConversationRule[] | null} [props.here] The open conversation's own rules.
  * @param {import("react").ReactNode} [props.unavailable] why there is nothing to show
  */
-function AssistantPermissions({ client, unavailable = null }) {
-  const [list, setList] = React.useState(/** @type {{ rules: any[], approvals: any[] } | null} */ (null));
+function AssistantPermissions({ client, here = null, unavailable = null }) {
+  const [list, setList] = React.useState(/** @type {{ rules: any[], approvals: any[], always: import("../chat/types.js").AlwaysAsk[] } | null} */ (null));
   const [err, setErr] = React.useState(/** @type {string | null} */ (null));
   const [removing, setRemoving] = React.useState(/** @type {string | null} */ (null));
 
@@ -43,6 +51,7 @@ function AssistantPermissions({ client, unavailable = null }) {
         setList({
           rules: Array.isArray(answer && answer.rules) ? answer.rules : [],
           approvals: Array.isArray(answer && answer.approvals) ? answer.approvals : [],
+          always: Array.isArray(answer && answer.always) ? answer.always : [],
         });
       },
       (e) => { if (live) setErr((e && e.userMessage) || "Couldn't read what the assistant may do."); },
@@ -68,6 +77,18 @@ function AssistantPermissions({ client, unavailable = null }) {
     );
   };
 
+  /** @param {import("../chat/types.js").AlwaysAsk} kind @param {boolean} asks */
+  const setAsks = (kind, asks) => {
+    const put = (/** @type {boolean} */ to) =>
+      setList((l) => (l ? { ...l, always: l.always.map((k) => (k.rule === kind.rule ? { ...k, asks: to } : k)) } : l));
+    put(asks);
+    setErr(null);
+    client.setAlwaysAsk(kind.rule, asks).catch((e) => {
+      put(!asks);
+      setErr((e && e.userMessage) || "Couldn't change that.");
+    });
+  };
+
   const asking = list ? list.rules.filter((r) => RULE_WORDS[r.action]) : [];
 
   return (
@@ -91,11 +112,18 @@ function AssistantPermissions({ client, unavailable = null }) {
         {!err && list === null && [0, 1, 2].map((i) => (
           <SettingsRow key={i} icon="shield-question" title={<Skeleton w={160} />} sub={<Skeleton w="40%" h={10} />} />
         ))}
-        {list && asking.length === 0 && <Notice>This assistant asks about nothing; it acts only as far as you may.</Notice>}
+        {list && asking.length + list.always.length === 0 && <Notice>This assistant asks about nothing; it acts only as far as you may.</Notice>}
         {asking.map((r, i) => (
           <SettingsRow key={r.permission + ":" + r.pattern + ":" + i} icon={RULE_WORDS[r.action].icon}
-            title={ruleTitle(r)} sub={RULE_WORDS[r.action].sub} />
+            title={ruleTitle(r)} value={r.action === "ask" && allowsHere(here, r.permission) ? "Allowed here" : RULE_WORDS[r.action].words} />
         ))}
+        {list && list.always.map((k) => (k.rule === "push" && k.folder ? (
+          <SettingsRow key={k.rule} icon="shield-question" title={k.title} sub={"Ask in " + projectOf(k.folder)}>
+            <Toggle on={k.asks} label={"Ask before a push in " + projectOf(k.folder)} onChange={(on) => setAsks(k, on)} />
+          </SettingsRow>
+        ) : (
+          <SettingsRow key={k.rule} icon="shield-question" title={k.title} value="Asks you" />
+        )))}
       </SettingsSection>
     </div>
   );

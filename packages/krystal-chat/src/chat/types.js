@@ -379,6 +379,7 @@ export {};
  * @property {any} [result]
  * @property {any} [arguments]
  * @property {boolean} [isError]
+ * @property {boolean} [refused] the call was refused and never ran
  * @property {StoredConfirmation} [confirmation]
  * @property {StoredPermission} [permission] what the call asked the person, and how they answered
  * @property {HookAnswer} [hook] the hook that stopped the call, which never ran
@@ -400,6 +401,7 @@ export {};
  * @property {ChangeEdit[]} [edits] what the call would edit
  * @property {boolean} [notification] whether a push notification's buttons may answer it
  * @property {boolean} [reasked] put again because what the person was shown changed since they answered
+ * @property {string} [rule] on a command that asks every time whatever was allowed, the rule it met: `push`, `download`, `delete`, `disk`, `publish` or `unclear`; `summary` is then the command
  */
 
 /**
@@ -415,8 +417,18 @@ export {};
 /**
  * The rules a person's turns run under, and what their Always allow saved.
  * @typedef {object} PermissionList
- * @property {{ permission: string, pattern: string, action: "allow" | "ask" | "deny" }[]} rules
+ * @property {{ permission: string, pattern: string, action: "allow" | "ask" | "deny", title?: string }[]} rules
  * @property {{ id: string, permission: string, pattern: string, title: string, createdAt: string }[]} approvals
+ * @property {AlwaysAsk[]} [always] the commands that ask every time, on an assistant that runs commands
+ */
+
+/**
+ * A kind of command that asks every time, whatever was allowed.
+ * @typedef {object} AlwaysAsk
+ * @property {string} rule
+ * @property {string} title what such a command does, as a person reads it
+ * @property {string} [folder] the project whose commands the person may let go of it, on the one rule that can be; absent on the others
+ * @property {boolean} asks false where the person let it go for `folder`
  */
 
 /**
@@ -1318,11 +1330,12 @@ export {};
  * @property {"stopped" | "cutoff" | "capHit" | "unfinished"} [ended] how an answer that did not simply finish ended: the person stopped it, a call nobody answered cut it off (it can be continued), it stopped part-way (it can be resumed), or it stopped itself
  * @property {boolean} [continues] an answer that carries on a cut-off one: the person said nothing, so no message of theirs stands before it
  * @property {boolean} [allowed] on a rule line, whether the rule was allowed or taken back
- * @property {string} [permission] on a rule line, the permission it names; `*` for every ask
+ * @property {string} [permission] on a rule line, the permission it names, `*` for every ask; on an ask with a `rule`, the permission it asks for
  * @property {string} [answeredFrom] on an ask, the surface that answered it, named as a person reads it
  * @property {number} [repliedAt] on an ask, epoch ms it was answered, when the assistant states it
  * @property {number} [heldUntil] epoch ms the notification of an unattended answer, or of an ask, is held until, for the person's quiet hours
  * @property {boolean} [reasked] an ask put again because what it will do changed since the person answered
+ * @property {string} [rule] on an ask of a command that asks whatever was allowed, the rule it met
  * @property {boolean} [everyTime] an ask that is put every time, whatever the rules say, and so has no Always allow
  * @property {boolean} [signIn] the turn failed because the person's grant ended, which signing in again mends
  * @property {ChatCardData[]} [cards] cards drawn under the finished answer
@@ -1700,6 +1713,7 @@ export {};
  * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once
  * @property {(opts?: CallOptions) => Promise<PermissionList>} [permissions] what the person's turns may do without asking; a client without it offers no Permissions page
  * @property {(id: string) => Promise<null>} [removeApproval] withdraws a saved approval; sent once
+ * @property {(rule: string, asks: boolean) => Promise<null>} [setAlwaysAsk] whether a kind of command that always asks still does in its project; refused for one that cannot be let go
  * @property {(opts?: CallOptions) => Promise<Holdings>} [holdings] what is kept of the person
  * @property {() => Promise<Holdings>} [deleteHoldings] deletes all of it, for good, and answers what is still there
  * @property {boolean} declines whether the confirm channel takes a decline

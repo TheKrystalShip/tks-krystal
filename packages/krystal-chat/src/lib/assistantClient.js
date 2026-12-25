@@ -712,6 +712,8 @@ function createAssistantClient({ baseUrl, session, agent }) {
     permissions: (opts) => json("GET", "/permissions", null, opts),
     // Withdraws one saved approval; the next call it covered asks again.
     removeApproval: (id) => jsonOnce("DELETE", "/permissions/" + enc(id)),
+    // Whether a kind of command that asks every time, one of the list's `always`, does so in its `folder`.
+    setAlwaysAsk: (rule, asks) => json("PUT", "/permissions/always/" + enc(rule), { asks }),
     // What the assistant keeps of the person for this agent, and deleting all of it. A second delete finds what the first
     // left, so it may be sent twice.
     holdings: (opts) => json("GET", "/holdings", null, opts),

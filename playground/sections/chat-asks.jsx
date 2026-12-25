@@ -13,7 +13,13 @@ const EDIT = {
   edits: [{ path: "saves/server.properties", startLine: 23, before: "level-name=world\nmax-players=10\n", after: "level-name=world\nmax-players=20\n" }],
 };
 
-// The permissions page reads a client; this one answers at once with a profile's rules and two approvals.
+const PUSH = {
+  role: "ask", id: "c3", requestId: "r3", tool: "shell", permission: "shell", rule: "push", everyTime: true,
+  title: "Push to origin", summary: "git push origin main", state: "open",
+};
+
+// The permissions page reads a client; this one answers at once with a profile's rules, two approvals and the commands
+// that always ask.
 const CLIENT = {
   permissions: () => Promise.resolve({
     rules: [
@@ -27,15 +33,21 @@ const CLIENT = {
       { id: "a1", permission: "stop_server", pattern: "valheim", title: "Stop Valheim", createdAt: "2026-11-16T21:04:00Z" },
       { id: "a2", permission: "edit_file", pattern: "saves/server.properties", title: "Edit server.properties", createdAt: "2026-11-15T09:12:00Z" },
     ],
+    always: [
+      { rule: "push", title: "Push to a remote", folder: "/srv/work/tks-toolbox", asks: true },
+      { rule: "download", title: "Run what it downloads", asks: true },
+      { rule: "publish", title: "Publish a package", asks: true },
+    ],
   }),
+  setAlwaysAsk: () => Promise.resolve(null),
   removeApproval: () => Promise.resolve(null),
 };
 
 /** An ask that answers itself in a moment, so each press shows how the card ends. */
-function Live({ msg }) {
+function Live({ msg, alsoHere }) {
   const [m, setM] = React.useState(msg);
   const reply = (_msg, r, message) => new Promise((done) => setTimeout(() => { setM({ ...m, state: r, message }); done(); }, 600));
-  return <ChatAsk msg={m} open onReply={reply} />;
+  return <ChatAsk msg={m} open alsoHere={alsoHere} onReply={reply} />;
 }
 
 export default function ChatAsksSection() {
@@ -46,6 +58,12 @@ export default function ChatAsksSection() {
       </Sub>
       <Sub title="ChatAsk carrying the edit it asks about">
         <div style={{ maxWidth: 640 }}><Live msg={EDIT} /></div>
+      </Sub>
+      <Sub title="ChatAsk of a command that always asks, and the same where the conversation allows every other">
+        <div style={{ maxWidth: 640, display: "grid", gap: 8 }}>
+          <Live msg={PUSH} />
+          <Live msg={PUSH} alsoHere />
+        </div>
       </Sub>
       <Sub title="How an ask ends: allowed once, always allowed, rejected with words, ended with its turn">
         <div style={{ maxWidth: 640, display: "grid", gap: 8 }}>
