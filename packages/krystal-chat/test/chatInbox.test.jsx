@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { conversationsKey } from "../src/chat/conversation.js";
 
@@ -97,6 +97,37 @@ describe("Chat's inbox", () => {
     await screen.findByText("and factorio too");
     answer();
     await waitFor(() => expect(screen.queryByText("and factorio too")).toBeNull());
+  });
+
+  it("follows the turn a held message waits for, whose start was told while the message was being sent", async () => {
+    let answer;
+    let emit;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    const follow = vi.fn((_id, { onEvent }) => { onEvent({ type: "text.delta", text: "Terraria is up." }); return new Promise(() => {}); });
+    const c = client([], {
+      follow,
+      streamId: () => null,
+      events: ({ onEvent }) => { emit = onEvent; onEvent({ type: "hello" }); return new Promise(() => {}); },
+      turns: vi.fn(() => Promise.resolve([])),
+      turn: vi.fn(async (_body, { onEvent }) => {
+        await answered;
+        onEvent({ type: "input.held", inputId: "in2", delivery: "queue", conversationId: "c1", turnId: "t9" });
+      }),
+    });
+    draw(c);
+    const area = await waitFor(() => document.querySelector("textarea"));
+    await screen.findByText("how is terraria");
+
+    fireEvent.change(area, { target: { value: "and factorio too" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("and factorio too");
+    await act(async () => { emit({ type: "turn.started", turnId: "t9", conversationId: "c1", prompt: "is it up yet", startedAt: "2026-11-28T10:01:00Z" }); });
+    expect(follow).not.toHaveBeenCalled();
+    await act(async () => { answer(); });
+
+    await waitFor(() => expect(follow).toHaveBeenCalledWith("t9", expect.anything()));
+    expect(await screen.findByText("is it up yet")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".k-chat-thread").textContent).toContain("Terraria is up."));
   });
 
   it("offers a waiting message with files no way to send it now, since a steer is text", async () => {

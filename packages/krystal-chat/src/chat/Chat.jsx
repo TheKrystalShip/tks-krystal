@@ -1543,6 +1543,8 @@ function Chat({
     abortRef.current = ctrl;
     // Whether the assistant took the turn: from then on it runs whether or not this window follows it.
     let turnBegan = false;
+    // Whether the conversation's inbox took the message instead, to wait for another turn.
+    let held = false;
 
     // One answer is read aloud at a time: a new turn silences the last one rather than talking over
     // it. The player is opened before the request so the first frame has somewhere to land.
@@ -1552,9 +1554,11 @@ function Chat({
     // This POST's frames are applied here directly: the event stream names the turn's conversation and nothing more,
     // so the surface that asked for the turn draws it from its own request alone.
     const applyFrame = (ev) => {
-      // Another message reached the conversation first and its turn takes this one as a steer: what was drawn for this
-      // one comes back out, the inbox row stands for it, and the turn draws it within its answer once it is delivered.
+      // Another turn goes first: one that a message sent elsewhere opened, which takes this one as a steer, or the one that
+      // tells the reports that waited, after which this one has a turn of its own. What was drawn for this message comes
+      // back out, and the inbox row stands for it until it is delivered.
       if (ev.type === "input.held") {
+        held = true;
         setConvos(prev => prev.map(c =>
           c.id === convId ? { ...c, messages: c.messages.filter(m => !m.live) } : c));
         return;
@@ -1669,11 +1673,13 @@ function Chat({
       // the next attach on this conversation is what re-establishes it.
       ownTurnRef.current = null;
       // What this surface just watched is already in its transcript, so the turn is counted here and
-      // the changes that announce it are not read as news from elsewhere.
-      ownActivityRef.current = { convId, endedAt: Date.now() };
+      // the changes that announce it are not read as news from elsewhere. A held message opened no turn: the one it waits
+      // for is followed from the event stream, which may have told of its start while this request was still open.
+      ownActivityRef.current = held ? { convId: null, endedAt: 0 } : { convId, endedAt: Date.now() };
+      if (held) setFollowed(n => n + 1);
       setConvos(prev => prev.map(c => c.id !== convId ? c : {
         ...c,
-        turns: typeof c.turns === "number" ? c.turns + 1 : c.turns,
+        turns: typeof c.turns === "number" && !held ? c.turns + 1 : c.turns,
         messages: c.messages.map(m => (m.live ? { ...m, live: false } : m)),
       }));
       setLiveTurn(prev => (prev && prev.conversationId === convId ? null : prev));
