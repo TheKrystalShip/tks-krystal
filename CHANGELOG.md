@@ -1,5 +1,21 @@
 # Changelog
 
+## [30.14.0]
+
+**For a harness of 21.0.** With an older one nothing of this shows, and the chat works as before.
+
+### Added
+- **An answer shows the past conversations it drew on.** Each is a card with the conversation's title, its day and the person's words, and opens that conversation at
+  the place, which is ringed. The steps of an answer say what the assistant looked for. The Memory page has the switch for it.
+- **A command that always asks says so** on its card, and offers no Always allow. The Permissions page lists these commands, with a switch for a push in the project.
+  The client has `setAlwaysAsk`.
+- **A hidden value stands out** as `[secret NAME]`.
+
+### Changed
+- A refused command reads "Not run" and is counted apart from the failed ones. An opened result shows no frame around quoted text. Long titles in the list of
+  permissions wrap.
+- A page notices within seconds that the assistant is back.
+
 ## [30.13.0]
 
 **For a harness of 20.0:** it sends a sub-agent's or a command's report in `reports`. With an older one a report shows its heading and no text.
