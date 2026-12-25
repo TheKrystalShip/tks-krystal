@@ -114,15 +114,15 @@ function AssistantPermissions({ client, here = null, unavailable = null }) {
         ))}
         {list && asking.length + list.always.length === 0 && <Notice>This assistant asks about nothing; it acts only as far as you may.</Notice>}
         {asking.map((r, i) => (
-          <SettingsRow key={r.permission + ":" + r.pattern + ":" + i} icon={RULE_WORDS[r.action].icon}
+          <SettingsRow key={r.permission + ":" + r.pattern + ":" + i} className="k-assistant-ask" icon={RULE_WORDS[r.action].icon}
             title={ruleTitle(r)} value={r.action === "ask" && allowsHere(here, r.permission) ? "Allowed here" : RULE_WORDS[r.action].words} />
         ))}
         {list && list.always.map((k) => (k.rule === "push" && k.folder ? (
-          <SettingsRow key={k.rule} icon="shield-question" title={k.title} sub={"Ask in " + projectOf(k.folder)}>
+          <SettingsRow key={k.rule} className="k-assistant-ask" icon="shield-question" title={k.title} sub={"Ask in " + projectOf(k.folder)}>
             <Toggle on={k.asks} label={"Ask before a push in " + projectOf(k.folder)} onChange={(on) => setAsks(k, on)} />
           </SettingsRow>
         ) : (
-          <SettingsRow key={k.rule} icon="shield-question" title={k.title} value="Asks you" />
+          <SettingsRow key={k.rule} className="k-assistant-ask" icon="shield-question" title={k.title} value="Asks you" />
         )))}
       </SettingsSection>
     </div>
