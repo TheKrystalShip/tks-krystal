@@ -89,11 +89,52 @@ describe("ChatActivity", () => {
     ["from the history", () => scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "", outcome: "ok", tools: [refusal] } }])],
   ])("says a refused command was not run, and why, %s", (_, messages) => {
     render(<ChatActivity msg={{ ...messages().find((m) => m.role === "assistant"), startedAt: 1_000, endedAt: 2_000 }} />);
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    const head = screen.getByRole("button", { expanded: false });
+    expect(head.textContent).toBe("Used 1 tool· 1 not run· 1s");
+    expect(head.querySelector(".k-chat-activity__failed")).toBeNull();
+    fireEvent.click(head);
     const row = screen.getByRole("listitem");
     expect(row.textContent).toContain("Not run: " + command + " · it holds a hidden value");
     expect(row.className).toContain("k-is-failed");
   });
+
+  it("counts the calls that failed, those not run and those a hook stopped each apart", () => {
+    const call = (id, state, extra) => ({ id, tool: "shell", label: "make", values: [], cls: "write", state, summary: "", ...extra });
+    render(<ChatActivity msg={{ role: "assistant", content: "", startedAt: 1_000, endedAt: 2_000, tools: [
+      call("1", "failed"), call("2", "refused"), call("3", "refused"), call("4", "refused", { hook: { title: "No builds" } }), call("5", "done"),
+    ] }} />);
+    const head = screen.getByRole("button", { expanded: false });
+    expect(head.textContent).toBe("Used 5 changes· 1 failed· 2 not run· 1 stopped· 1s");
+    expect([...head.querySelectorAll(".k-chat-activity__failed")].map((e) => e.textContent)).toEqual(["· 1 failed"]);
+  });
+
+  it.each([
+    ["a command's output", '<quoted source="command output">\nREADME.md\nsrc\n</quoted>\nExit code: 0', "README.md\nsrc\nExit code: 0"],
+    ["a file's lines, under its path", '/work/a "b".js (lines 1-2 of 9)\n<quoted source="/work/a \'b\'.js">\n1: a\n2: b\n</quoted>\n[More lines: continue with offset=3]',
+      '/work/a "b".js (lines 1-2 of 9)\n1: a\n2: b\n[More lines: continue with offset=3]'],
+    ["what grep found", 'grep in /work: 1 matching line in 1 file.\n<quoted source="grep">\n/work/a.js:3:let a;\n</quoted>', "grep in /work: 1 matching line in 1 file.\n/work/a.js:3:let a;"],
+    ["a stopped command's output", 'Stopped sh_1. Its output:\n<quoted source="command output">\nup\n</quoted>', "Stopped sh_1. Its output:\nup"],
+    ["a file that holds such lines itself", '<quoted source="command output">\n<quoted source="x">\nhi\n<\\/quoted>\nend\n</quoted>\nExit code: 0', '<quoted source="x">\nhi\n</quoted>\nend\nExit code: 0'],
+  ])("shows %s without the frame around it", (_, text, shown) => expect(opened(text)).toBe(shown));
+
+  it.each([
+    ["further down", 'One\nTwo\n<quoted source="command output">\nhi\n</quoted>'],
+    ["under a line that does not name it", 'Notes\n<quoted source="x">\nhi\n</quoted>'],
+    ["within a line", 'It wrote <quoted source="x">\nhi\n</quoted>'],
+    ["that nothing closes", '<quoted source="x">\nhi\nthere'],
+    ["whose closing tag shares its line", '<quoted source="x">\nhi\n</quoted> there'],
+    ["whose closing tag ends a line", '<quoted source="x">\nhi</quoted>\nthere'],
+    ["of another form", '<quoted>\nhi\n</quoted>\nthere'],
+    ["with a number before it", '1: <quoted source="x">\n2: hi\n3: </quoted>'],
+  ])("leaves such a line %s as it is", (_, text) => expect(opened(text)).toBe(text));
+
+  function opened(text) {
+    render(<ChatActivity msg={{ role: "assistant", content: "", startedAt: 1_000, endedAt: 2_000,
+      tools: [done({ id: "1", tool: "any", label: "A call", outcome: "done", summary: text })] }} />);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Show what it read" }));
+    return screen.getByRole("listitem").querySelector("pre").textContent;
+  }
 
   it("sets the mark of a hidden value apart from the text around it", () => {
     const text = "DATABASE=shop\nSTRIPE_KEY=[secret STRIPE_KEY]\nPORT=5432\nLIST=[secret]";
