@@ -155,8 +155,13 @@
   color: var(--krystal-teal-hover);
 }
 
-/* A neutral button whose action carries a consequence takes that consequence's colour only once
-   pointed at: danger destroys something, warning interrupts someone, success restores something. */
+/* A neutral button whose action carries a consequence takes that consequence's colour once pointed
+   at: danger destroys something, warning interrupts someone, success restores something. One with
+   its words in an outline says that it destroys before that, since a phone has nothing to point with. */
+.k-btn--outline.k-btn--tone-danger:not(:disabled) {
+  color: var(--danger-fg);
+}
+
 .k-btn--tone-danger:hover:not(:disabled) {
   background: var(--danger-bg);
   border-color: var(--danger);

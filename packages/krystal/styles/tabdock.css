@@ -226,7 +226,8 @@
 
   .k-tabdock__grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* As many a row as their words fit in, five at most. */
+    grid-template-columns: repeat(auto-fill, minmax(max(76px, (100% - 24px) / 5), 1fr));
     gap: 6px;
   }
 

@@ -10,6 +10,7 @@ import { Spinner } from "@thekrystalship/krystal";
 import { useModalBehaviour } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { fmtRelative } from "@thekrystalship/krystal";
+import { DeleteTwice } from "./DeleteTwice.jsx";
 import { branchIndent, conversationTitle, groupConversations } from "./conversation.js";
 
 /**
@@ -70,8 +71,7 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
               {when > 0 && <span className="k-chat-hist__time">{fmtRelative(new Date(when))}</span>}
               {statusOf && <ConversationStatus status={statusOf(c.id)} compact />}
             </button>
-            <IconButton icon="trash-2" label={"Delete " + conversationTitle(c)} variant="ghost" size="xs"
-              tone="danger" className="k-chat-hist__del" onClick={(e) => onDelete(c.id, e)} />
+            <DeleteTwice compact name={conversationTitle(c)} className="k-chat-hist__del" onDelete={(e) => onDelete(c.id, e)} />
           </div>
         );
       })}

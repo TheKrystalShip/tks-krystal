@@ -1,5 +1,23 @@
 # Changelog
 
+## [30.10.0]
+
+### Added
+- **The chat's own pages are opened by a site's frame**: `Chat` takes `page` (Memory, About you, Monitors, Notifications, Skills, Tools or Permissions), which
+  stands in the conversation's place with no Back, and `framePages`, which the chat's own menu then leaves out.
+- **`onWaiting`** tells the site's frame how many other conversations ask the person something, how many have an answer they have not seen, and the unread
+  notifications.
+- **`privacyNotice` and `awayNotice`** word the line under an empty composer, and why nothing can be sent, for a site where the defaults are not so.
+- The assistant's client has `holdings` and `deleteHoldings`: what is kept of the person, and all of it deleted.
+
+### Changed
+- **A conversation's bin asks twice** in every list, as the menu does. One that could not be deleted comes back and is said.
+- An outlined button that deletes is in the danger colour before it is pointed at.
+- The tab dock's sheet has as many tiles a row as their words fit in, five at most.
+
+### Fixed
+- The mark of a conversation's row keeps its size beside a long title, in the list a site shows as a page.
+
 ## [30.9.1]
 
 ### Fixed

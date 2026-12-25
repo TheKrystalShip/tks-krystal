@@ -465,7 +465,8 @@
 }
 
 .k-chat-hist__row:hover .k-chat-hist__del,
-.k-chat-hist__row:focus-within .k-chat-hist__del {
+.k-chat-hist__row:focus-within .k-chat-hist__del,
+.k-chat-hist__del.k-chat-del--armed {
   opacity: 1;
 }
 

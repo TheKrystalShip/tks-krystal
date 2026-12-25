@@ -1572,6 +1572,31 @@ export {};
  * @property {(imageId: string) => void} [onCancel] Withdraws a job that has not drawn its picture; absent, a pending job has no cancel.
  */
 
+/**
+ * A page of the chat's own, by the name a site's frame opens it with.
+ * @typedef {"memory" | "about" | "monitors" | "notifications" | "skills" | "tools" | "permissions"} ChatPage
+ */
+
+/**
+ * What waits on the person beside the conversation on screen.
+ * @typedef {object} ChatWaiting
+ * @property {number} asks Conversations in which something was asked of them.
+ * @property {number} answers Conversations with an answer they have not seen.
+ * @property {number} notifications Unread notifications.
+ */
+
+/**
+ * What the assistant keeps of a person, for the site's agent alone.
+ * @typedef {object} Holdings
+ * @property {number} conversations
+ * @property {number} attachments The files and pictures in their conversations.
+ * @property {number} memories
+ * @property {number} memoryFiles
+ * @property {number} monitors The monitors that stand.
+ * @property {number} bytes What their files take.
+ * @property {number} [limitBytes] The most their files may take; absent when there is no limit.
+ */
+
 /** @typedef {{ signal?: AbortSignal }} CallOptions */
 /** @typedef {{ signal?: AbortSignal, once?: boolean }} RequestOptions */
 
@@ -1658,6 +1683,8 @@ export {};
  * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once
  * @property {(opts?: CallOptions) => Promise<PermissionList>} [permissions] what the person's turns may do without asking; a client without it offers no Permissions page
  * @property {(id: string) => Promise<null>} [removeApproval] withdraws a saved approval; sent once
+ * @property {(opts?: CallOptions) => Promise<Holdings>} [holdings] what is kept of the person
+ * @property {() => Promise<Holdings>} [deleteHoldings] deletes all of it, for good, and answers what is still there
  * @property {boolean} declines whether the confirm channel takes a decline
  * @property {(body: ConfirmRequest, opts?: { onProgress?: (frame: ConfirmProgress) => void, signal?: AbortSignal }) => Promise<ConfirmResult>} confirm
  * @property {(opts?: { onEvent?: (frame: EventFrame) => void, signal?: AbortSignal }) => Promise<void>} events the caller's own conversation changes; resolves when the stream ends

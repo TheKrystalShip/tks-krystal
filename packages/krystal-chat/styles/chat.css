@@ -69,36 +69,24 @@
   white-space: nowrap;
 }
 
-.k-chat-convos__del {
+/* The bin of a row, there when the row is pointed at, and while it waits for its second press. */
+.k-chat-del {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
   flex-shrink: 0;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--fg-3);
-  cursor: pointer;
+}
+
+.k-chat-convos__del,
+.k-chat-rail__del {
   opacity: 0;
-  transition: opacity var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 
 .k-chat-convos__item:hover .k-chat-convos__del,
 .k-chat-convos__item:focus-within .k-chat-convos__del,
-.k-chat-convos__del:focus-visible {
+.k-chat-rail__item:hover .k-chat-rail__del,
+.k-chat-rail__item:focus-within .k-chat-rail__del,
+.k-chat-del--armed {
   opacity: 1;
-}
-
-.k-chat-convos__del:hover {
-  color: var(--danger-fg);
-}
-
-.k-chat-convos__del:focus-visible {
-  outline: none;
-  box-shadow: var(--ring-focus);
 }
 
 /* The collapsed rail keeps the way to a new chat; a column of identical icons names no conversation. */
@@ -108,7 +96,8 @@
 }
 
 @media (hover: none) {
-  .k-chat-convos__del {
+  .k-chat-convos__del,
+  .k-chat-rail__del {
     opacity: 1;
   }
 }
@@ -155,6 +144,10 @@
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.k-chat-list__open > svg {
+  flex-shrink: 0;
 }
 
 .k-chat-list__open:hover,
@@ -295,24 +288,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.k-chat-rail__del {
-  background: transparent;
-  border: none;
-  color: var(--fg-3);
-  cursor: pointer;
-  padding: 2px;
-  opacity: 0;
-  display: flex;
-}
-
-.k-chat-rail__item:hover .k-chat-rail__del {
-  opacity: 1;
-}
-
-.k-chat-rail__del:hover {
-  color: var(--danger-fg);
 }
 
 /* ---- the way to settings (only on a surface where the chat is the whole app) ----

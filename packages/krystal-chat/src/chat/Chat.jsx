@@ -2,7 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@thekrystalship/krystal";
 import { Button, IconButton, Pill } from "@thekrystalship/krystal";
-import { ConfirmDialog, Notice } from "@thekrystalship/krystal";
+import { ConfirmDialog, Notice, toast } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
 import { RadioGroup, Toggle } from "@thekrystalship/krystal";
@@ -37,6 +37,7 @@ import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
 import { ChatContextView } from "./ChatContextView.jsx";
 import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
+import { DeleteTwice } from "./DeleteTwice.jsx";
 import { AssistantMemory } from "../assistant/AssistantMemory.jsx";
 import { AssistantKnowledge } from "../assistant/AssistantKnowledge.jsx";
 import { AssistantHooks, hooksBack, hooksHead } from "../assistant/AssistantHooks.jsx";
@@ -219,6 +220,20 @@ function ChatMenu({ open, setOpen, anchorRef, role = "menu", label, align, class
 // The assistant's notifications, kept fresh for as long as the chat stands: a hook that tolerates
 // having no inbox (a client without the routes), which `inbox.useInbox` could not.
 const NO_INBOX = createStore({ unread: 0, items: null, more: false, kinds: [], error: null });
+// The pages a site's frame lists when it lists none, one array for every render.
+/** @type {import("./types.js").ChatPage[]} */
+const NO_PAGES = [];
+// Each page as it stands when it is opened, by the name a site calls it.
+/** @type {Record<import("./types.js").ChatPage, any>} */
+const PAGES = {
+  memory: { view: "memory", editing: null },
+  about: { view: "about" },
+  monitors: { view: "monitors" },
+  notifications: { view: "notifications", settings: false },
+  skills: { view: "skills" },
+  tools: { view: "tools" },
+  permissions: { view: "permissions" },
+};
 // The transcript of no conversation, one array for every render.
 const NO_MESSAGES = [];
 
@@ -390,6 +405,11 @@ function connectionOf(standing, labels) {
  * @param {import("./types.js").ToggleCopy} [props.toggleCopy] what each switch means in the state it stands at
  * @param {import("./types.js").Suggestion[]} [props.suggestions] the empty screen's opening suggestions
  * @param {string} [props.noAssistant] what the empty screen says when there is no assistant to talk to
+ * @param {string} [props.awayNotice] what the composer says while the assistant does not answer, for a site that knows why: that the person is offline
+ * @param {string} [props.privacyNotice] what stands under the empty composer: how long what a person says is kept, and who may read it. The default is true of an assistant whose operators review conversations, and a site whose do not says its own
+ * @param {import("./types.js").ChatPage | null} [props.page] one of the chat's own pages, shown in the conversation's place because the site's frame opened it. It has no Back, since the frame is the way out; what is opened inside it has. Null shows the conversation
+ * @param {import("./types.js").ChatPage[]} [props.framePages] the pages the site's frame lists, which the chat's own menu then leaves out
+ * @param {(waiting: import("./types.js").ChatWaiting) => void} [props.onWaiting] Called when what waits on the person changes: the conversations that ask them something, those with an answer they have not seen, and the unread notifications, for a mark in the site's own frame. The conversation on screen is not counted.
  * @param {(msg: import("./types.js").Message, key: number, api: import("./types.js").ChatApi) => import("react").ReactNode | undefined} [props.renderEntry] a product's own transcript roles; `undefined` falls through
  * @param {(card: any, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCallCard] a call's card, given what `profile.adaptCard` made of its result, drawn in the call's row of the Activity list; null draws none
  * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards that stand under an answer
@@ -451,6 +471,11 @@ function Chat({
   suggestions = [],
   // What the empty screen says when there is no assistant to talk to.
   noAssistant = "No assistant is available right now.",
+  // Why nothing can be sent, and who may read what is said, in the site's words.
+  awayNotice = "The assistant isn\u2019t answering right now",
+  privacyNotice = CHAT_PRIVACY_NOTICE,
+  // The pages of the chat's own that the site's frame opens and lists, and what waits on the person, told to that frame.
+  page = null, framePages = NO_PAGES, onWaiting,
   renderEntry, renderCallCard, renderCards, turnExtras, onVoiceCommand,
   // What the assistant remembers is opened from the header's menu, in the place of the conversation.
   // A site may give the editor its own component for a memory's notes, and its own example of a name.
@@ -1450,7 +1475,12 @@ function Chat({
     if (e) e.stopPropagation();
     const chat = convos.find(c => c.id === id);
     const hostId = (chat && chat.hostId) || (assistantHost && assistantHost.id);
-    if (hostId) clientFor(hostId).deleteConversation(id).catch(() => {});
+    // One already gone is deleted; anything else that fails puts the conversation back and says so.
+    if (hostId) clientFor(hostId).deleteConversation(id).catch((failure) => {
+      if (failure && failure.status === 404) return;
+      if (chat) setConvos(prev => (prev.some(c => c.id === id) ? prev : prev.concat(chat).sort((a, b) => (b.lastActivity || b.created || 0) - (a.lastActivity || a.created || 0))));
+      toast.error("\u201c" + (chat ? conversationTitle(chat) : "The chat") + "\u201d could not be deleted");
+    });
     setConvos(prev => {
       const next = prev.filter(c => c.id !== id);
       if (id === activeId) setActiveId(next[0]?.id || null);
@@ -2683,7 +2713,11 @@ function Chat({
   // what it can use, or `{ view: "hooks", page, … }` for the agent's hooks (see AssistantHooks), or `{ view: "notifications", settings }` for what it has told the person — `settings`
   // true for the switches in place of the list. Opening a
   // conversation, or turning to another assistant, leaves it.
-  const [panel, setPanel] = React.useState(null);
+  // Under it stands the page the site's frame opened, if any.
+  const [opened, setPanel] = React.useState(null);
+  const panel = opened || (page ? PAGES[page] : null);
+  const atPageRoot = !!page && !!panel && panel.view === page && !panel.editing && !panel.settings;
+  React.useLayoutEffect(() => { setPanel(null); }, [page]);
   const panelHostId = assistantHost ? assistantHost.id : null;
   React.useEffect(() => { setPanel(null); }, [activeId, panelHostId]);
   const panelClient = React.useMemo(
@@ -2706,6 +2740,7 @@ function Chat({
     setPanel(null);
     if (!convos.some(c => c.id === id)) loadServerHistory();
     pickChat(id);
+    if (page && onShowConversation) onShowConversation();
   };
   // A conversation the site asks to open, from an address a notification sent the person to.
   // A memory entry is opened once the assistant can be asked for it.
@@ -2875,6 +2910,16 @@ function Chat({
   // lines only read.
   const memoryReview = subClient && typeof subClient.deleteMemory === "function"
     ? { onForget: (line) => subClient.deleteMemory(line.key), onOpenMemories: openMemory || undefined } : undefined;
+  // What waits on the person is told to the site's frame as it changes.
+  const waits = convos.filter(c => c.id !== activeId || !conversationShown || !!panel).map(c => statusOf(c.id));
+  const asksWaiting = waits.filter(s => s && s.kind === "asks").length;
+  const answersWaiting = waits.filter(s => s && s.kind === "new").length;
+  const notificationsWaiting = offersNotifications ? inboxState.unread : 0;
+  const onWaitingRef = React.useRef(onWaiting);
+  onWaitingRef.current = onWaiting;
+  React.useEffect(() => {
+    if (onWaitingRef.current) onWaitingRef.current({ asks: asksWaiting, answers: answersWaiting, notifications: notificationsWaiting });
+  }, [asksWaiting, answersWaiting, notificationsWaiting]);
   const panelTitle = !panel ? null
     : panel.view === "about" ? "About you"
     : panel.view === "skills" ? "Skills"
@@ -3013,6 +3058,8 @@ function Chat({
     );
   }
 
+  // The chat's own menu lists the pages the site's frame does not.
+  const inMenu = (name, open) => (framePages.includes(name) ? null : open);
   const shown = (fn) => (...args) => { fn(...args); if (onShowConversation) onShowConversation(); };
   const empty = !active || active.messages.length === 0;
   // A page's way back is to its empty conversation, which is a new chat: one already waiting empty is
@@ -3046,10 +3093,7 @@ function Chat({
                   {depth > 0 && <Icon name="corner-down-right" size={13} className="k-chat-convos__branch" />}
                   <span className="k-nav-item__label">{conversationTitle(c)}</span>
                   <ConversationStatus status={statusOf(c.id)} compact />
-                  <button type="button" className="k-chat-convos__del" onClick={(e) => deleteChat(c.id, e)}
-                    title="Delete" aria-label={"Delete " + conversationTitle(c)}>
-                    <Icon name="trash-2" size={13} />
-                  </button>
+                  <DeleteTwice compact name={conversationTitle(c)} className="k-chat-convos__del" onDelete={(e) => deleteChat(c.id, e)} />
                 </div>
               );
             })}
@@ -3077,8 +3121,7 @@ function Chat({
                           <ConversationStatus status={statusOf(c.id)} />
                         </span>
                       </button>
-                      <IconButton icon="trash-2" label={"Delete " + conversationTitle(c)} variant="ghost"
-                        tone="danger" onClick={(e) => deleteChat(c.id, e)} />
+                      <DeleteTwice name={conversationTitle(c)} onDelete={(e) => deleteChat(c.id, e)} />
                     </div>
                   );
                 })}
@@ -3097,9 +3140,7 @@ function Chat({
               <Icon name={depth ? "corner-down-right" : "message-square"} size={14} />
               <span className="k-chat-rail__title">{conversationTitle(c)}</span>
               <ConversationStatus status={statusOf(c.id)} compact />
-              <button className="k-chat-rail__del" onClick={(e) => deleteChat(c.id, e)} title="Delete">
-                <Icon name="trash-2" size={13} />
-              </button>
+              <DeleteTwice compact name={conversationTitle(c)} className="k-chat-rail__del" onDelete={(e) => deleteChat(c.id, e)} />
             </div>
           ))}
         </div>
@@ -3121,7 +3162,7 @@ function Chat({
         <div className={"k-chat-main__head k-chat-head" + (docked ? " k-chat-head--docked" : "") + (lifted ? " k-chat-head--lifted" : "")}>
           {/* Back leaves a conversation for the empty one, in every layout; in what stands in the
               conversation's place, it leaves a memory for the list and the list for the conversation. */}
-          {panel ? (
+          {panel ? !atPageRoot && (
             <IconButton icon="arrow-left" label="Back" variant="ghost" size="sm" className="k-chat-head__back"
               onClick={() => setPanel(panel.view === "knowledge" ? backFromKnowledge(panel)
                 : panel.view === "hooks" ? (panel.fromAnswer || !hooksBack(panel) ? null : { view: "hooks", ...hooksBack(panel) })
@@ -3177,9 +3218,10 @@ function Chat({
               )}
             </div>}
             {!panel && (
-              <ChatOptions onMemory={openMemory} onAbout={openAbout} onSkills={openSkills} onTools={openTools} onPermissions={openPermissions}
-                onMonitors={openMonitors}
-                onNotifications={openNotifications} unread={offersNotifications ? inboxState.unread : 0} onModels={openModels} onKnowledge={openKnowledge} onHooks={openHooks} brokenHooks={brokenHooks}
+              <ChatOptions onMemory={inMenu("memory", openMemory)} onAbout={inMenu("about", openAbout)} onSkills={inMenu("skills", openSkills)}
+                onTools={inMenu("tools", openTools)} onPermissions={inMenu("permissions", openPermissions)}
+                onMonitors={inMenu("monitors", openMonitors)}
+                onNotifications={inMenu("notifications", openNotifications)} unread={framePages.includes("notifications") ? 0 : notificationsWaiting} onModels={openModels} onKnowledge={openKnowledge} onHooks={openHooks} brokenHooks={brokenHooks}
                 onDelete={active ? () => deleteChat(active.id) : null} />
             )}
             {docked && !asPage && showPin && (
@@ -3282,7 +3324,7 @@ function Chat({
               <Icon name="triangle-alert" size={14} />
               <span>
                 {assistantHost
-                  ? "The assistant isn\u2019t answering right now"
+                  ? awayNotice
                   : assistantHosts.length
                     ? "Pick which assistant to talk to"
                     : "No assistant is answering right now"}
@@ -3390,7 +3432,7 @@ function Chat({
               </div>
             </div>
           )}
-          {empty && assistantHost && <p className="k-chat-composer__note">{CHAT_PRIVACY_NOTICE}</p>}
+          {empty && assistantHost && <p className="k-chat-composer__note">{privacyNotice}</p>}
           {childOf && parentTitle && <p className="k-chat-composer__note">{parentTitle + " hears what you said in its next report"}</p>}
           {rewindAsk && (() => {
             const convo = convos.find(c => c.id === rewindAsk.convId);

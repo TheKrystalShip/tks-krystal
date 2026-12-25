@@ -710,6 +710,10 @@ function createAssistantClient({ baseUrl, session, agent }) {
     permissions: (opts) => json("GET", "/permissions", null, opts),
     // Withdraws one saved approval; the next call it covered asks again.
     removeApproval: (id) => jsonOnce("DELETE", "/permissions/" + enc(id)),
+    // What the assistant keeps of the person for this agent, and deleting all of it. A second delete finds what the first
+    // left, so it may be sent twice.
+    holdings: (opts) => json("GET", "/holdings", null, opts),
+    deleteHoldings: () => json("DELETE", "/holdings"),
     // A proposal can be declined as well as confirmed.
     declines: true,
     confirm,
