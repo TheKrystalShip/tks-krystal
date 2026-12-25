@@ -87,6 +87,16 @@ describe("reports that wait for the other sub-agents", () => {
     expect((await card("Ketchup logs")).getByText("Failed: no logs · waits for 2 others")).toBeTruthy();
   });
 
+  it("leave a sub-agent that works again saying so, though its earlier report still waits", async () => {
+    const { c, emit } = client();
+    draw(c);
+    await (await card("Backups")).findByText("Finished · waits for Updates");
+    await emit({ type: "subagents.updated", conversationId: "c1", subagents: [{ ...BACKUPS, followUp: true, step: 1 }, done(UPDATES), done(LOGS)] });
+    expect((await card("Backups")).getByText("Working again · asked a follow-up · step 1 of up to 20")).toBeTruthy();
+    expect((await card("Ketchup logs")).getByText("Finished · waits for Backups")).toBeTruthy();
+    expect(screen.queryByText(/^Report from/)).toBeNull();
+  });
+
   it("are listed as any wake once they wait for an answer alone", async () => {
     const { c, emit } = client({ follow: vi.fn(() => new Promise(() => {})) });
     draw(c);
