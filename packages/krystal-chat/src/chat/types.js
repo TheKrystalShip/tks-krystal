@@ -26,12 +26,26 @@ export {};
 /**
  * What started a turn nobody started, or what a message the inbox holds comes from.
  * @typedef {object} TurnSource
- * @property {string} kind `monitor` for a monitor's wake, `work` for news of work the assistant follows, whose text quotes how each piece stands, `subagent` for the task a sub-agent's conversation was given by its parent, `subagent-report` for the report a sub-agent sent its parent; any other kind is drawn by its own name and `title`
- * @property {string} [id] the monitor's id; a sub-agent's task names its parent's conversation, and its report the sub-agent's
- * @property {string} [title] its name as a person reads it, a monitor's description, or the followed works' names; a sub-agent's description
+ * @property {string} kind `monitor` for a monitor's wake, `work` for news of work the assistant follows, whose text quotes how each piece stands, `subagent` for the task a sub-agent's conversation was given by its parent, `subagent-report` for the reports sub-agents sent their parent, `shell` for the ends of commands left in the background; any other kind is drawn by its own name and `title`
+ * @property {string} [id] the monitor's id; a sub-agent's task names its parent's conversation; empty on a source with `reports`, which name their own
+ * @property {string} [title] its name as a person reads it, a monitor's description, or the followed works' names; a sub-agent's description; on a source with `reports`, their titles joined by commas
  * @property {boolean} [attended] on a sub-agent's task and report, whether a person follows the work
- * @property {string} [text] on a sub-agent's task, the prompt its parent gave it; on its report, its whole last answer, or why it failed or was stopped
- * @property {string[]} [told] on a sub-agent's report, what the person wrote to the sub-agent since its last report, each message as they wrote it
+ * @property {string} [text] on a sub-agent's task, the prompt its parent gave it
+ * @property {SourceReport[]} [reports] on `subagent-report` and `shell`, every report that started the turn, oldest first: a list for one as for many
+ * @property {number} [times] on a monitor's wake that joins several occurrences, how many there were; the quote parts those it holds with an empty line
+ * @property {number} [unread] how many of `times` are not in the quote: they were counted and the assistant did not read them
+ */
+/**
+ * One report among those that started a turn: a sub-agent that went idle, or a command that ended.
+ * @typedef {object} SourceReport
+ * @property {string} id the sub-agent's conversation id, or the command's id
+ * @property {string} title the sub-agent's description, or the command on one line
+ * @property {"reported" | "partial" | "failed" | "stopped"} [state] how a sub-agent's run ended; `partial` when a limit ended it before the work was done; absent on a command, and where it is not known
+ * @property {"steps" | "loop-guard"} [limit] on `partial`, which limit ended the run
+ * @property {number} [steps] how many steps the run took
+ * @property {string} [text] the sub-agent's whole last answer, or what it had written when it was cut off; how a command ended, with its output
+ * @property {string} [reason] on `failed`, why
+ * @property {string[]} [told] what the person wrote to the sub-agent since its last report, each message as they wrote it
  */
 /** @typedef {{ type: "text.delta", seq?: number, text: string }} TextDeltaFrame */
 /** @typedef {{ type: "text.reset", seq?: number, hook?: HookAnswer }} TextResetFrame */
@@ -75,7 +89,7 @@ export {};
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one. */
-/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad" | "done", words: string }} ConversationStatus What a conversation is doing, as a list of them says it. */
+/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad" | "done" | "partial", words: string }} ConversationStatus What a conversation is doing, as a list of them says it; `partial` is a sub-agent a limit ended before its work was done. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
 /** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
@@ -255,15 +269,17 @@ export {};
  * @property {string} [parentTitle]
  * @property {string} description a short label of the task
  * @property {string} [prompt] the task as the assistant wrote it
- * @property {"working" | "waiting" | "reported" | "failed" | "stopped"} state
+ * @property {"working" | "waiting" | "reported" | "partial" | "failed" | "stopped"} state `partial` when a limit ended its run before the work was done
  * @property {number} [step] the step its run is on, while it works or waits
  * @property {number} [maxSteps] the most steps a run may take
  * @property {boolean} [followUp] it works again after a report or a stop
  * @property {string} [turnId] the turn of its running call, which Stop ends and an ask is answered in
  * @property {PermissionRequest} [ask] what a call of its run asks the person, while it waits
  * @property {string} [reason] why it failed
+ * @property {"steps" | "loop-guard"} [limit] on `partial`, which limit ended its run
+ * @property {number} [steps] on `partial`, how many steps the run took
  * @property {string} createdAt
- * @property {string} [reportedAt]
+ * @property {string} [reportedAt] when it last went idle and reported its answer, or the part of it that it had
  * @property {string} [stoppedAt]
  * @property {boolean} [parentTold] the parent was told of the stop: the person stopped it alone
  * @property {boolean} [unattended]
@@ -283,6 +299,7 @@ export {};
  * it, and answer an ask it waits on.
  * @typedef {object} SubagentHandle
  * @property {(sub: SubagentInfo) => SubagentInfo} current the sub-agent as the conversation's list now holds it
+ * @property {(sub: SubagentInfo) => string | null} [waitsFor] whom the report of a sub-agent that is done waits for: the one that still works by its description, or how many others; null when it waits for none
  * @property {SubagentInfo[]} asking the sub-agents that wait on the person, with the ask each waits on
  * @property {string} [parentTitle] on a sub-agent's own conversation, the title of the conversation that started it
  * @property {(sub: SubagentInfo) => void} [onOpen] opens its conversation

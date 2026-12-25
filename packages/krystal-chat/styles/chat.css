@@ -1267,7 +1267,8 @@
 }
 
 /* A sub-agent that reported or was stopped: finished work, not a thing to attend to. */
-.k-chat-status--done {
+.k-chat-status--done,
+.k-chat-status--partial {
   color: var(--fg-3);
 }
 }

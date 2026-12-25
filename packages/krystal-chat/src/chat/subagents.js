@@ -1,9 +1,11 @@
 // What the chat reads of a conversation's sub-agents (wire contract §4.2): a child conversation of the same agent that
 // the assistant starts with its `subagent` tool. The call's card is the child as it stood then; its live state is the
-// entry of the parent's `subagents` with the same id, kept by `subagents.updated`. A report is the parent's next input,
-// whose text is the child's whole last answer in the harness's `<background-result>` envelope. Pure functions, no React.
+// entry of the parent's `subagents` with the same id, kept by `subagents.updated`. Reports are the parent's next input
+// (`reports` on its source, wakes.js), one turn for all that came in while other sub-agents worked; until then each is a row
+// of the parent's inbox, and the sub-agent's card says whom it waits for. A sub-agent a limit ended before its work was done
+// (`partial`) is said to have stopped itself. Pure functions, no React.
 
-import { fromSubagent, wakeWords } from "./wakes.js";
+import { fromSubagent, reportsOf, wakeWords } from "./wakes.js";
 import { momentWords } from "./moments.js";
 
 // The assistant's own tool for handing work to a sub-agent, by the name its turns record it under.
@@ -67,12 +69,40 @@ function subagentRowWords(row) {
 }
 
 /**
- * How a sub-agent's card words its state. `icon` is `spinner` while it works.
+ * How a run that a limit ended is said: "Stopped itself after 20 steps", "Stopped itself, repeating one call", or
+ * "Stopped itself" where how many steps it took is not known.
+ * @param {{ limit?: string, steps?: number }} run
+ * @returns {string}
+ */
+function stoppedItself(run) {
+  if (run.limit === "loop-guard") return "Stopped itself, repeating one call";
+  return "Stopped itself" + (typeof run.steps === "number" ? " after " + run.steps + (run.steps === 1 ? " step" : " steps") : "");
+}
+
+/**
+ * How a report's run ended, for a person; null for one that ended with its answer, and where how it ended is not known.
+ * @param {import("./types.js").SourceReport} report
+ * @returns {string | null}
+ */
+function reportEnd(report) {
+  switch (report.state) {
+    case "partial": return stoppedItself(report);
+    case "failed": return "Failed";
+    case "stopped": return "Stopped";
+    default: return null;
+  }
+}
+
+/**
+ * How a sub-agent's card words its state. `icon` is `spinner` while it works. A sub-agent that is done and whose report
+ * waits for others says for whom in the place of when it ended.
  * @param {import("./types.js").SubagentInfo} s
  * @param {number} [now]
+ * @param {string | null} [waitsFor] whom its report waits for (`reportWaitsFor`)
  * @returns {{ icon: string, tone: "accent" | "ok" | "warn" | "danger" | "neutral", words: string }}
  */
-function subagentState(s, now = Date.now()) {
+function subagentState(s, now = Date.now(), waitsFor = null) {
+  const waits = waitsFor ? "waits for " + waitsFor : null;
   const step = s.step != null ? "step " + s.step + (s.maxSteps != null ? " of up to " + s.maxSteps : "") : null;
   switch (s.state) {
     case "working":
@@ -83,11 +113,16 @@ function subagentState(s, now = Date.now()) {
     case "waiting":
       return { icon: "shield-question", tone: "warn", words: "Waiting on you" + (s.ask && s.ask.title ? ": " + s.ask.title : "") };
     case "reported":
-      return { icon: "check", tone: "ok", words: ["Reported", s.reportedAt && momentWords(s.reportedAt, now), "idle"].filter(Boolean).join(" · ") };
+      return {
+        icon: "check", tone: "ok",
+        words: waits ? "Finished · " + waits : ["Reported", s.reportedAt && momentWords(s.reportedAt, now), "idle"].filter(Boolean).join(" · "),
+      };
+    case "partial":
+      return { icon: "octagon-alert", tone: "neutral", words: [stoppedItself(s), waits || (s.reportedAt && momentWords(s.reportedAt, now))].filter(Boolean).join(" · ") };
     case "failed":
-      return { icon: "circle-x", tone: "danger", words: "Failed" + (s.reason ? ": " + s.reason : "") };
+      return { icon: "circle-x", tone: "danger", words: ["Failed" + (s.reason ? ": " + s.reason : ""), waits].filter(Boolean).join(" · ") };
     case "stopped":
-      return { icon: "square", tone: "neutral", words: ["Stopped", s.stoppedAt && momentWords(s.stoppedAt, now)].filter(Boolean).join(" · ") };
+      return { icon: "square", tone: "neutral", words: ["Stopped", waits || (s.stoppedAt && momentWords(s.stoppedAt, now))].filter(Boolean).join(" · ") };
     default:
       return { icon: "git-fork", tone: "neutral", words: s.state };
   }
@@ -111,42 +146,70 @@ function subagentAsks(list) {
 }
 
 /**
- * What a sub-agent's report or task says, as its source states it: the child's whole last answer (or why it failed or was
- * stopped) on a report, the prompt its parent gave it on a task. Empty when the source carries none.
+ * Whether a message the inbox holds is a sub-agent's report that waits until no sub-agent of the conversation works.
+ * @param {import("./types.js").PendingInput} input
+ * @param {boolean} working whether a sub-agent of the conversation works or waits on the person
+ */
+function reportHeld(input, working) {
+  return working && !!input.source && input.source.kind === "subagent-report";
+}
+
+/**
+ * What a conversation's inbox holds that a list of its messages shows: every one but the reports that wait for other
+ * sub-agents, which the sub-agents' cards tell of.
+ * @param {import("./types.js").PendingInput[]} inputs
+ * @param {boolean} working whether a sub-agent of the conversation works or waits on the person
+ */
+function inputsListed(inputs, working) {
+  return inputs.filter((input) => !reportHeld(input, working));
+}
+
+/**
+ * Whom the report of a sub-agent that is done waits for, while the parent's inbox holds it and others work: the one by
+ * its description, or "2 others". Null when it waits for none.
+ * @param {import("./types.js").SubagentInfo} s
+ * @param {import("./types.js").PendingInput[]} inputs what the parent's inbox holds
+ * @param {import("./types.js").SubagentInfo[]} subagents the parent's sub-agents
+ * @returns {string | null}
+ */
+function reportWaitsFor(s, inputs, subagents) {
+  const others = subagents.filter((o) => o.id !== s.id && subagentRuns(o));
+  if (!others.length || !inputs.some((i) => reportHeld(i, true) && reportsOf(i.source).some((r) => r.id === s.id))) return null;
+  return others.length === 1 ? others[0].description : others.length + " others";
+}
+
+/**
+ * What a source says to a person: the prompt its parent gave a sub-agent on a task, and on reports what each sub-agent
+ * wrote, or why it failed where it wrote nothing, an empty line between them. Empty when the source carries none.
  * @param {import("./types.js").TurnSource} source
  * @returns {string}
  */
 function sourceText(source) {
-  return source.text || "";
+  const reports = reportsOf(source);
+  return reports.length ? reports.map((r) => r.text || r.reason).filter(Boolean).join("\n\n") : source.text || "";
 }
 
 /**
  * What a message held in the inbox says, for a place that lists it in a line: the person's words, or what a
- * wake reports in place of the harness's text for the model, which is never shown: a sub-agent's report's answer or task's
- * prompt, how followed work stands, what a monitor quotes. A wake that reports nothing a person reads is its title.
+ * wake reports in place of the harness's text for the model, which is never shown: how a sub-agent's run ended and its
+ * answer, its task's prompt, how followed work stands, what a monitor quotes and how many more there were. A wake that
+ * reports nothing a person reads is its title.
  * @param {{ text?: string, source?: import("./types.js").TurnSource | null }} input
  * @returns {string}
  */
 function heldText(input) {
   const s = input.source;
   if (!s) return input.text || "";
+  if (s.kind === "subagent-report") return reportsOf(s).map((r) => [reportEnd(r), r.reason, r.text].filter(Boolean).join(" · ") || r.title).join("; ");
   if (fromSubagent(s)) return sourceText(s);
   const said = wakeWords(s, input.text || "");
+  if (said.occurrences) return said.occurrences[0] + " · " + (s.times - 1) + " more";
   return said.works ? said.works.map((w) => [w.title, w.line].filter(Boolean).join(" · ")).join("; ") : said.data || said.text || s.title || "";
 }
 
 /**
- * What a report is headed with: "Report from {description}".
- * @param {{ title?: string }} source
- * @returns {string}
- */
-function reportHead(source) {
-  return "Report from " + source.title;
-}
-
-/**
  * The quiet lines a sub-agent's own conversation carries for how it last ended: the report it sent its parent, or how it
- * was stopped. Each stands by its time among the turns.
+ * was stopped or stopped itself. Each stands by its time among the turns.
  * @param {import("./types.js").SubagentInfo | null | undefined} s the sub-agent as its conversation states it
  * @param {string} parentTitle
  * @returns {import("./types.js").QuietNote[]}
@@ -156,6 +219,10 @@ function subagentNotes(s, parentTitle) {
   if (s.state === "reported" && s.reportedAt) {
     const at = Date.parse(s.reportedAt);
     return Number.isFinite(at) ? [{ key: "subagent:reported", at, time: at, icon: "git-fork", text: "Reported to " + parentTitle }] : [];
+  }
+  if (s.state === "partial" && s.reportedAt) {
+    const at = Date.parse(s.reportedAt);
+    return Number.isFinite(at) ? [{ key: "subagent:partial", at, time: at, icon: "octagon-alert", text: stoppedItself(s) + "; " + parentTitle + " is told" }] : [];
   }
   if (s.state === "stopped" && s.stoppedAt) {
     const at = Date.parse(s.stoppedAt);
@@ -188,6 +255,7 @@ function subagentStatus(convo) {
       case "working": return { kind: "working", words: "Working" };
       case "waiting": return { kind: "asks", words: "Waiting on you" };
       case "reported": return { kind: "done", words: "Reported" };
+      case "partial": return { kind: "partial", words: "Stopped itself" };
       case "failed": return { kind: "bad", words: "Failed" };
       case "stopped": return { kind: "done", words: "Stopped" };
       default: return null;
@@ -201,5 +269,5 @@ function subagentStatus(convo) {
 
 export {
   SUBAGENT_TOOL, isSubagent, subagentsMade, subagentCallOf, subagentRowWords, subagentState, subagentRuns, subagentAsks,
-  sourceText, heldText, reportHead, subagentNotes, subagentStatus,
+  sourceText, heldText, stoppedItself, reportEnd, inputsListed, reportWaitsFor, subagentNotes, subagentStatus,
 };

@@ -121,7 +121,7 @@ function editTotals(edits) {
  * What the conversation did after the message at `index` that still holds in the world, which taking the
  * conversation back to that message does not rewind: a change that is done and not undone, an edit that
  * was kept, a proposal that was confirmed and ran, a monitor still standing, and a
- * sub-agent that is working, waiting or has reported. An edit nobody decided was never written and a declined,
+ * sub-agent that is working, waiting, has reported or stopped itself. An edit nobody decided was never written and a declined,
  * expired or failed proposal never ran, so neither holds.
  * @param {import("./types.js").Message[]} messages The open transcript.
  * @param {number} index The message the conversation is taken back to.
@@ -148,8 +148,8 @@ function holdsAfter(messages, index, standing = {}) {
       }
       for (const made of m.subagents || []) {
         const s = standing.subagents ? standing.subagents.current(made) : made;
-        if (s && (s.state === "working" || s.state === "waiting" || s.state === "reported") && once("subagent", s.id)) {
-          held.push({ kind: "subagent", item: s, outcome: s.state });
+        if (s && (s.state === "working" || s.state === "waiting" || s.state === "reported" || s.state === "partial") && once("subagent", s.id)) {
+          held.push({ kind: "subagent", item: s, outcome: s.state === "partial" ? "stopped itself" : s.state });
         }
       }
       continue;

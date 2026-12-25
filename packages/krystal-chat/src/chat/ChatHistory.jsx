@@ -15,7 +15,7 @@ import { branchIndent, conversationTitle, groupConversations } from "./conversat
 
 /**
  * What a conversation is doing, as its row in a list says it: working, waiting on the person, a new answer, messages
- * waiting, or a turn that ended badly. `compact` draws its mark alone, the words read by a screen reader.
+ * waiting, a sub-agent that stopped itself, or a turn that ended badly. `compact` draws its mark alone, the words read by a screen reader.
  * @param {object} props
  * @param {import("./types.js").ConversationStatus | null} props.status
  * @param {boolean} [props.compact]
@@ -24,7 +24,7 @@ function ConversationStatus({ status, compact = false }) {
   if (!status) return null;
   const mark = status.kind === "working" ? <Spinner size={10} />
     : status.kind === "new" ? <span className="k-chat-status__dot" aria-hidden="true" />
-    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : status.kind === "done" ? "check" : "triangle-alert"} size={12} strokeWidth={2} />;
+    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : status.kind === "done" ? "check" : status.kind === "partial" ? "octagon-alert" : "triangle-alert"} size={12} strokeWidth={2} />;
   if (compact) {
     return (
       <span className={"k-chat-status k-chat-status--" + status.kind + " k-chat-status--compact"}

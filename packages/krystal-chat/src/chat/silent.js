@@ -2,6 +2,8 @@
 // `silent`, and the transcript draws no wake and no answer for it: consecutive ones fold into one quiet line that
 // counts them. This module finds those runs among a conversation's messages; it holds no state.
 
+import { sourceTitles } from "./wakes.js";
+
 const SILENT = "[SILENT]";
 
 /**
@@ -48,7 +50,7 @@ function silentRuns(messages) {
       runs.set(start, current);
     }
     current.count++;
-    if (wake && wake.source && wake.source.title) current.titles.push(wake.source.title);
+    if (wake && wake.source) current.titles.push(...sourceTitles(wake.source));
     current.at = typeof m.ts === "number" ? m.ts : current.at;
     end = i;
   });

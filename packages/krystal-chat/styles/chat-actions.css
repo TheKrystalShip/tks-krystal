@@ -550,6 +550,7 @@ button.k-chat-change__head:focus-visible {
 
 .k-chat-source__body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -580,6 +581,125 @@ button.k-chat-change__head:focus-visible {
   line-height: 1.5;
   color: var(--fg-1);
   overflow-wrap: anywhere;
+}
+
+/* What is said of the message beside its words: how a report's run ended, what a wake did not quote. */
+.k-chat-source__note {
+  font-size: 12px;
+  line-height: var(--lh-snug);
+  color: var(--fg-3);
+}
+
+/* The rest of a quote, asked for. */
+.k-chat-source__more {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---- several reports in one message: a row each, opening to the report ---- */
+.k-chat-source__reports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-chat-report + .k-chat-report {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-chat-report__row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 14px;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: var(--fg-1);
+  font: inherit;
+  text-align: start;
+}
+
+button.k-chat-report__row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-chat-report__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--fg-3);
+}
+
+.k-chat-report__mark--ok {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.k-chat-report__mark--danger {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.k-chat-report__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* The name and how its run ended share a line where both fit, and take two in a narrow column. */
+.k-chat-report__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.k-chat-report__name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.k-chat-report__end,
+.k-chat-report__line {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.k-chat-report__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.45;
+}
+
+.k-chat-report__chev {
+  display: inline-flex;
+  margin-top: 3px;
+  color: var(--fg-3);
+}
+
+button.k-chat-report__row:hover .k-chat-report__chev {
+  color: var(--fg-1);
+}
+
+/* Under its name, clear of the mark on one side and the chevron on the other. */
+.k-chat-report__words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 24px 10px 30px;
 }
 
 /* ---- a sub-agent that waits on the person, asked in the parent: who asks, over the ask's own card ---- */

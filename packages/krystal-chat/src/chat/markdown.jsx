@@ -323,4 +323,34 @@ function renderMarkdown(text, fade) {
   });
 }
 
-export { renderMarkdown };
+// ---------- as words ----------
+
+function inlineWords(text) {
+  return text.replace(new RegExp(INLINE.source, "g"), (all, code, label, href, url, bold, bold2, italic, italic2) =>
+    code ?? url ?? inlineWords(label ?? bold ?? bold2 ?? italic ?? italic2));
+}
+
+function blockWords(b) {
+  switch (b.type) {
+    case "code": return b.value;
+    case "heading": return inlineWords(b.text);
+    case "rule": return "";
+    case "quote": return b.children.map(blockWords).join(" ");
+    case "ul":
+    case "ol":
+      return b.items.map((item) => [inlineWords(item.text.join(" ")), ...parseBlocks(item.children.join("\n")).map(blockWords)].join(" ")).join(" · ");
+    case "table": return [b.head, ...b.rows].map((cells) => cells.map(inlineWords).join(" ")).join(" · ");
+    default: return b.lines.map(inlineWords).join(" ");
+  }
+}
+
+/**
+ * A message's words on one line, without the marks its Markdown is written with, for a place that shows only its start.
+ * @param {string} [text]
+ * @returns {string}
+ */
+function markdownWords(text) {
+  return parseBlocks(String(text || "")).map(blockWords).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}
+
+export { markdownWords, renderMarkdown };

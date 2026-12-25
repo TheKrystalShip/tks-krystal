@@ -1,11 +1,12 @@
 // What the chat draws of a conversation's sub-agents (subagents.js). The assistant's `subagent` call is a row of its
 // answer's activity list ("Asked a sub-agent: the prompt"), and the sub-agent it started is a card under the answer:
-// its description, how it stands (working with its step, waiting on you with the ask's title, reported, failed with
-// why, stopped), Open for its own conversation and Stop while it runs. The card reads the sub-agent live; the call's own
-// copy is only how it stood when the call returned. A sub-agent that waits on the person has its ask drawn in the
-// parent as "{description} asks", with the ask card's own answers, which go to the route the ask is answered on. Its
-// report is the parent's next input, drawn as "Report from {description}" with what the person wrote to the
-// sub-agent above the answer; the task a sub-agent's own conversation was given is drawn as "From the assistant in
+// its description, how it stands (working with its step, waiting on you with the ask's title, finished and waiting for the
+// others, reported, stopped itself, failed with why, stopped), Open for its own conversation and Stop while it runs. The
+// card reads the sub-agent live; the call's own copy is only how it stood when the call returned. A sub-agent that waits on
+// the person has its ask drawn in the parent as "{description} asks", with the ask card's own answers, which go to the route
+// the ask is answered on. Its report is the parent's next input, drawn as "Report from {description}" with how the run ended
+// where it did not end with its answer, and what the person wrote to the sub-agent above that answer; reports told together
+// are a row each (ChatReports). The task a sub-agent's own conversation was given is drawn as "From the assistant in
 // {parent}".
 
 import React from "react";
@@ -15,7 +16,9 @@ import { ChatAsk } from "./ChatAsk.jsx";
 import { clockOf } from "./ChatMessageParts.jsx";
 import { renderMarkdown } from "./markdown.jsx";
 import { askMessage } from "./conversation.js";
-import { reportHead, sourceText, subagentRuns, subagentState } from "./subagents.js";
+import { ChatReports, ChatReportWords } from "./ChatReports.jsx";
+import { reportEnd, sourceText, subagentRuns, subagentState } from "./subagents.js";
+import { reportsOf, sourceWords } from "./wakes.js";
 
 /**
  * A sub-agent the assistant started, as a card under its answer.
@@ -23,11 +26,12 @@ import { reportHead, sourceText, subagentRuns, subagentState } from "./subagents
  * @param {import("./types.js").SubagentInfo} props.sub The sub-agent as the conversation's list holds it now.
  * @param {(sub: import("./types.js").SubagentInfo) => void} [props.onOpen] Opens its conversation; absent, the card offers no Open.
  * @param {(sub: import("./types.js").SubagentInfo) => Promise<unknown>} [props.onStop] Ends its run; absent, the card offers no Stop.
+ * @param {string | null} [props.waitsFor] Whom its report waits for once it is done, by description or as "2 others"; the card then says so in place of when it ended.
  */
-function ChatSubagentCard({ sub, onOpen, onStop }) {
+function ChatSubagentCard({ sub, onOpen, onStop, waitsFor = null }) {
   const [stopping, setStopping] = React.useState(false);
   const [why, setWhy] = React.useState(/** @type {string | null} */ (null));
-  const state = subagentState(sub);
+  const state = subagentState(sub, undefined, waitsFor);
   const stoppable = !!onStop && subagentRuns(sub) && !!sub.turnId;
   const stop = () => {
     if (stopping) return;
@@ -89,8 +93,8 @@ function ChatSubagentAsk({ sub, onReply, askView, onSignIn }) {
 
 /**
  * A message of a sub-agent's, drawn as its source's rather than as the person's: the report it sent its parent ("Report
- * from {description} · time", what the person told it, then its whole last answer), or the task its parent gave it
- * ("From the assistant in {parent}").
+ * from {description} · time", how its run ended where it did not end with its answer, what the person told it, then its
+ * whole text), the reports of several, or the task its parent gave it ("From the assistant in {parent}").
  * @param {object} props
  * @param {import("./types.js").TurnSource} props.source
  * @param {number | null} [props.at] When it arrived, epoch ms.
@@ -98,24 +102,20 @@ function ChatSubagentAsk({ sub, onReply, askView, onSignIn }) {
  * @param {boolean} [props.held] It waits in the conversation's inbox, not yet delivered.
  */
 function ChatSubagentSource({ source, at, parentTitle, held = false }) {
-  const report = source.kind === "subagent-report";
+  const reports = reportsOf(source);
+  if (reports.length > 1) return <ChatReports source={source} at={at} held={held} />;
+  const report = reports[0];
+  const end = report && reportEnd(report);
   const time = at != null ? clockOf(at) : null;
-  const told = report && Array.isArray(source.told) ? source.told : [];
   return (
     <div className={"k-chat-source k-chat-source--subagent" + (held ? " k-chat-source--held" : "")}>
       <span className="k-chat-source__tile"><Icon name={report ? "git-fork" : "bot"} size={12} strokeWidth={2} /></span>
       <div className="k-chat-source__body">
         <span className="k-chat-source__from">
-          {report ? reportHead(source) + (time ? " · " + time : "") : "From the assistant" + (parentTitle ? " in " + parentTitle : "")}
+          {sourceWords(source) + (report ? (time ? " · " + time : "") : parentTitle ? " in " + parentTitle : "")}
         </span>
-        {told.length === 1 && <span className="k-chat-source__told">{"You told it: " + told[0]}</span>}
-        {told.length > 1 && (
-          <span className="k-chat-source__told">
-            {"You told it:"}
-            <ul className="k-chat-source__told-list">{told.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          </span>
-        )}
-        <div className="k-chat-source__text">{renderMarkdown(sourceText(source))}</div>
+        {end && <span className="k-chat-source__note">{end}</span>}
+        {report ? <ChatReportWords report={report} /> : <div className="k-chat-source__text">{renderMarkdown(sourceText(source))}</div>}
       </div>
     </div>
   );
