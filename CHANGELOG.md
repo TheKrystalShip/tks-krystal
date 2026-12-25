@@ -1,5 +1,20 @@
 # Changelog
 
+## [30.13.0]
+
+**For a harness of 20.0:** it sends a sub-agent's or a command's report in `reports`. With an older one a report shows its heading and no text.
+
+### Added
+- **Several reports told in one answer are a row each**, with how each ended and its first line; a row opens to the whole report and to what the person had written to that
+  sub-agent. One report alone looks as before.
+- **Work cut short is said.** A sub-agent that ran out of steps or repeated itself reads *Stopped itself after 12 steps* or *Stopped itself, repeating one call*, on its card and on its report.
+- **A finished sub-agent whose report waits for others says so on its card** ("Finished · waits for Hotels").
+- **What a monitor found at one look is one entry**, "Woken by The front door · 9 times": five occurrences, the rest behind "4 more", and how many were counted and not read.
+
+### Changed
+- A message sent while reports wait stands under the answer that tells them, as a message sent while the assistant writes does.
+- A sub-agent's report that waits offers neither "Send now" nor "Skip this wake": the harness does neither.
+
 ## [30.12.0]
 
 ### Added
