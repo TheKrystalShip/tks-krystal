@@ -1403,17 +1403,18 @@ function Chat({
   }, [assistantUsable, assistantHost && assistantHost.id, activeId]);
 
   const { scrollToBottom, onScroll: followScroll } = follow;
-  // The conversation opened at a turn stands there; any other is read from its end.
-  const [place, setPlace] = React.useState(/** @type {{ id: string, recordId: number, at: string, from: string, under: any, seen: boolean } | null} */ (null));
+  // The conversation opened at a turn stands there; any other is read from its end, one that shows the turn no more too.
+  const [place, setPlace] = React.useState(/** @type {{ id: string, recordId?: number, at: string, from: string, under: any, seen: boolean } | null} */ (null));
   const placeHere = place && place.id === activeId ? place : null;
-  const atPlace = !!placeHere;
+  const turnHere = placeHere && placeHere.recordId ? { recordId: placeHere.recordId, seen: placeHere.seen } : null;
+  const atPlace = !!turnHere;
   React.useEffect(() => { if (!atPlace) scrollToBottom(); }, [activeId, atPlace, scrollToBottom]);
   // Any other way to another conversation leaves the place behind.
   React.useEffect(() => { setPlace(prev => (prev && prev.id !== activeId ? null : prev)); }, [activeId]);
   const placeRef = React.useRef(/** @type {HTMLDivElement | null} */ (null));
   // Where the thread was put for the place, once its transcript is here; a scroll away from it is the person's.
   const putRef = React.useRef(/** @type {{ of: string, top: number } | null} */ (null));
-  const placeOf = placeHere ? placeHere.id + ":" + placeHere.recordId : null;
+  const placeOf = turnHere ? placeHere.id + ":" + turnHere.recordId : null;
   React.useLayoutEffect(() => {
     const el = scrollRef.current;
     const turn = placeRef.current;
@@ -3379,7 +3380,7 @@ function Chat({
               readingIndex={readAloud.reading} readFailedIndex={readAloud.failed}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
-              onOpenPast={openPast} place={placeHere} placeRef={placeRef}
+              onOpenPast={openPast} place={turnHere} placeRef={placeRef}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} hooks={brokenHere} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
               unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} />

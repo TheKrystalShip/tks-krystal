@@ -5,15 +5,16 @@
 const SEARCH_CONVERSATIONS = "search_conversations";
 
 /**
- * The past turns a frame or a stored turn carries, those that name a conversation and a turn.
+ * The past turns a frame or a stored turn carries, those that name a conversation. One the conversation shows no more names no turn in it.
  * @param {unknown} turns
  * @returns {import("./types.js").PastTurn[]}
  */
 function pastTurns(turns) {
   return (Array.isArray(turns) ? turns : [])
-    .filter((t) => t && typeof t.conversationId === "string" && t.conversationId && t.recordId > 0)
+    .filter((t) => t && typeof t.conversationId === "string" && t.conversationId)
     .map((t) => ({
-      conversationId: t.conversationId, recordId: t.recordId, title: t.title || "", at: t.at,
+      conversationId: t.conversationId, title: t.title || "", at: t.at,
+      ...(t.recordId > 0 ? { recordId: t.recordId } : {}),
       ...(t.said ? { said: t.said } : {}),
       ...(t.deleted === true ? { deleted: true } : {}),
     }));

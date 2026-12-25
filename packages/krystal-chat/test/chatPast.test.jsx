@@ -125,6 +125,25 @@ describe("a conversation opened at a turn", () => {
     expect(screen.queryByText("Boiler again ›")).toBeNull();
   });
 
+  it("opens a conversation that shows the turn no more as it stands", async () => {
+    const taken = { conversationId: "leak", title: "Leak under the sink", at: LEAK.at };
+    const { c } = client();
+    c.conversation.mockImplementation((id) => Promise.resolve({
+      id, think: false, subagents: [],
+      entries: id === "asks" ? [entry(40, "What was the plumber called?", "Marek, from Nowak & Sons.", { past: [taken] })] : [entry(6, "the sink leaks", "Turn the valve first.")],
+    }));
+    draw(c);
+
+    const its = await card(/^Leak under the sink/);
+    expect(its.textContent).toContain(pastDay(LEAK.at));
+    fireEvent.click(its);
+
+    await screen.findByText("Turn the valve first.");
+    expect(document.querySelector(".k-chat-thread__place")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Boiler again" }));
+    await screen.findByText("Marek, from Nowak & Sons.");
+  });
+
   it("loses the ring once the person scrolls, and the way back with any other pick", async () => {
     const { c } = client();
     draw(c);
@@ -266,6 +285,7 @@ describe("the words", () => {
     expect(pastStanding({ on: true, conversations: 1, since: "2026-11-09T12:00:00Z" }, Date.parse("2026-12-25T12:00:00Z"))).toMatch(/^1 conversation since /);
     expect(pastStanding({ on: true, conversations: 0 })).toBe("No conversations yet");
     expect(pastTurns(undefined)).toEqual([]);
-    expect(pastTurns([{ conversationId: "a" }, null])).toEqual([]);
+    expect(pastTurns([{ recordId: 7, title: "a" }, null])).toEqual([]);
+    expect(pastTurns([{ conversationId: "a", title: "Paint", at: LEAK.at }])).toEqual([{ conversationId: "a", title: "Paint", at: LEAK.at }]);
   });
 });

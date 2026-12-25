@@ -1,6 +1,6 @@
 // ChatPastCards — where an answer that drew on another conversation found it: a card for each conversation, under the answer, with its
-// title, the day and what was said there. The card is the way to it: pressed, it opens that conversation at that turn. One deleted
-// since keeps its place, dimmed, and opens nothing.
+// title, the day and what was said there. The card is the way to it: pressed, it opens that conversation at that turn, or as it
+// stands when the turn was taken back. One deleted since keeps its place, dimmed, and opens nothing.
 
 import React from "react";
 import { Icon } from "@thekrystalship/krystal";
@@ -18,7 +18,7 @@ function ChatPastCards({ turns, onOpen }) {
       {turns.map((turn) => {
         const opens = onOpen && !turn.deleted;
         return (
-          <ChatCard key={turn.conversationId + ":" + turn.recordId} icon="messages-square" tone={turn.deleted ? "muted" : "neutral"}
+          <ChatCard key={turn.conversationId + ":" + turn.at} icon="messages-square" tone={turn.deleted ? "muted" : "neutral"}
             title={turn.title || "Past conversation"} sub={pastLine(turn)} subMono={false}
             onClick={opens ? () => onOpen(turn) : undefined}
             action={opens ? <Icon name="arrow-right" size={14} strokeWidth={2} /> : null} />

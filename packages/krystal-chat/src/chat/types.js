@@ -659,7 +659,7 @@ export {};
  * One turn of another conversation of the person's with the assistant: where something was said.
  * @typedef {object} PastTurn
  * @property {string} conversationId
- * @property {number} recordId the turn's history entry, which the conversation is opened at
+ * @property {number} [recordId] the turn's history entry, which the conversation is opened at; absent when the conversation shows the turn no more
  * @property {string} title what the conversation is called; empty when it was erased
  * @property {string} at when the turn began, an ISO string
  * @property {string} [said] the start of what the person wrote in it, or of the reply when they wrote no words; absent when the turn may not be shown
