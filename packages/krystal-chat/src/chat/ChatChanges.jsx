@@ -29,7 +29,7 @@
 
 import React from "react";
 import { Button, DatePicker, DockHandle, Icon, IconButton, Spinner, TaskList, Toggle, useDockDrag } from "@thekrystalship/krystal";
-import { canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
+import { canCancel, canSteer, cancelLabel, heldWords } from "./ChatInbox.jsx";
 import { sourceIcon, sourceWords } from "./wakes.js";
 import { heldText } from "./subagents.js";
 import { TODO_LABELS, todoItems, todoOutcome, todosFinished } from "./todos.js";
@@ -844,9 +844,9 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                             <span className="k-chat-change__title">{heldText(input)}</span>
                           </span>
                         </div>
-                        {held && (
+                        {held && canCancel(input) && (
                           <div className="k-chat-changes__foot">
-                            {!canSteer(input) && <span className="k-chat-changes__note">A message with files waits for the answer</span>}
+                            {input.attachments > 0 && <span className="k-chat-changes__note">A message with files waits for the answer</span>}
                             <span className="k-chat-changes__actions">
                               {!steering && canSteer(input) && <Button variant="ghost" size="xs" onClick={() => held.onSendNow(input.inputId)}>Send now</Button>}
                               {steering && <Button variant="ghost" size="xs" onClick={() => held.onWait(input.inputId)}>Wait for the answer</Button>}

@@ -1110,7 +1110,8 @@ run ("Stopped itself after 20 steps", "Stopped itself, repeating one call"), fai
 again after a follow-up; Open for its own conversation, Stop while it runs). An ask a sub-agent waits on is drawn in the
 parent as "{description} asks" over the ask card (`ChatSubagentAsk`) and answered on the ask's own route. Sub-agents that work at
 the same time are answered together: while others work, the card of one that is done says "Finished · waits for Updates", or
-"waits for 2 others", and its report is neither in the drawer nor in the thread. The reports are then the parent's next input: one
+"waits for 2 others", and its report is neither in the drawer nor in the thread. A report that waits for a running answer alone is listed as a wake is, with
+no Send now and no Skip, since the assistant always hears it. The reports are then the parent's next input: one
 alone is "Report from {description}" with how its run ended where it did not end with its answer, and what you told the
 sub-agent above its whole text (`ChatSubagentSource`); several are one message, "3 reports", a row each that opens to the same.
 Commands left in the background that ended are drawn the same way, several as rows under "2 commands". A sub-agent's own conversation names its parent over the title with a Sub-agent tag and a way back,

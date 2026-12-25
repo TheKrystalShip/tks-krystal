@@ -109,6 +109,30 @@ describe("reports that wait for the other sub-agents", () => {
     expect(screen.getByText("2 waiting")).toBeTruthy();
     expect(screen.getByText("Report from Backups")).toBeTruthy();
   });
+
+  it("can be neither sent now nor skipped, in the thread, in the drawer and on its bar, while another wake can", async () => {
+    const { c, emit } = client({ follow: vi.fn(() => new Promise(() => {})) });
+    draw(c);
+    await (await card("Backups")).findByText("Finished · waits for Updates");
+    await emit(
+      { type: "turn.started", turnId: "t1", conversationId: "c1", prompt: "hello" },
+      { type: "subagents.updated", conversationId: "c1", subagents: [done(BACKUPS), done(UPDATES), done(LOGS)] },
+      { type: "inbox.updated", conversationId: "c1", inputs: [HELD[0]] },
+    );
+    expect(screen.getByText("Waits for this answer")).toBeTruthy();
+    fireEvent.click(screen.getByText("1 waiting"));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByText("Report from Backups · waits for this answer")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip this wake" })).toBeNull();
+    expect(screen.queryByText(/A message with files/)).toBeNull();
+
+    const wake = { inputId: "w1", delivery: "queue", text: "Your monitor fired.", messageId: "m1", attachments: 0, createdAt: "2026-12-01T20:22:00Z", source: { kind: "monitor", id: "m1", title: "Ketchup ready" } };
+    await emit({ type: "inbox.updated", conversationId: "c1", inputs: [HELD[0], wake] });
+    // One under the answer and one in the drawer, each the monitor's.
+    expect(screen.getAllByRole("button", { name: "Skip this wake" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Send now" })).toHaveLength(2);
+  });
 });
 
 describe("a message sent while reports wait", () => {

@@ -6,18 +6,28 @@
 //
 // `inputs` are the inbox's rows (`PendingInput`), oldest first; `onSendNow`, `onWait` and `onCancel` take an input id.
 // While a run nobody started works (`unattended`), a waiting message waits for that run and then runs as the person. A
-// wake that waits (`source`) is drawn as its source's message, "Monitor · {title}", not as the person's.
+// wake that waits (`source`) is drawn as its source's message, "Monitor · {title}", not as the person's. A sub-agent's report
+// is told with the others that wait, and is neither sent now nor skipped.
 
 import { Button, Icon, IconButton } from "@thekrystalship/krystal";
 import { renderMarkdown } from "./markdown.jsx";
 import { ChatWakeSource } from "./ChatWakeSource.jsx";
 
 /**
- * Whether a held message can be sent now: a steer is text, so one with files waits for a turn of its own.
+ * Whether a held message can be cancelled: any but a sub-agent's report, which the assistant always hears.
+ * @param {import("./types.js").PendingInput} input
+ */
+function canCancel(input) {
+  return !(input.source && input.source.kind === "subagent-report");
+}
+
+/**
+ * Whether a held message can be sent now: a steer is text, so one with files waits for a turn of its own, as a
+ * sub-agent's report does.
  * @param {import("./types.js").PendingInput} input
  */
 function canSteer(input) {
-  return !input.attachments;
+  return !input.attachments && canCancel(input);
 }
 
 /**
@@ -64,7 +74,7 @@ function ChatWaitingMessage({ input, onSendNow, onWait, onCancel, unattended, pa
         {steering && onWait && (
           <Button variant="ghost" size="xs" onClick={() => onWait(input.inputId)}>Wait for the answer</Button>
         )}
-        {onCancel && (
+        {onCancel && canCancel(input) && (
           <IconButton icon="x" label={cancelLabel(input)} variant="ghost" size="xs" onClick={() => onCancel(input.inputId)} />
         )}
       </div>
@@ -94,4 +104,4 @@ function ChatWaiting({ inputs, onSendNow, onWait, onCancel, unattended, parentTi
   );
 }
 
-export { ChatWaiting, canSteer, cancelLabel, heldWords };
+export { ChatWaiting, canCancel, canSteer, cancelLabel, heldWords };
