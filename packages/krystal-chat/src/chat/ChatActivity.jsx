@@ -30,6 +30,9 @@
 // prompt"), and one that was refused "Could not ask a sub-agent" with its reason after it; the sub-agent itself is a
 // card under the answer.
 //
+// Past conversations the harness or the assistant searched read "Looked through past conversations", on the folded line and in the
+// list, where a call names what it looked for and how much it found.
+//
 // A call to the todo tool is a row like any other, compact: its title and what it left ("2 of 4 done"),
 // opening to that call's list. The calls are counted on the folded line as list updates, however many
 // the turn made, and the list itself stands in the drawer over the composer (ChatChangesDock).
@@ -52,6 +55,7 @@ import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
+import { SEARCH_CONVERSATIONS } from "./past.js";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -96,13 +100,17 @@ function usedWords(memories) {
   return own && known ? "Used your memory and the knowledge" : known ? "Used the knowledge" : "Used your memory";
 }
 
+// What a search of the person's other conversations with the assistant is called, whoever began it.
+const LOOKED = "Looked through past conversations";
+
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
 // kind, how many failed, how many a hook stopped, the last check that had the answer written again, and the edits it made with
 // their lines.
-function summarize(thought, tools, changes, memories, rewrites) {
+function summarize(thought, tools, changes, memories, rewrites, past) {
   const parts = [];
   // The entries put beside the message came before anything the model did.
   if (memories.length) parts.push(usedWords(memories));
+  if (past.length || tools.some((t) => t.tool === SEARCH_CONVERSATIONS)) parts.push(parts.length ? LOOKED[0].toLowerCase() + LOOKED.slice(1) : LOOKED);
   const skills = tools.filter((t) => t.skill);
   if (skills.length) parts.push(skillTitle(skills[skills.length - 1].skill.name));
   if (thought) parts.push(parts.length ? "thought" : "Thought");
@@ -112,7 +120,7 @@ function summarize(thought, tools, changes, memories, rewrites) {
   let listed = 0;
   let handed = 0;
   for (const t of tools) {
-    if (t.skill) continue;
+    if (t.skill || t.tool === SEARCH_CONVERSATIONS) continue;
     if (t.tool === SUBAGENT_TOOL) { if (t.state === "done") handed++; continue; }
     if (t.tool === TODOWRITE) { listed++; continue; }
     // A picture is counted as drawn, not as a change.
@@ -320,7 +328,8 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
             ) : handed ? (
               <span className="k-chat-activity__label k-chat-activity__label--asked" title={row.subagent.prompt}>{subagentRowWords(row)}</span>
             ) : (
-              <Title label={row.label} values={row.values} />
+              <Title label={row.past == null || row.state !== "done" ? row.label : row.past ? LOOKED + " for " + row.past : "Read on in a past conversation"}
+                values={row.past ? [row.past] : row.values} />
             )}
             {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
             {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}
@@ -415,6 +424,7 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, rende
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const memories = msg.memoryUses || [];
+  const past = msg.pastFound || [];
   const marks = marksOf(msg);
   const marksAt = (i) => marks.filter((m) => (i < tools.length ? m.after === i : m.after >= i))
     .map((m, n) => <MarkRow key={"mark:" + i + ":" + n} mark={m} />);
@@ -434,6 +444,15 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, rende
           </div>
         </li>
       ))}
+      {past.length > 0 && (
+        <li className="k-chat-activity__row k-is-done">
+          <span className="k-chat-activity__mark"><Icon name="check" size={11} strokeWidth={2.4} /></span>
+          <div className="k-chat-activity__row-body">
+            <span className="k-chat-activity__label">{LOOKED}</span>
+            <span className="k-chat-activity__detail">{" · " + past.length + " found"}</span>
+          </div>
+        </li>
+      )}
       {msg.thinking && (
         <li className="k-chat-activity__row">
           <span className="k-chat-activity__mark"><Icon name="brain" size={11} strokeWidth={2} /></span>
@@ -482,8 +501,9 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const memories = msg.memoryUses || [];
+  const past = msg.pastFound || [];
   const thought = !!msg.thinking;
-  const hasList = thought || tools.length > 0 || steps.length > 0 || memories.length > 0 || marksOf(msg).length > 0;
+  const hasList = thought || tools.length > 0 || steps.length > 0 || memories.length > 0 || past.length > 0 || marksOf(msg).length > 0;
   const work = currentWork(msg);
   useTick(!!work && tools.some((t) => t.state === "pending"));
   const now = Date.now();
@@ -492,7 +512,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
 
   const duration = !work && msg.startedAt && msg.endedAt && msg.endedAt >= msg.startedAt
     ? formatDuration(msg.endedAt - msg.startedAt) : null;
-  const done = work ? null : summarize(thought, tools, changes, memories, msg.rewrites || []);
+  const done = work ? null : summarize(thought, tools, changes, memories, msg.rewrites || [], past);
 
   const lead = work
     ? <Spinner size={12} />

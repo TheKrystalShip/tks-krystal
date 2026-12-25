@@ -69,7 +69,7 @@ export {};
 /** @typedef {ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame} ImageCourseFrame */
 /** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapFrame */
 /** @typedef {{ type: "turn.error", seq?: number, code: "assistant_failed" | "cancelled" | "interrupted", message: string, hook?: HookBreak }} TurnErrorFrame */
-/** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number, outcome?: "ok" | "capHit" | "empty" }} TurnFinalFrame `outcome` is `capHit` when the loop guard or the step limit ended the turn. */
+/** @typedef {{ type: "turn.final", seq?: number, text: string, usage?: Usage, recordId?: number, outcome?: "ok" | "capHit" | "empty", past?: PastTurn[] }} TurnFinalFrame `outcome` is `capHit` when the loop guard or the step limit ended the turn; `past` holds the turns of other conversations the answer drew on, best first. */
 
 /**
  * A product's own proposal frame (a drafted blueprint, a file change), read beside the harness's
@@ -95,6 +95,7 @@ export {};
 /** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
 /** @typedef {{ type: "turn.resumed", seq?: number, after: number }} TurnResumedFrame The turn picks up where a restart of the assistant left it. */
 /** @typedef {{ type: "memory.used", seq?: number, entries: MemoryUse[] }} MemoryUsedFrame The saved entries the harness put beside the person's message, best match first, sent once before the answer. */
+/** @typedef {{ type: "past.found", seq?: number, turns: PastTurn[] }} PastFoundFrame The turns of the person's other conversations the harness put beside their message, best first, sent once before the answer. */
 /** @typedef {{ gate: "todo", open: string[], after: number }} GateNote A stop gate that sent an answer's reply back, after `after` of its calls. */
 /** @typedef {{ title: string, after: number }} RewriteNote An answer a check took back and had written again, after `after` of its calls. */
 /** @typedef {{ after: number }} ResumeNote The answer picking up after a restart of the assistant, after `after` of its calls. */
@@ -105,7 +106,7 @@ export {};
  *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
- *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | MemoryUsedFrame
+ *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | MemoryUsedFrame | PastFoundFrame
  *   | InputHeldFrame | InputDeliveredFrame | TurnGatedFrame | TurnResumedFrame} Frame
  */
 
@@ -474,6 +475,8 @@ export {};
  * @property {{ after?: number, at?: string }[]} [resumes] the times the turn picked up after a restart of the assistant
  * @property {HookAnswer[]} [hooks] what the agent's hooks answered during the turn
  * @property {MemoryUse[]} [memories] the saved entries the harness put beside the message
+ * @property {PastTurn[]} [pastFound] the turns of the person's other conversations the harness put beside the message
+ * @property {PastTurn[]} [past] the turns of the person's other conversations the reply drew on, best first
  * @property {boolean} [unattended] a turn nobody started, such as a monitor's wake
  * @property {boolean} [silent] an unattended turn that replied `[SILENT]`: it had nothing to tell the person
  * @property {number} [continues] the record id of the turn a continuation carries on from; the continuation's own prompt is empty
@@ -612,6 +615,7 @@ export {};
  * @property {MemorySource} [from] the message, answer or result it came from; absent on one written by hand
  * @property {string} [conversation] the conversation it came from; absent on one written by hand
  * @property {boolean} [private] sealed by the device that wrote it
+ * @property {boolean} [pastMayHold] a past conversation may still hold it once it is forgotten, because the assistant does not know the message it came from
  */
 
 /**
@@ -649,6 +653,26 @@ export {};
  * @property {string} summary
  * @property {"words" | "meaning" | "both" | "link"} match how it was found: by its words, by meaning, by both, or placed because a document found by meaning links to it
  * @property {boolean} [knowledge] true for a section of the agent's knowledge, false or absent for the person's own memory
+ */
+
+/**
+ * One turn of another conversation of the person's with the assistant: where something was said.
+ * @typedef {object} PastTurn
+ * @property {string} conversationId
+ * @property {number} recordId the turn's history entry, which the conversation is opened at
+ * @property {string} title what the conversation is called; empty when it was erased
+ * @property {string} at when the turn began, an ISO string
+ * @property {string} [said] the start of what the person wrote in it, or of the reply when they wrote no words; absent when the turn may not be shown
+ * @property {boolean} [deleted] the conversation was deleted since, so there is nothing to open
+ */
+
+/**
+ * Whether the assistant searches its past conversations with the person, and how far it has read them.
+ * @typedef {object} PastConversations
+ * @property {boolean} on whether it does; it does until the person switches it off, which empties the search
+ * @property {number} conversations how many conversations it can search
+ * @property {string} [since] when the oldest thing it can find was said, an ISO string; absent when there is nothing
+ * @property {{ read: number, of: number }} [reading] how many of the stored conversations it has read; absent once it has read them all
  */
 
 /**
@@ -1142,6 +1166,7 @@ export {};
  * @property {boolean} [allowedHere] the conversation's own rules let the call run without asking
  * @property {{ title: string }} [hook] the hook that stopped the call, which never ran
  * @property {SubagentCall} [subagent] on a `subagent` call, what it asked and the sub-agent it started
+ * @property {string} [past] on a `search_conversations` call, what it looked for; empty for one that read on around a turn it knew
  */
 
 /**
@@ -1308,6 +1333,8 @@ export {};
  * @property {HookBreak} [brokenBy] on an answer cut off by a hook that broke, which one and why
  * @property {ResumeNote[]} [resumes] the times the answer's turn picked up after a restart of the assistant
  * @property {MemoryUse[]} [memoryUses] the saved entries the harness put beside the message the answer is to
+ * @property {PastTurn[]} [pastFound] the turns of other conversations the harness put beside the message the answer is to
+ * @property {PastTurn[]} [past] the turns of other conversations the answer drew on, drawn as cards under it
  * @property {boolean} [unattended] an answer nobody started, such as a monitor's wake
  * @property {TurnSource} [source] on a wake's message and its answer, what started the turn: the message is drawn as the source's card
  * @property {MonitorInfo[]} [monitors] the monitors an answer's calls made, drawn as cards under it
@@ -1569,7 +1596,8 @@ export {};
  * @property {string} name
  * @property {string} [profileHash] the profile its turns run under; absent while the assistant holds no definition of it
  * @property {string} [readAt] when its definition was last read
- * @property {false} [memory] written only as `false`: the agent keeps no memory, so it has no Memory page; absent means it has
+ * @property {false} [memory] written only as `false`: the agent keeps no memory, so its Memory page holds the search of past conversations alone; absent means it has
+ * @property {false} [pastConversations] written only as `false`: the assistant searches no past conversations, so there is no switch; absent means it does
  */
 
 /**
@@ -1664,6 +1692,8 @@ export {};
  * @property {(key: string) => Promise<Memory>} [readMemory] reads an entry's pictures now
  * @property {(key: string, answer: { accept: boolean, day?: string }) => Promise<Memory>} [answerMemoryProposal] answers the day a reading proposed
  * @property {(key: string) => Promise<Memory>} [endMemory] ends an entry today
+ * @property {(opts?: CallOptions) => Promise<PastConversations>} [pastConversations] how the search of the person's past conversations stands; a client without it offers no switch
+ * @property {(on: boolean) => Promise<PastConversations>} [switchPastConversations] switches that search; off empties it, on reads what is stored again
  * @property {(opts?: CallOptions) => Promise<KnowledgeSourceList>} [knowledge] the site's agent's knowledge sources; refused 403 for a person who does not run the host, which is how the chat learns who may open it
  * @property {(opts?: CallOptions) => Promise<KnowledgeDrafts>} [knowledgeDrafts] the site's agent's write-ups waiting to be confirmed; refused 403 for a person who does not run the host
  * @property {(opts?: CallOptions) => Promise<{ agents: KnowledgeAgent[] }>} [knowledgeAgents] every agent the host serves, with what its knowledge holds

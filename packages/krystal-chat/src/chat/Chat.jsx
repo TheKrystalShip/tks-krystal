@@ -44,6 +44,7 @@ import { AssistantHooks, hooksBack, hooksHead } from "../assistant/AssistantHook
 import { AssistantModels } from "../assistant/AssistantModels.jsx";
 import { keptDrafts, knowledgeBack } from "./knowledge.js";
 import { memoryTitle } from "./memories.js";
+import { pastDay, pastDeletedIn } from "./past.js";
 import { useChatKnowledge } from "./useChatKnowledge.js";
 import { useChatMemory } from "./useChatMemory.js";
 import { AssistantProfile } from "../assistant/AssistantProfile.jsx";
@@ -1099,8 +1100,9 @@ function Chat({
 
     if (evt.type === "conversation.deleted") {
       setConvos(prev => {
-        const next = prev.filter(c => c.id !== id);
-        if (next.length === prev.length) return prev;
+        const marked = pastDeletedIn(prev, id);
+        const next = marked.filter(c => c.id !== id);
+        if (next.length === prev.length) return marked;
         // Deleted out from under us: fall back to the next chat rather than leaving a dead selection.
         setActiveId(current => (current === id ? (next[0]?.id || null) : current));
         return next;
@@ -1401,13 +1403,37 @@ function Chat({
   }, [assistantUsable, assistantHost && assistantHost.id, activeId]);
 
   const { scrollToBottom, onScroll: followScroll } = follow;
-  React.useEffect(() => { scrollToBottom(); }, [activeId, scrollToBottom]);
+  // The conversation opened at a turn stands there; any other is read from its end.
+  const [place, setPlace] = React.useState(/** @type {{ id: string, recordId: number, at: string, from: string, under: any, seen: boolean } | null} */ (null));
+  const placeHere = place && place.id === activeId ? place : null;
+  const atPlace = !!placeHere;
+  React.useEffect(() => { if (!atPlace) scrollToBottom(); }, [activeId, atPlace, scrollToBottom]);
+  // Any other way to another conversation leaves the place behind.
+  React.useEffect(() => { setPlace(prev => (prev && prev.id !== activeId ? null : prev)); }, [activeId]);
+  const placeRef = React.useRef(/** @type {HTMLDivElement | null} */ (null));
+  // Where the thread was put for the place, once its transcript is here; a scroll away from it is the person's.
+  const putRef = React.useRef(/** @type {{ of: string, top: number } | null} */ (null));
+  const placeOf = placeHere ? placeHere.id + ":" + placeHere.recordId : null;
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const turn = placeRef.current;
+    if (!placeOf) { putRef.current = null; return; }
+    if (!el || !turn || (putRef.current && putRef.current.of === placeOf)) return;
+    const from = turn.getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    el.scrollTop += from.top - view.top - Math.max(16, (view.height - from.height) / 2);
+    putRef.current = { of: placeOf, top: el.scrollTop };
+    followScroll();
+  }, [placeOf, active && active.messages, followScroll]);
 
   const onThreadScroll = React.useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     followScroll();
     setLifted(el.scrollTop > 0);
+    if (putRef.current && Math.abs(el.scrollTop - putRef.current.top) > 2) {
+      setPlace(prev => (prev && !prev.seen ? { ...prev, seen: true } : prev));
+    }
   }, [followScroll]);
 
   // A deliberate pick, which is a different act from the retarget below: this one is the person
@@ -1476,8 +1502,9 @@ function Chat({
     const chat = convos.find(c => c.id === id);
     const hostId = (chat && chat.hostId) || (assistantHost && assistantHost.id);
     // One already gone is deleted; anything else that fails puts the conversation back and says so.
-    if (hostId) clientFor(hostId).deleteConversation(id).catch((failure) => {
-      if (failure && failure.status === 404) return;
+    const gone = () => setConvos(prev => pastDeletedIn(prev, id));
+    if (hostId) clientFor(hostId).deleteConversation(id).then(gone, (failure) => {
+      if (failure && failure.status === 404) { gone(); return; }
       if (chat) setConvos(prev => (prev.some(c => c.id === id) ? prev : prev.concat(chat).sort((a, b) => (b.lastActivity || b.created || 0) - (a.lastActivity || a.created || 0))));
       toast.error("\u201c" + (chat ? conversationTitle(chat) : "The chat") + "\u201d could not be deleted");
     });
@@ -2747,6 +2774,16 @@ function Chat({
   const inboxState = useWatchedInbox(notificationsInbox);
   const offersNotifications = !!notificationsInbox && inboxState.kinds.length > 0;
   const openNotifications = offersNotifications ? () => setPanel({ view: "notifications", settings: false }) : null;
+  // The turn a card under an answer opened its conversation at, and the conversation that asked: the way back, and the ring round the
+  // turn until the person scrolls. One opened from another keeps the one it was opened from, for the way back from that.
+  const openPast = (turn) => {
+    setPlace({ id: turn.conversationId, recordId: turn.recordId, at: turn.at, from: activeId, under: placeHere, seen: false });
+    openConversationFromInbox(turn.conversationId);
+  };
+  const leavePast = () => {
+    setPlace(placeHere.under);
+    openConversationFromInbox(placeHere.from);
+  };
   const openConversationFromInbox = (id) => {
     setPanel(null);
     if (!convos.some(c => c.id === id)) loadServerHistory();
@@ -2768,17 +2805,21 @@ function Chat({
     openConversationFromInbox(focus.conversationId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request is taken once, by its nonce
   }, [focus && focus.nonce, panelClient]);
-  // An agent that says `memory: false` keeps no memory, so it has no Memory page; one the assistant cannot answer for has it.
+  // An agent that says `memory: false` keeps no memory; one the assistant cannot answer for has it. Its Memory page is then the switch of
+  // the search of past conversations alone, and an agent that searches none (`pastConversations: false`) has no page.
   const [memoryOff, setMemoryOff] = React.useState(false);
+  const [pastOff, setPastOff] = React.useState(false);
   React.useEffect(() => {
     const client = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
-    if (!client || typeof client.agentInfo !== "function") { setMemoryOff(false); return undefined; }
+    const take = (a) => { setMemoryOff(!!a && a.memory === false); setPastOff(!!a && a.pastConversations === false); };
+    if (!client || typeof client.agentInfo !== "function") { take(null); return undefined; }
     let live = true;
-    client.agentInfo().then((a) => { if (live) setMemoryOff(!!a && a.memory === false); }, () => { if (live) setMemoryOff(false); });
+    client.agentInfo().then((a) => { if (live) take(a); }, () => { if (live) take(null); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
   }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
-  const openMemory = assistantAuthed && !memoryOff ? () => setPanel({ view: "memory", editing: null }) : null;
+  const searchesPast = !pastOff && !!panelClient && typeof panelClient.pastConversations === "function";
+  const openMemory = assistantAuthed && (!memoryOff || searchesPast) ? () => setPanel({ view: "memory", editing: null }) : null;
   // A line in the conversation opens the memory entry it names.
   const openMemoryKey = assistantAuthed ? (key) => setPanel({ view: "memory", editing: { key } }) : undefined;
   const editMemory = React.useCallback((editing) => setPanel({ view: "memory", editing }), []);
@@ -2891,6 +2932,8 @@ function Chat({
   // handle also names the conversation that started it, and the header, the composer and the thread's last lines say so.
   const subsHere = (activeId && subagentsBy[activeId]) || [];
   const childOf = active && active.subagent ? active.subagent : null;
+  // The conversation whose answer opened this one at a turn, while it is still there to go back to.
+  const askedFrom = placeHere ? convos.find(c => c.id === placeHere.from) : undefined;
   const parentOfChild = childOf ? convos.find(c => c.id === childOf.parentId) : null;
   const parentTitle = childOf ? childOf.parentTitle || (parentOfChild ? conversationTitle(parentOfChild) : undefined) : undefined;
   const subClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
@@ -3180,6 +3223,9 @@ function Chat({
                 : panel.view === "hooks" ? (panel.fromAnswer || !hooksBack(panel) ? null : { view: "hooks", ...hooksBack(panel) })
                 : panel.view === "memory" && panel.editing ? { view: "memory", editing: null }
                 : panel.view === "notifications" && panel.settings ? { view: "notifications", settings: false } : null)} />
+          ) : !empty && askedFrom ? (
+            <IconButton icon="arrow-left" label={"Back to " + conversationTitle(askedFrom)} variant="ghost" size="sm"
+              className="k-chat-head__back" onClick={leavePast} />
           ) : !empty && childOf ? (
             <IconButton icon="arrow-left" label={parentTitle ? "Back to " + parentTitle : "Back"} variant="ghost" size="sm"
               className="k-chat-head__back" onClick={() => openConversationFromInbox(childOf.parentId)} />
@@ -3192,6 +3238,14 @@ function Chat({
               <span className="k-chat-head__title">{panelTitle}</span>
               {panel.view === "hooks" && hooksHead(panel).sub && <span className="k-chat-head__sub">{hooksHead(panel).sub}</span>}
             </>
+          ) : askedFrom ? (
+            <>
+              <span className="k-chat-head__title k-chat-head__title--child" title={conversationTitle(active)}>
+                <span className="k-chat-head__parent">{conversationTitle(askedFrom) + " \u203a"}</span>
+                <span className="k-chat-head__name">{conversationTitle(active)}</span>
+              </span>
+              <span className="k-chat-head__day">{pastDay(placeHere.at)}</span>
+            </>
           ) : childOf ? (
             <span className="k-chat-head__title k-chat-head__title--child" title={conversationTitle(active)}>
               {parentTitle && <span className="k-chat-head__parent">{parentTitle + " \u203a"}</span>}
@@ -3200,7 +3254,7 @@ function Chat({
           ) : (
             <span className="k-chat-head__title" title={conversationTitle(active)}>{conversationTitle(active)}</span>
           )}
-          {!panel && childOf && <Pill size="sm" className="k-chat-head__tag">Sub-agent</Pill>}
+          {!panel && !askedFrom && childOf && <Pill size="sm" className="k-chat-head__tag">Sub-agent</Pill>}
           {conn.tone !== "online" && (
             <span className={"k-chat-head__conn k-chat-head__conn--" + conn.tone} role="status">
               <span className="k-chat-head__dot" aria-hidden="true"></span>
@@ -3298,6 +3352,7 @@ function Chat({
                 editing={panel.editing}
                 onEdit={editMemory}
                 BodyEditor={MemoryBodyEditor}
+                keepsMemory={!memoryOff} searchesPast={searchesPast}
                 onOpenProfile={openAbout || undefined}
                 onOpenConversation={openConversationFromInbox}
                 titleOf={(id) => { const c = convos.find(x => x.id === id); return c ? conversationTitle(c) : ""; }} />
@@ -3324,6 +3379,7 @@ function Chat({
               readingIndex={readAloud.reading} readFailedIndex={readAloud.failed}
               editingIndex={editingIndex >= 0 ? editingIndex : null}
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
+              onOpenPast={openPast} place={placeHere} placeRef={placeRef}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} hooks={brokenHere} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
               unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} />

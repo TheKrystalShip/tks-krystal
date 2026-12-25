@@ -17,7 +17,7 @@ import { IconButton } from "@thekrystalship/krystal";
 //
 // A card that is a link to a page of the site: `href` makes the whole card an anchor (`onClick` is the
 // site's router taking the press, as a router's link props give it, `{ ...linkProps(path) }`), and then
-// it has no open button. `art` is a thumbnail in the place of the icon tile, a poster or a cover: a
+// it has no open button. `onClick` without `href` makes the whole card a button, for a press that is no address. `art` is a thumbnail in the place of the icon tile, a poster or a cover: a
 // node (an `<img>`, or an `Icon` for a title with none) held at the shape of a poster, 2:3, and
 // `sub={…}` with `subMono={false}` is its note.
 //
@@ -51,7 +51,7 @@ function ConfidenceBadge({ level }) {
  * @param {string | import("react").ReactNode} [props.icon] a Lucide name or a node
  * @param {import("react").ReactNode} [props.art] A thumbnail at a poster's shape in the icon's place, such as an `<img>`.
  * @param {string} [props.href] Makes the whole card a link to this address; the card then has no open button.
- * @param {(event: import("react").MouseEvent<HTMLAnchorElement>) => void} [props.onClick] With `href`, called on the press, for a router that takes the navigation itself.
+ * @param {(event: import("react").MouseEvent<HTMLElement>) => void} [props.onClick] With `href`, called on the press, for a router that takes the navigation itself; without it, makes the whole card a button.
  * @param {"neutral" | "accent" | "ok" | "warn" | "danger" | "muted"} [props.tone] The head's colour; `neutral` by default.
  * @param {import("react").ReactNode} [props.title] The card's heading.
  * @param {import("react").ReactNode} [props.sub] The line under the title, monospace unless `subMono` is false.
@@ -67,21 +67,22 @@ function ChatCard({
   icon, art, href, onClick, tone = "neutral", title, sub, subMono = true, confidence, onOpen, openLabel = "Open", action,
   className, children,
 }) {
+  const pressed = !!href || !!onClick;
   const right = action !== undefined
     ? action
-    : !href && onOpen && (
+    : !pressed && onOpen && (
       <Button variant="ghost" size="xs" iconRight="arrow-right" className="k-chat-card__open" onClick={onOpen}>
         {openLabel}
       </Button>
     );
   const showRaw = React.useContext(ChatCardRawContext);
-  const raw = !href && showRaw
+  const raw = !pressed && showRaw
     ? <IconButton variant="ghost" size="xs" className="k-chat-card__raw" icon="braces" label="Raw result" title="Raw result" onClick={showRaw} />
     : null;
-  const Root = /** @type {any} */ (href ? "a" : "div");
+  const Root = /** @type {any} */ (href ? "a" : onClick ? "button" : "div");
   return (
-    <Root className={"k-chat-card k-chat-card--" + tone + (href ? " k-chat-card--link" : "") + (className ? " " + className : "")}
-      href={href} onClick={href ? onClick : undefined}>
+    <Root className={"k-chat-card k-chat-card--" + tone + (pressed ? " k-chat-card--link" : "") + (className ? " " + className : "")}
+      type={!href && onClick ? "button" : undefined} href={href} onClick={onClick}>
       <div className="k-chat-card__head">
         {art && <span className="k-chat-card__art">{art}</span>}
         {!art && icon && (

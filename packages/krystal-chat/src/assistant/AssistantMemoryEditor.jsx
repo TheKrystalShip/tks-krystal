@@ -407,6 +407,9 @@ function AssistantMemoryEditor({
 
       {error && <Notice tone="danger">{error}</Notice>}
 
+      {armed && memory.pastMayHold && (
+        <p className="k-assistant-memory-editor__past" role="status">A past conversation may still hold it.</p>
+      )}
       <div className="k-assistant-memory-editor__foot">
         {onForget && (
           <Button variant="outline" tone="danger" icon="trash-2" armed={armed} busy={forgetting} disabled={settled} onClick={forget}>

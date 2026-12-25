@@ -85,6 +85,49 @@
   pointer-events: none;
 }
 
+/* The turn the conversation was opened at, ringed until the person scrolls. */
+.k-chat-thread__place {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin: -8px;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  box-shadow: 0 0 0 2px var(--krystal-teal-ring);
+  transition: box-shadow var(--d-slow) var(--ease-out);
+}
+
+.k-chat-thread__place.k-is-seen {
+  box-shadow: 0 0 0 2px transparent;
+}
+
+/* The conversations an answer drew on. */
+.k-chat-past {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.k-chat-past .k-chat-card__head {
+  flex-wrap: nowrap;
+}
+
+/* One deleted since is dimmed by its ink rather than whole, so what became of it still reads. */
+.k-chat-past .k-chat-card--muted {
+  opacity: 1;
+}
+
+.k-chat-past .k-chat-card--muted .k-chat-card__title {
+  color: var(--fg-3);
+}
+
+.k-chat-past .k-chat-card__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- the assistant's answer ---- */
 .k-chat-turn__head {
   display: flex;

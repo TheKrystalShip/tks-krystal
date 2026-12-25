@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, EmptyState, List, ListRow, Notice, Pill, SearchField, Skeleton, Tab, TabList, Tabs } from "@thekrystalship/krystal";
 import { AssistantMemoryEditor, MemoryThumb, Tile } from "./AssistantMemoryEditor.jsx";
+import { AssistantPast } from "./AssistantPast.jsx";
 import {
   groupMemories, memoryInFilter, memoryKeyFrom, memoryMatches, memoryTags, memoryWho, profileRows,
 } from "../chat/memories.js";
@@ -11,7 +12,8 @@ import {
 // The list is grouped by how the assistant reads an entry. "About you" holds the profile's facts, read every turn, and a
 // row opens the About you panel (`onOpenProfile`). "For now" is read every turn until its last day, "Notes" every turn,
 // and "You shared" only when a message needs it. An entry past its last day sinks to the end of its group, dimmed.
-// Private entries belong to the device that sealed them and are not listed.
+// Private entries belong to the device that sealed them and are not listed. The last group is no memory: it switches the search of the
+// person's past conversations (AssistantPast), and it stands alone on the page of an assistant that keeps no memory.
 //
 // `client` is the assistant client (`createAssistantClient`), stable across renders. The assistant, not this view,
 // decides what "yours" means, so this can only list, write or forget the caller's own memory. With no client there is
@@ -61,9 +63,12 @@ const sentence = (e, fallback) => (e && (e.userMessage || e.message)) || fallbac
  * @param {() => void} [props.onOpenProfile] Opens the About you panel; absent, the profile's rows are not openable.
  * @param {(conversationId: string) => void} [props.onOpenConversation] Opens the conversation an entry came from.
  * @param {(conversationId: string) => string} [props.titleOf] The title of the conversation an entry came from.
+ * @param {boolean} [props.keepsMemory] Whether the assistant keeps a memory; `true` by default. False leaves the page with the search of past conversations alone.
+ * @param {boolean} [props.searchesPast] Whether the assistant searches past conversations, so the page has their switch; `false` by default.
  */
 function AssistantMemory({
   client, unavailable = null, editing, onEdit, BodyEditor, onOpenProfile, onOpenConversation, titleOf,
+  keepsMemory = true, searchesPast = false,
 }) {
   const [memories, setMemories] = React.useState(/** @type {import("../chat/types.js").Memory[]} */ ([]));
   const [limits, setLimits] = React.useState(null);
@@ -75,7 +80,7 @@ function AssistantMemory({
   const [query, setQuery] = React.useState("");
 
   React.useEffect(() => {
-    if (!client) { setLoading(false); return undefined; }
+    if (!client || !keepsMemory) { setLoading(false); return undefined; }
     let live = true;
     setLoading(true);
     setErr(null);
@@ -98,7 +103,7 @@ function AssistantMemory({
       },
     );
     return () => { live = false; };
-  }, [client]);
+  }, [client, keepsMemory]);
 
   // The profile's facts are the About you rows; a list without them is still a list.
   React.useEffect(() => {
@@ -152,6 +157,10 @@ function AssistantMemory({
 
   if (!client) {
     return <div className="k-assistant-panel">{unavailable}</div>;
+  }
+
+  if (!keepsMemory) {
+    return <div className="k-assistant-panel k-assistant-memory">{searchesPast && <AssistantPast client={client} />}</div>;
   }
 
   if (wantedKey) {
@@ -267,6 +276,7 @@ function AssistantMemory({
           {groups[g.id].map(row)}
         </List>
       ))}
+      {searchesPast && !loading && !searching && filter === "all" && <AssistantPast client={client} />}
     </div>
   );
 }
