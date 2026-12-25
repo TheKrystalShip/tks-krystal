@@ -1,9 +1,10 @@
 import React from "react";
+import { Button } from "./Button.jsx";
 import { Notice } from "./Notice.jsx";
 import { SettingsRow, SettingsSection } from "./settings-primitives.jsx";
 import { Skeleton } from "./Skeleton.jsx";
 import { Toggle } from "./Toggle.jsx";
-import { acquire, currentEndpoint, release, support } from "../lib/pushBrowser.js";
+import { acquire, currentEndpoint, openAppSettings, release, support } from "../lib/pushBrowser.js";
 
 // NotificationSettings — what a person chooses about being told: a switch for each kind the product
 // lets them switch, whether this browser receives pushes, and how many devices do.
@@ -16,6 +17,8 @@ import { acquire, currentEndpoint, release, support } from "../lib/pushBrowser.j
 // it on registers the browser's existing subscription with this server when its key is the server's,
 // and switching it off removes only this server's registration, since the browser's one subscription
 // per site may serve other servers. The row says why when this browser cannot receive pushes, and when the product sends none.
+// In an app on the TKS shell the row is the phone's, and one that was refused opens the phone's settings, which are read again
+// when the person comes back.
 //
 //   <NotificationSettings client={client} />
 //
@@ -36,6 +39,20 @@ const BLOCKED = {
     icon: "bell-off",
     title: "Notifications are blocked for this site",
     sub: "The browser won’t ask again. You’ll have to re-allow them in its site settings.",
+  },
+};
+
+// The same, in an app on the TKS shell.
+const APP_BLOCKED = {
+  unsupported: {
+    icon: "bell-off",
+    title: "This app can’t receive notifications",
+    sub: "A browser on this phone, signed in here, can.",
+  },
+  denied: {
+    icon: "bell-off",
+    title: "Notifications are off for this app",
+    sub: "The phone won’t ask again. Allow them in its settings.",
   },
 };
 
@@ -79,7 +96,12 @@ function NotificationSettings({ client, kindStyles, title = "Notifications", chi
     }
   }, [client]);
 
-  React.useEffect(() => { readPush(); }, [readPush]);
+  React.useEffect(() => {
+    readPush();
+    const back = () => { if (document.visibilityState === "visible") readPush(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [readPush]);
 
   async function flip(id, next) {
     setValues((v) => ({ ...v, [id]: next }));
@@ -122,7 +144,8 @@ function NotificationSettings({ client, kindStyles, title = "Notifications", chi
     );
   }
 
-  const blocked = BLOCKED[push.state];
+  const blocked = (push.app ? APP_BLOCKED : BLOCKED)[push.state];
+  const notifyHere = push.app ? "Notify this phone" : "Notify this browser";
   const switchable = kinds.filter((k) => k.switchable && k.id in values);
   const iconOf = (k) => (kindStyles && kindStyles[k.id] && kindStyles[k.id].icon) || k.icon || "bell";
 
@@ -135,14 +158,18 @@ function NotificationSettings({ client, kindStyles, title = "Notifications", chi
       ))}
 
       {blocked
-        ? <SettingsRow icon={blocked.icon} title={blocked.title} sub={blocked.sub} tone="warn" />
+        ? (
+          <SettingsRow icon={blocked.icon} title={blocked.title} sub={blocked.sub} tone="warn">
+            {push.app && push.state === "denied" && <Button size="sm" onClick={openAppSettings}>Open settings</Button>}
+          </SettingsRow>
+        )
         : (
-          <SettingsRow icon="smartphone" title="Notify this browser"
+          <SettingsRow icon="smartphone" title={notifyHere}
             sub={push.enabled
-              ? "A push reaches this browser even when the site is closed."
+              ? (push.app ? "The phone tells you even when the app is closed." : "A push reaches this browser even when the site is closed.")
               : "Switched off by whoever runs this, so nothing would be sent."}
             value={push.enabled ? (push.devices === 1 ? "1 device" : push.devices + " devices") : undefined}>
-            <Toggle on={push.registered} disabled={busy || !push.enabled} onChange={togglePush} label="Notify this browser" />
+            <Toggle on={push.registered} disabled={busy || !push.enabled} onChange={togglePush} label={notifyHere} />
           </SettingsRow>
         )}
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [30.11.0]
+
+### Added
+- **Notifications in an app on the TKS shell** (bridge 6, an app with the `notifications` feature): `pushBrowser` takes the app's subscription where the page
+  has no Push API, `support()` says whether the page is in an app (`app`), and `openAppSettings` opens the phone's settings of the app.
+- `NotificationSettings` speaks of the phone in an app ("Notify this phone"), and leads a person who refused to the phone's settings.
+
+### Changed
+- `NotificationSettings` looks again at whether it can notify when the page is shown again, so leave given in the browser's or the phone's settings shows.
+
 ## [30.10.0]
 
 ### Added

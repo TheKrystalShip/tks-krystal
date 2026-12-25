@@ -18,6 +18,65 @@
 //   - Chrome requires `userVisibleOnly: true`, so every push shows a notification. This cannot be a
 //     quiet data channel.
 
+// Inside the TKS shell (an Android app, `window.TksShell`) a page has no Push API, and the app itself takes the
+// subscription, in an app built for it (bridge 6 or later, the `notifications` feature). `support`, `currentSubscription`,
+// `currentEndpoint`, `acquire` and `release` answer for the app there, so a surface asks the same questions in both.
+// `support().app` is true in any app, for a surface that names what is told.
+
+/**
+ * A subscription, a browser's or the app's.
+ * @typedef {object} PushDevice
+ * @property {string} endpoint
+ * @property {() => PushSubscriptionJSON} toJSON
+ */
+
+/** How long the app is waited for: the person may be answering Android's question. */
+const APP_ANSWERS_MS = 120000;
+
+/** The TKS shell the page runs in, or null in a browser. */
+const shell = () => (typeof window === "undefined" ? null : /** @type {any} */ (window).TksShell || null);
+
+/**
+ * What the app says of its notifications, or null when it has none.
+ * @returns {{ state: "unsupported" | "denied" | "ready", granted: boolean, subscription: (PushSubscriptionJSON & { key: string }) | null } | null}
+ */
+function appPush() {
+  const bridge = shell();
+  try {
+    return bridge && typeof bridge.push === "function" ? JSON.parse(bridge.push()) : null;
+  } catch { return null; }
+}
+
+/** @param {PushSubscriptionJSON} json @returns {PushDevice} */
+const device = (json) => ({ endpoint: /** @type {string} */ (json.endpoint), toJSON: () => json });
+
+/**
+ * Has the app subscribe, which asks the person for leave when it must.
+ * @param {string} publicKey
+ * @returns {Promise<PushDevice>}
+ */
+function acquireInApp(publicKey) {
+  return new Promise((resolve, reject) => {
+    const settle = (/** @type {() => void} */ how) => {
+      clearTimeout(late);
+      window.removeEventListener("tksshell:push", heard);
+      how();
+    };
+    const heard = (/** @type {any} */ event) => {
+      const { subscription, error } = event.detail;
+      settle(() => (subscription ? resolve(device(subscription)) : reject(new Error(error))));
+    };
+    const late = setTimeout(() => settle(() => reject(new Error("The app didn’t answer."))), APP_ANSWERS_MS);
+    window.addEventListener("tksshell:push", heard);
+    shell().pushSubscribe(publicKey);
+  });
+}
+
+/** Opens the phone's settings of the app's notifications. Only in an app whose `support()` says it is denied. */
+function openAppSettings() {
+  shell().pushSettings();
+}
+
 /**
  * What this browser can do, without asking it for anything.
  *
@@ -31,9 +90,17 @@
  * feature is not missing, it is one step away — and telling somebody it is unsupported when the fix
  * is "add to Home Screen" is telling them something false.
  *
- * @returns {{ state: "unsupported" | "needs-install" | "denied" | "ready", canPrompt: boolean }}
+ * @returns {{ state: "unsupported" | "needs-install" | "denied" | "ready", canPrompt: boolean, app: boolean }}
  */
 function support() {
+  const app = shell() !== null;
+  if (!app) return { ...browserSupport(), app };
+  const told = appPush();
+  return told ? { state: told.state, canPrompt: told.state === "ready" && !told.granted, app } : { state: "unsupported", canPrompt: false, app };
+}
+
+/** @returns {{ state: "unsupported" | "needs-install" | "denied" | "ready", canPrompt: boolean }} */
+function browserSupport() {
   if (typeof window === "undefined") return { state: "unsupported", canPrompt: false };
 
   const hasSW = "serviceWorker" in navigator;
@@ -75,10 +142,14 @@ async function worker() {
 }
 
 /**
- * This browser's existing subscription for this origin, if it already has one.
- * @returns {Promise<PushSubscription | null>}
+ * This browser's existing subscription for this origin, if it already has one. An app's counts only while the person lets it notify them.
+ * @returns {Promise<PushDevice | null>}
  */
 async function currentSubscription() {
+  if (shell()) {
+    const told = appPush();
+    return told && told.granted && told.subscription ? device(told.subscription) : null;
+  }
   const reg = await worker();
   if (!reg) return null;
   try { return await reg.pushManager.getSubscription(); } catch { return null; }
@@ -100,9 +171,14 @@ async function currentEndpoint() {
  * "you blocked this" and "this build has no worker" want different sentences and neither is a bug.
  *
  * @param {string} publicKey        the application server key, base64url
- * @returns {Promise<PushSubscription>}
+ * @returns {Promise<PushDevice>}
  */
 async function acquire(publicKey) {
+  if (shell()) {
+    if (!publicKey) throw new Error("This host isn't offering a notification key.");
+    if (support().state === "unsupported") throw new Error("This app can’t receive notifications.");
+    return acquireInApp(publicKey);
+  }
   const reg = await worker();
   if (!reg) throw new Error("This build has no service worker, so notifications can't be set up here.");
   if (!publicKey) throw new Error("This host isn't offering a notification key.");
@@ -181,5 +257,5 @@ function urlBase64ToUint8Array(base64Url) {
 }
 
 export {
-  acquire, currentEndpoint, currentSubscription, release, sameKey, support, urlBase64ToUint8Array, worker,
+  acquire, currentEndpoint, currentSubscription, openAppSettings, release, sameKey, support, urlBase64ToUint8Array, worker,
 };

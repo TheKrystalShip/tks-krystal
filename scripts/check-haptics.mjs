@@ -19,7 +19,7 @@ function walk(dir) {
 for (const pkg of ["krystal", "krystal-chat"]) {
   for (const file of walk(join(root, pkg, "src")).filter((f) => /\.(js|jsx)$/.test(f) && f !== owner)) {
     readFileSync(file, "utf8").split("\n").forEach((line, i) => {
-      if (/\bvibrate\s*\(|\.vibrate\b|TksShell/.test(line)) problems.push(`${file.slice(root.length)}:${i + 1}: runs the motor itself; use buzz from lib/haptics.js`);
+      if (/\bvibrate\s*\(|\.vibrate\b/.test(line)) problems.push(`${file.slice(root.length)}:${i + 1}: runs the motor itself; use buzz from lib/haptics.js`);
     });
   }
 }

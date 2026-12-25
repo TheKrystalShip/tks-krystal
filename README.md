@@ -735,7 +735,8 @@ design system draws it:
   for a server when the browser has a subscription whose endpoint the server lists. Switching it on
   registers the browser's existing subscription when its key is the server's, and replaces it only when
   the key differs; switching it off removes only that server's registration and leaves the subscription,
-  which the site's other servers may use.
+  which the site's other servers may use. In an app on the TKS shell the row is the phone's, `lib/pushBrowser` asks the
+  app (`TksShell.push`, bridge 6), and a person who refused is led to the phone's settings.
 
 ```jsx
 const client = createNotificationsClient({ request: (method, path, body) => api(method, "/api" + path, body) });
