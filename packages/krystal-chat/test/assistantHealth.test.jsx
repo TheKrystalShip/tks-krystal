@@ -9,7 +9,7 @@ const answering = (...answers) => {
 };
 const ok = { status: "ok", registered: true, profile: "h" };
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("the standing of an assistant", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -67,6 +67,65 @@ describe("the standing of an assistant", () => {
     expect(standing.getState().state).toBe("checking");
     await vi.advanceTimersByTimeAsync(HEALTH_INTERVAL_MS * 3);
     expect(client.health).toHaveBeenCalledTimes(2);
+  });
+
+  // An assistant that is down until `up.value` turns true, with the seconds at which it was asked.
+  const downUntilUp = () => {
+    const up = { value: false };
+    const start = Date.now();
+    const at = [];
+    const health = () => { at.push((Date.now() - start) / 1000); return up.value ? Promise.resolve(ok) : Promise.reject(new Error("down")); };
+    return { client: { health }, up, at };
+  };
+  const see = (state) => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  it("asks again after 1, 2, 4, 8 and 16 seconds while unavailable, then on the cadence, and on the cadence once it is back", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { client, up, at } = downUntilUp();
+    const standing = assistantHealthOf(client);
+    const stop = standing.watch();
+    await vi.advanceTimersByTimeAsync(91_000);
+    expect(at).toEqual([0, 1, 3, 7, 15, 31, 61, 91]);
+    up.value = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(standing.getState().state).toBe("connected");
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(at.slice(8)).toEqual([121, 151]);
+    // Down again: the waits start over.
+    up.value = false;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(at.slice(10)).toEqual([181, 182, 184]);
+    stop();
+  });
+
+  it("cuts each wait by up to a quarter at random, and none while the assistant answers", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.8);
+    const { client, up, at } = downUntilUp();
+    const stop = assistantHealthOf(client).watch();
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(at).toEqual([0, 0.8, 2.4]);
+    up.value = true;
+    await vi.advanceTimersByTimeAsync(33_200);
+    expect(at.slice(3)).toEqual([5.6, 35.6]);
+    stop();
+  });
+
+  it("asks on the cadence alone while the tab is hidden, and starts over when it is seen again", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { client, at } = downUntilUp();
+    const stop = assistantHealthOf(client).watch();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(at).toEqual([0, 1, 3]);
+    see("hidden");
+    await vi.advanceTimersByTimeAsync(66_000);
+    expect(at.slice(3)).toEqual([34, 64]);
+    see("visible");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(at.slice(5)).toEqual([70, 71, 73]);
+    stop();
   });
 
   it("drops an answer that arrives after the last watcher left", async () => {

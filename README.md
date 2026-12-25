@@ -1214,7 +1214,7 @@ hands the same one to the chat on every render.
 
 **The standing.** `client.health()` asks the assistant's own open `GET /health` (`{ status, registered,
 agents }`). The chat watches it for the assistant it addresses (asked on mount, every 30 seconds and
-when the tab returns) and the header badge and the gate on sending come from that measurement alone:
+when the tab returns; while it is unavailable, a tab in view asks after 1, 2, 4, 8 and 16 seconds first) and the header badge and the gate on sending come from that measurement alone:
 connected when the answer is `ok` and `registered`, unavailable when it is anything else or none. A site
 words the badge with `connectionLabels={{ checking, unavailable, none }}` and cannot pass a standing.
 `assistantHealthOf(client)` is the same standing as a store (`getState().state`, `subscribe`, `watch()`),
