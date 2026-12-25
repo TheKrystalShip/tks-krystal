@@ -51,7 +51,7 @@ import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.j
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantMonitors } from "../assistant/AssistantMonitors.jsx";
 import { monitorNotes } from "./monitors.js";
-import { isSubagent, subagentAsks, subagentNotes, subagentStatus } from "./subagents.js";
+import { inputsListed, isSubagent, reportWaitsFor, subagentAsks, subagentNotes, subagentRuns, subagentStatus } from "./subagents.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
 import { ChatThread } from "./ChatThread.jsx";
@@ -1016,7 +1016,7 @@ function Chat({
         const byId = new Map(list.map(s => [s.id, s]));
         return prev.map(c => {
           if (c.id === id) {
-            const live = list.filter(s => s.state === "working" || s.state === "waiting");
+            const live = list.filter(subagentRuns);
             return { ...c, subagentsWorking: live.length, subagentAsking: list.some(s => s.state === "waiting" && !!s.ask) };
           }
           const s = byId.get(c.id);
@@ -2009,15 +2009,19 @@ function Chat({
   }
   // The assistant's todo list: the newest `todowrite` result in the conversation, live or loaded.
   const todoList = React.useMemo(() => (active ? currentTodos(active.messages) : null), [active && active.messages]);
-  // What the open conversation's inbox holds: messages for the running turn, or for turns of their own after it.
-  const inboxHere = (activeId && inboxes[activeId]) || [];
+  // What a conversation's inbox holds, as the chat lists it: messages for the running turn, or for turns of their own after
+  // it. A report that waits for the conversation's other sub-agents is no message to the person; its sub-agent's card
+  // says it waits.
+  const inboxOf = (id) => inputsListed(inboxes[id] || [],
+    subagentsBy[id] ? subagentsBy[id].some(subagentRuns) : ((convos.find(c => c.id === id) || {}).subagentsWorking || 0) > 0);
+  const inboxHere = activeId ? inboxOf(activeId) : [];
 
   // What a conversation is doing, as the lists say it: an ask waiting on the person first, since it is the one thing
   // that needs them; then a turn running there; messages its inbox holds; an answer that finished unseen; a last turn
   // that ended badly.
   /** @param {string} id @returns {import("./types.js").ConversationStatus | null} */
   const statusOf = (id) => {
-    const held = (inboxes[id] || []).length;
+    const held = inboxOf(id).length;
     // A sub-agent's row says what its card says; a parent's counts the sub-agents that work or wait, and is marked while
     // one has an ask waiting.
     const sub = subagentStatus(convos.find(c => c.id === id) || {});
@@ -2903,6 +2907,7 @@ function Chat({
   };
   const subagentHandle = {
     current: (s) => (subagentsBy[s.parentId] || []).find(x => x.id === s.id) || s,
+    waitsFor: (s) => reportWaitsFor(s, inboxes[s.parentId] || [], subagentsBy[s.parentId] || []),
     asking: subagentAsks(subsHere),
     parentTitle,
     onOpen: (s) => openConversationFromInbox(s.id),

@@ -252,6 +252,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
       {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
       {msg.subagents && msg.subagents.map((s) => (
         <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
+          waitsFor={subagents && subagents.waitsFor ? subagents.waitsFor(s) : null}
           onOpen={subagents && subagents.onOpen} onStop={subagents && subagents.onStop} />
       ))}
       {/* What the person sent while the turn ran is theirs, drawn as their message within the answer it reached. */}
