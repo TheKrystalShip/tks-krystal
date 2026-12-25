@@ -122,12 +122,6 @@
   color: var(--fg-3);
 }
 
-.k-chat-past .k-chat-card__sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- the assistant's answer ---- */
 .k-chat-turn__head {
   display: flex;
