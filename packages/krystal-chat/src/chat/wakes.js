@@ -6,6 +6,8 @@
 // that started the turn. A monitor's wake may join several occurrences (`times`), which its quote parts with empty lines. This
 // module reads the wire shape; it holds no state.
 
+import { quotesIn, withoutFrame } from "./quotes.js";
+
 /**
  * Whether a source is a sub-agent's: the task its parent gave it, or the report it sent back.
  * @param {import("./types.js").TurnSource} source
@@ -13,16 +15,17 @@
 const fromSubagent = (source) => source.kind === "subagent" || source.kind === "subagent-report";
 
 /**
- * The reports a source holds, oldest first: one for each sub-agent that went idle or each command that ended. A transcript
- * this browser keeps may hold a source that names its one report in fields of its own, read as a list of one. Empty for any
- * other kind.
+ * The reports a source holds, oldest first: one for each sub-agent that went idle or each command that ended, whose output
+ * stands in it without the harness's frame. A transcript this browser keeps may hold a source that names its one report in
+ * fields of its own, read as a list of one. Empty for any other kind.
  * @param {import("./types.js").TurnSource & { told?: string[] }} source
  * @returns {import("./types.js").SourceReport[]}
  */
 function reportsOf(source) {
   if (source.kind !== "subagent-report" && source.kind !== "shell") return [];
-  if (Array.isArray(source.reports) && source.reports.length) return source.reports;
-  return [{ id: source.id || "", title: source.title || "", text: source.text, told: source.told }];
+  const reports = Array.isArray(source.reports) && source.reports.length ? source.reports
+    : [{ id: source.id || "", title: source.title || "", text: source.text, told: source.told }];
+  return source.kind === "shell" ? reports.map((r) => (r.text ? { ...r, text: withoutFrame(r.text) } : r)) : reports;
 }
 
 /**
@@ -72,9 +75,6 @@ function starterWords(source) {
   return (/^[aeiou]/i.test(source.kind) ? "an " : "a ") + source.kind;
 }
 
-// The text between a quote's tags as its writer wrote it: a closing tag inside it arrives broken.
-const quotedText = (text) => text.replace(/<\\\/quoted/gi, "</quoted");
-
 /**
  * How each piece of followed work in a wake's message stands, for a person: its title and the first line of what its server
  * told.
@@ -82,8 +82,8 @@ const quotedText = (text) => text.replace(/<\\\/quoted/gi, "</quoted");
  * @returns {{ title: string, line: string }[]}
  */
 function workWords(text) {
-  return [...(text || "").matchAll(/<quoted\b(?:\s+source="([^"]*)")?[^>]*>\r?\n?([\s\S]*?)<\/quoted>/gi)]
-    .map(([, title, told]) => ({ title: title || "", line: quotedText(told).trim().split(/\r?\n/)[0] }))
+  return quotesIn(text || "").filter((q) => q.end !== null)
+    .map((q) => ({ title: q.source, line: q.data.trim().split(/\r?\n/)[0] }))
     .filter((w) => w.line);
 }
 
@@ -119,13 +119,10 @@ function wakeWords(source, text) {
     const works = workWords(text);
     return works.length > 1 ? { works } : works.length ? { text: works[0].line } : {};
   }
-  const open = /<quoted\b[^>]*>\r?\n?/.exec(text || "");
-  if (open) {
-    const rest = text.slice(open.index + open[0].length);
-    const close = rest.search(/\r?\n?<\/quoted>/i);
-    const data = quotedText(close < 0 ? rest : rest.slice(0, close));
-    const occurrences = occurrencesOf(source, data);
-    return occurrences ? { data, occurrences } : { data };
+  const [quote] = quotesIn(text || "");
+  if (quote) {
+    const occurrences = occurrencesOf(source, quote.data);
+    return occurrences ? { data: quote.data, occurrences } : { data: quote.data };
   }
   if (source.kind !== "monitor") return text ? { text } : {};
   const ended = /ended without firing: ([^\n]*?)\.?(\n|$)/.exec(text || "");

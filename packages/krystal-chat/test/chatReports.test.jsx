@@ -145,6 +145,14 @@ describe("a command that ended", () => {
     expect(wakeWords({ kind: "shell", id: "sh_1", title: "npm run build", text: "Exit code: 0" }, ENVELOPE)).toEqual({ text: "Exit code: 0" });
   });
 
+  it("shows what it printed without the harness's frame, alone and among others", () => {
+    const framed = (r) => ({ ...r, text: r.text.replace(/^(.*)\n/, '<quoted source="command output">\n$1\n</quoted>\n') });
+    expect(framed(BUILD).text).toContain("<quoted");
+    expect(wakeWords(shell(framed(BUILD)), ENVELOPE)).toEqual({ text: BUILD.text });
+    expect(reportsOf(shell(framed(BUILD), framed(TESTS))).map((r) => r.text)).toEqual([BUILD.text, TESTS.text]);
+    expect(wakeWords(shell({ ...BUILD, text: 'It did not finish.\n<quoted source="command output">\n12 of 40\n</quoted>' }), ENVELOPE)).toEqual({ text: "It did not finish.\n12 of 40" });
+  });
+
   it("is a row among others, with no state's words", () => {
     draw(shell(BUILD, TESTS));
     expect(screen.getByText(/^2 commands · /)).toBeTruthy();

@@ -45,6 +45,7 @@ import { ChatReview } from "./ChatReview.jsx";
 import { silentRuns } from "./silent.js";
 import { askedBy } from "./conversation.js";
 import { isChange } from "./changes.js";
+import { allowsHere } from "./rules.js";
 
 const BESIDE = new Set(["command", "question", "ask"]);
 
@@ -117,13 +118,14 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answers' sub-agent cards read and may do, and the sub-agents whose asks wait on the person.
  * @param {import("./types.js").ReviewHandle} [props.review] What the lines of a memory review may do.
  * @param {import("./types.js").QuietNote[]} [props.notes] What happened in the conversation without waking the model, oldest first, each placed by its time between turns.
+ * @param {import("./types.js").ConversationRule[] | null} [props.rules] The conversation's own rules, by which an ask that is put all the same says so.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember under every message, on the pictures the person sent and on selected words; absent, none is offered.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, hooks, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
-  remember,
+  remember, rules,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -148,7 +150,7 @@ function ChatThread({
 
   const askEntry = (m, i) => {
     const v = (askView && askView(m)) || {};
-    return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon}
+    return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon} alsoHere={!!m.rule && allowsHere(rules, m.permission)}
       onReply={onReply} onSignIn={onSignIn} open={!!onReply && m.state === "open"} />;
   };
   const commandEntry = (m, i) => {

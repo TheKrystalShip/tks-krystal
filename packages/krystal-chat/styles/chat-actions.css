@@ -114,6 +114,34 @@
 }
 
 /* ---------- an ask ---------- */
+/* The command an ask is about, whole. */
+.k-chat-ask__command {
+  margin: 10px 12px;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--surface-0);
+  border: var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+  font: 12px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.k-chat-ask__command + .k-chat-ask__foot {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The mark in the place of a hidden value, in what a command printed or in the command itself. */
+.k-chat-secret {
+  padding: 1px 5px;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  color: var(--fg-1);
+  font-weight: 500;
+}
+
 /* The answers under what would change: Allow once, Always allow and Reject, or the rejection's field. */
 .k-chat-ask__foot {
   display: flex;

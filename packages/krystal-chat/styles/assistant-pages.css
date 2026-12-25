@@ -66,6 +66,13 @@
   }
 }
 
+/* ---- What it asks about --------------------------------------------------- */
+
+/* What the assistant would do is read whole beside what it does about it: it wraps where the row is narrow. */
+.k-assistant-ask .k-brief__titletext {
+  white-space: normal;
+}
+
 /* ---- The memory page ----------------------------------------------------- */
 
 /* The search and the button that opens an empty entry, above the filters and the groups. */

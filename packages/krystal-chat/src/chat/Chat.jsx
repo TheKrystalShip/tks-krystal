@@ -3267,7 +3267,7 @@ function Chat({
               <ChatContextView client={panelClient} conversationId={activeId} signal={contextSignal(active && active.messages, turnRunning)}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so the context can’t be read until it’s back.</Notice>} />
             ) : panel.view === "permissions" ? (
-              <AssistantPermissions client={panelClient}
+              <AssistantPermissions client={panelClient} here={rulesHere}
                 unavailable={<Notice tone="warn">The assistant can’t be reached, so what it may do can’t be read until it’s back.</Notice>} />
             ) : panel.view === "monitors" ? (
               <AssistantMonitors client={panelClient} version={monitorsSeen} onStop={stopMonitor}
@@ -3326,7 +3326,7 @@ function Chat({
               onOpenConversation={openConversationFromInbox} onOpenChange={openChangesAt}
               onContinue={continueTurn} onResume={resumeTurn} onCarryOn={() => send("Continue")} hooks={brokenHere} onSignIn={onSignIn}
               waiting={inboxHere} onSendNow={heldInbox.onSendNow} onWait={heldInbox.onWait} onCancelInput={heldInbox.onCancel}
-              unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} />
+              unattended={runUnattended} remember={childOf ? undefined : chatMemory.remember} rules={rulesHere} />
           )}
         </div>
 

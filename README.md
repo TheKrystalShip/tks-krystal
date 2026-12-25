@@ -1136,7 +1136,10 @@ card beside its turn (`ChatAsk`) with its summary and the diff of what it would 
 allow, or Reject with what the assistant should do instead, which the model reads. It settles to one line
 on the answer, and reads as ended when its turn ends unanswered. Always allow saves an approval the
 options menu's Permissions page (`AssistantPermissions`) lists and removes, beside what the assistant
-asks about. Switches, scope changes, compaction and the assistant coming and going
+asks about. A command that asks whatever was allowed (the ask's `rule`) shows the command, says "Always asks" ("also
+here" where the conversation allows the others) and has no Always allow; the page lists those kinds, with a switch for
+a push in one project. A hidden value's mark, `[secret NAME]`, stands apart from the text around it in what a call read,
+and a command the assistant's service refused reads "Not run". Switches, scope changes, compaction and the assistant coming and going
 are event rows (`ChatEvent`), with a day row where the date changes. The conversation's switches
 (Thinking and Who talks), how full its context window is and Compact stand behind the
 composer's one options button, at every width. The context row opens the Context view in the conversation's place:
@@ -1211,7 +1214,7 @@ hands the same one to the chat on every render.
 
 **The standing.** `client.health()` asks the assistant's own open `GET /health` (`{ status, registered,
 agents }`). The chat watches it for the assistant it addresses (asked on mount, every 30 seconds and
-when the tab returns) and the header badge and the gate on sending come from that measurement alone:
+when the tab returns; while it is unavailable, a tab in view asks after 1, 2, 4, 8 and 16 seconds first) and the header badge and the gate on sending come from that measurement alone:
 connected when the answer is `ok` and `registered`, unavailable when it is anything else or none. A site
 words the badge with `connectionLabels={{ checking, unavailable, none }}` and cannot pass a standing.
 `assistantHealthOf(client)` is the same standing as a store (`getState().state`, `subscribe`, `watch()`),

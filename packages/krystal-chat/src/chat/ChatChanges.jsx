@@ -38,6 +38,7 @@ import { PictureThumb } from "./ChatPictures.jsx";
 import { sizeWords } from "./pictures.js";
 import { baseName, clockOf } from "./ChatMessageParts.jsx";
 import { changeStanding, changeWords, editTotals, numberedDiff } from "./changes.js";
+import { EVERY_ASK } from "./rules.js";
 import { draftCount, draftsWords, keptDrafts } from "./knowledge.js";
 import { dayWords } from "./memories.js";
 import { useStop } from "./ChatMonitors.jsx";
@@ -206,9 +207,6 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * @property {Record<string, string>} [failed] Why a rule's last change did not go through, by permission.
  * @property {boolean} [asked] The person opened the drawer at this section, which stands until the drawer closes even with no rule allowed.
  */
-
-/** The permission that stands for every ask in the conversation. */
-const EVERY_ASK = "*";
 
 /**
  * What the bar says of the rules allowed, or null when none is.

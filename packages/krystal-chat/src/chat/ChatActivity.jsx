@@ -4,14 +4,14 @@
 //
 // It has three states. Working: a spinner and the call in hand by its title ("Console of DeepCave"),
 // with how long it has run, or "Thinking" before anything has arrived. Done: what the work came to — the
-// skill it followed, the calls counted by kind, any that failed — and how long the turn took. Open: the
-// list, one row per thing done. An answer reached with no thinking and no calls has no line at all.
+// skill it followed, the calls counted by kind, any that failed and any that were refused and so not run — and how
+// long the turn took. Open: the list, one row per thing done. An answer reached with no thinking and no calls has no line at all.
 //
 // A row is a call: its mark (running, done, failed, refused, or a loaded skill), its title with the
 // values that came from its arguments in bold, the tool's own line on what came of it, and its time. The
 // title and the outcome run on as one text that wraps in a narrow column, with the time on its first
-// line. The text the model read sits folded behind the row and opens on its tail; a short text with no
-// outcome line stands in for one, and a failure shows its reason in place.
+// line. The text the model read sits folded behind the row, without the harness's frame around what it quotes (quotes.js),
+// and opens on its tail; a short text with no outcome line stands in for one, and a failure shows its reason in place.
 //
 // A call whose result the product draws as a card (`renderCard`) carries the card mark beside its chevron and opens to
 // that card: the card is the call's evidence, kept in its row rather than under the answer. The braces in the card's
@@ -46,12 +46,17 @@ import { Spinner } from "@thekrystalship/krystal";
 import { copyText } from "@thekrystalship/krystal";
 import { TaskList } from "@thekrystalship/krystal";
 import { TODOWRITE, TODO_LABELS, todoItems, todoOutcome } from "./todos.js";
+import { SecretText } from "./SecretText.jsx";
 import { skillTitle } from "./conversation.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
 import { GENERATE_IMAGE, stepWords } from "./pictures.js";
+import { withoutFrame } from "./quotes.js";
 import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
+
+// The tool that runs a command.
+const SHELL = "shell";
 
 // The lines of a call's text shown when its fold opens; the rest wait behind "Show all".
 const TAIL_LINES = 12;
@@ -97,7 +102,7 @@ function usedWords(memories) {
 }
 
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
-// kind, how many failed, how many a hook stopped, the last check that had the answer written again, and the edits it made with
+// kind, how many failed, how many were refused and not run, how many a hook stopped, the last check that had the answer written again, and the edits it made with
 // their lines.
 function summarize(thought, tools, changes, memories, rewrites) {
   const parts = [];
@@ -126,13 +131,14 @@ function summarize(thought, tools, changes, memories, rewrites) {
   if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
   if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
   if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
-  const failed = tools.filter((t) => !t.hook && (t.state === "failed" || t.state === "refused")).length;
+  const failed = tools.filter((t) => !t.hook && t.state === "failed").length;
+  const notRun = tools.filter((t) => !t.hook && t.state === "refused").length;
   const stopped = tools.filter((t) => t.hook).length;
   const again = rewrites.length ? rewrites[rewrites.length - 1].title : null;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   // Memory alone says how many entries it was.
   if (parts.length === 1 && memories.length && !made) parts.push(memories.every((m) => m.knowledge) ? plural(memories.length, "section", "sections") : plural(memories.length, "entry", "entries"));
-  return { words: parts.join(" · "), failed, stopped, again, edits: made };
+  return { words: parts.join(" · "), failed, notRun, stopped, again, edits: made };
 }
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
@@ -194,12 +200,16 @@ function Title({ label, values }) {
   return <span className="k-chat-activity__label">{out}</span>;
 }
 
+// A command the assistant's service refused. A command's title is the command itself, which reads as one that ran, so its
+// row says it did not.
+const isNotRun = (row) => row.state === "refused" && row.tool === SHELL && !row.hook;
+
 function RowMark({ row, standing }) {
   if (row.state === "pending" || standing === "deciding") return <Spinner size={10} />;
   if (standing === "undone") return <Icon name="undo-2" size={11} strokeWidth={2.4} />;
   if (standing === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (standing) return <Icon name="pen-line" size={11} strokeWidth={2.2} />;
-  if (row.state === "failed") return <Icon name="x" size={11} strokeWidth={2.6} />;
+  if (row.state === "failed" || isNotRun(row)) return <Icon name="x" size={11} strokeWidth={2.6} />;
   if (row.state === "refused") return <Icon name="ban" size={11} strokeWidth={2.4} />;
   if (row.skill) return <Icon name="book-open" size={11} strokeWidth={2.2} />;
   if (row.subagent) return <Icon name="git-fork" size={11} strokeWidth={2.2} />;
@@ -223,7 +233,7 @@ function Fold({ id, text }) {
           {"Show all " + plural(lines.length, "line", "lines")}
         </Button>
       )}
-      <pre className="k-chat-activity__block">{hidden > 0 ? lines.slice(hidden).join("\n") : text}</pre>
+      <pre className="k-chat-activity__block"><SecretText text={hidden > 0 ? lines.slice(hidden).join("\n") : text} /></pre>
     </div>
   );
 }
@@ -280,7 +290,8 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const edits = (change && change.edits) || [];
   const pending = row.state === "pending";
   const failed = row.state === "failed" || row.state === "refused";
-  const summary = row.summary || "";
+  const summary = withoutFrame(row.summary || "");
+  const notRun = isNotRun(row);
   // What stands on the row after the title: the tool's own outcome, else a text short enough to.
   const todos = row.todos && row.todos.length ? row.todos : null;
   const handed = !!row.subagent;
@@ -303,7 +314,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
     ? (row.startedAt ? formatDuration(Math.max(0, now - row.startedAt)) : null)
     : (row.durationMs && !row.skill ? formatCallTime(row.durationMs) : null);
   const stateClass = pending || standing === "deciding" ? " k-is-active"
-    : row.state === "failed" || standing === "failed" ? " k-is-failed"
+    : row.state === "failed" || notRun || standing === "failed" ? " k-is-failed"
     : row.state === "refused" ? " k-is-refused" : standing === "undone" ? " k-is-undone" : " k-is-done";
 
   return (
@@ -320,7 +331,7 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
             ) : handed ? (
               <span className="k-chat-activity__label k-chat-activity__label--asked" title={row.subagent.prompt}>{subagentRowWords(row)}</span>
             ) : (
-              <Title label={row.label} values={row.values} />
+              <Title label={notRun ? "Not run: " + row.label : row.label} values={row.values} />
             )}
             {row.skill && row.skill.file && <span className="k-chat-activity__detail"> · {baseName(row.skill.file)}</span>}
             {!row.skill && inline && <span className="k-chat-activity__detail"> · {inline}</span>}
@@ -505,6 +516,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
       {work && work.count && <span className="k-chat-activity__aside">· {work.count}</span>}
       {work && work.since && <span className="k-chat-activity__aside">· {formatDuration(Math.max(0, now - work.since))}</span>}
       {done && done.failed > 0 && <span className="k-chat-activity__failed">· {done.failed} failed</span>}
+      {done && done.notRun > 0 && <span className="k-chat-activity__aside">· {done.notRun} not run</span>}
       {done && done.stopped > 0 && <span className="k-chat-activity__aside">· {done.stopped} stopped</span>}
       {done && done.again && <span className="k-chat-activity__aside k-chat-activity__aside--again">{(done.words ? "· answer" : "Answer") + " written again: " + done.again}</span>}
       {done && done.edits && (
