@@ -33,6 +33,7 @@ import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatWakeSource } from "./ChatWakeSource.jsx";
 import { ChatMonitorCard } from "./ChatMonitors.jsx";
+import { ChatPastCards } from "./ChatPast.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./moments.js";
 import { toolLabel } from "./conversation.js";
@@ -217,7 +218,7 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn, hooks }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
@@ -265,6 +266,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
         </div>
       )}
       {finished && remember && <SelectedWords within={words} msg={msg} remember={remember} />}
+      {msg.past && !msg.live && <ChatPastCards turns={msg.past} onOpen={onOpenPast} />}
       {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} />}
       {msg.heldUntil != null && !msg.live && (
         <div className="k-chat-turn__end">
@@ -343,9 +345,10 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {Map<string | number, import("./types.js").Message>} [props.changes] The changes and edits the answer's calls made, by the id of the row of the call that made each; each is drawn on that row.
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the answer's message was answered beside, from its Activity line.
+ * @param {(turn: import("./types.js").PastTurn) => void} [props.onOpenPast] Opens the past conversation a card under the answer names, at its turn.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
@@ -355,7 +358,7 @@ function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = tru
       renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} monitors={monitors} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
-      onOpenMemory={onOpenMemory} remember={remember} />
+      onOpenMemory={onOpenMemory} onOpenPast={onOpenPast} remember={remember} />
   );
 }
 

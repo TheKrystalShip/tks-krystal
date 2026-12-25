@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat, ChatActivity } from "@thekrystalship/krystal-chat";
 import { conversationsKey, reduceTurnFrame } from "../src/chat/conversation.js";
 import { dayWords } from "../src/chat/memories.js";
@@ -127,12 +127,20 @@ describe("Memory page of an agent", () => {
     expect(await screen.findByRole("menuitem", { name: "Memory" })).toBeTruthy();
   });
 
-  it("is not offered when the front's GET /agent says memory is false", async () => {
+  it("holds the search of past conversations alone when the front's GET /agent says memory is false, and is not offered without that", async () => {
     // The real client reads the front's real answer; only the network is stubbed.
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(FRONT_AGENT, { status: 200, headers: { "Content-Type": "application/json" } }))));
     try {
       const real = createAssistantClient({ baseUrl: "/a", session: { fresh: () => Promise.resolve("held") } });
-      await menu(fakeClient({ agentInfo: vi.fn(() => real.agentInfo()) }));
+      const past = vi.fn(() => Promise.resolve({ on: true, conversations: 18, since: "2026-11-09T12:00:00Z" }));
+      const searched = fakeClient({ agentInfo: vi.fn(() => real.agentInfo()), pastConversations: past });
+      await menu(searched);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Memory" }));
+      expect(await screen.findByText(/^18 conversations since /)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Remember something" })).toBeNull();
+      cleanup();
+
+      await menu(fakeClient({ agentInfo: vi.fn(() => real.agentInfo().then((a) => ({ ...a, pastConversations: false }))), pastConversations: past }));
       await screen.findByRole("menuitem", { name: /Monitors/ });
       expect(screen.queryByRole("menuitem", { name: "Memory" })).toBeNull();
     } finally {

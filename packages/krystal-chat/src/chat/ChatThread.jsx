@@ -94,6 +94,9 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the thread may do with the pictures in it: read them, say where each stands, open the form on one's job, withdraw a job.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a memory the assistant wrote, from the line under its answer or its Activity line; without it the line is only read.
+ * @param {(turn: import("./types.js").PastTurn) => void} [props.onOpenPast] Opens the past conversation a card under an answer names, at its turn; without it the cards are only read.
+ * @param {{ recordId: number, seen: boolean } | null} [props.place] The turn the conversation was opened at, ringed until it was `seen`.
+ * @param {import("react").Ref<HTMLDivElement>} [props.placeRef] The ringed turn's element, for the surface to scroll to.
  * @param {(index: number) => void} [props.onFork] Called with the place of a person's message, or of a recorded answer, when they press its Fork; without it neither has one.
  * @param {(index: number) => void} [props.onEdit] Called with the place of a person's message when they press its Edit; without it messages have none.
  * @param {(index: number) => void} [props.onRetry] Called with the place of a recorded answer when they press its Retry; without it answers have none.
@@ -125,7 +128,7 @@ function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, hooks, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
-  remember, rules,
+  remember, rules, onOpenPast, place = null, placeRef,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -168,7 +171,7 @@ function ChatThread({
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} renderCallCard={renderCallCard} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
         pictures={pictures} monitors={monitors} subagents={subagents}
-        remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory}
+        remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory} onOpenPast={onOpenPast}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
         editing={editingIndex === i}
@@ -194,6 +197,11 @@ function ChatThread({
 
   // Where what follows the message being edited begins: it is drawn faded until the send rewinds it.
   let rewoundFrom = -1;
+  // The turn the conversation was opened at: the person's message, where they wrote one, down to its answer.
+  const placeEnd = place ? messages.findIndex((m) => m.role === "assistant" && m.turnId === place.recordId) : -1;
+  const placeAsked = placeEnd < 0 || messages[placeEnd].continues ? -1 : askedBy(messages, placeEnd);
+  const placeStart = placeAsked >= 0 ? placeAsked : placeEnd;
+  let ringed = -1;
   messages.forEach((m, i) => {
     const run = quiet.runs.get(i);
     if (run) out.push(<ChatSilentNote key={"silent:" + i} count={run.count} titles={run.titles} at={run.at} />);
@@ -207,6 +215,7 @@ function ChatThread({
     }
 
     if (m.role === "user") runLed = false;
+    if (i === placeStart) ringed = out.length;
     const own = renderEntry ? renderEntry(m, i) : undefined;
     if (own !== undefined) { out.push(own); return; }
 
@@ -241,6 +250,10 @@ function ChatThread({
     // What the turn changed in the person's memory follows its answer, one line per change.
     if (m.role === "assistant" && m.memories) {
       m.memories.forEach((note, n) => out.push(<ChatMemoryNote key={i + ":memory:" + n} note={note} onOpen={onOpenMemory} />));
+    }
+    if (i === placeEnd && ringed >= 0) {
+      out.push(
+        <div key="place" ref={placeRef} className={"k-chat-thread__place" + (place.seen ? " k-is-seen" : "")}>{out.splice(ringed)}</div>);
     }
     if (i === editingIndex) rewoundFrom = out.length;
   });

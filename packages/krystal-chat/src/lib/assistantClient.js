@@ -632,6 +632,10 @@ function createAssistantClient({ baseUrl, session, agent }) {
     answerMemoryProposal: (key, answer) => json("POST", "/memories/" + enc(key) + "/proposal", answer),
     // Ends an entry today ("Done with it"); answers the entry.
     endMemory: (key) => json("POST", "/memories/" + enc(key) + "/end"),
+    // The search of what the person and the assistant said in past conversations: `{ on, conversations, since?, reading? }`.
+    // Switching it to where it stands changes nothing, so the write may be sent twice.
+    pastConversations: (opts) => json("GET", "/past-conversations", null, opts),
+    switchPastConversations: (on) => json("PUT", "/past-conversations", { on }),
     // The agent's knowledge, an index of directories of documents the host's operators manage; everyone else is
     // refused 403, which a surface reads as "not offered". `knowledge` is the site's own agent's sources, which the chat
     // asks to learn whether to offer the pages, and `knowledgeDrafts` its write-ups waiting to be confirmed; `knowledgeOf(agent)` is every call of the knowledge for the site's own

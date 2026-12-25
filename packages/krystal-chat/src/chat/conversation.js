@@ -32,6 +32,7 @@ import {
 import { TODOWRITE, todosOf } from "./todos.js";
 import { MONITOR, isMonitor } from "./monitors.js";
 import { SUBAGENT_TOOL, isSubagent, subagentCallOf, subagentsMade } from "./subagents.js";
+import { SEARCH_CONVERSATIONS, pastTurns } from "./past.js";
 
 // What a conversation with nothing said in it is called.
 //
@@ -390,6 +391,7 @@ function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
     row.skill = { name: args.name, file: typeof args.file === "string" && args.file ? args.file : null };
   }
   if (tool === SUBAGENT_TOOL) row.subagent = subagentCallOf(args);
+  if (tool === SEARCH_CONVERSATIONS) row.past = args && args.around == null && typeof args.query === "string" ? args.query : "";
   return row;
 }
 
@@ -689,6 +691,10 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // The saved entries the harness put beside the person's message, before the answer: a step of the answer's work.
       msgs[lastIdx] = { ...bubble, memoryUses: memoryUses(ev.entries) };
       break;
+    case "past.found":
+      // What the harness found in other conversations for the person's message, before the answer.
+      msgs[lastIdx] = { ...bubble, pastFound: pastTurns(ev.turns) };
+      break;
     case "context.compacting":
       // The context is being reduced to fit the window; `summarizing` is the stage that can take
       // seconds. The next frame of any other kind ends the wait.
@@ -835,6 +841,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // rather than only after a reload. 0/absent means the turn was not persisted and is not
       // addressable.
       if (ev.recordId) done = { ...done, turnId: ev.recordId };
+      // The turns of other conversations the answer drew on, which are cards under it.
+      const drewOn = pastTurns(ev.past);
+      if (drewOn.length) done = { ...done, past: drewOn };
       // The loop guard or the step limit ended it: the reply says why, and the answer closes on that.
       if (ev.outcome === "capHit") done = { ...done, ended: "capHit" };
       done = { ...done, ts: Date.now() };
@@ -1091,6 +1100,10 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     if (Array.isArray(t.resumes) && t.resumes.length) bubble.resumes = t.resumes.map(r => ({ after: r.after || 0 }));
     const beside = memoryUses(t.memories);
     if (beside.length) bubble.memoryUses = beside;
+    const found = pastTurns(t.pastFound);
+    if (found.length) bubble.pastFound = found;
+    const drewOn = pastTurns(t.past);
+    if (drewOn.length) bubble.past = drewOn;
     if (t.outcome === "capHit") bubble.ended = "capHit";
     else if (t.outcome === "cancelled") bubble.ended = "stopped";
     else if (t.outcome === "interrupted") bubble.ended = "cutoff";

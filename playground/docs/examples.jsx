@@ -92,6 +92,7 @@ export const EXAMPLES = {
   "chat-changes": fromSection("chat-changes"),
   "chat-todos": fromSection("chat-todos"),
   "chat-monitors": fromSection("chat-monitors"),
+  "chat-past": fromSection("chat-past"),
   "chat-subagents": fromSection("chat-subagents"),
   "chat-asks": fromSection("chat-asks"),
   "chat-pictures": fromSection("chat-pictures"),

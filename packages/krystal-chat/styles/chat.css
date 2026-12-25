@@ -565,9 +565,13 @@
   color: var(--danger-fg);
 }
 
-/* A card that is a link: the whole card is the press. */
+/* A card that is a link, or a button: the whole card is the press. */
 .k-chat-card--link {
   display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: start;
   color: inherit;
   text-decoration: none;
   cursor: pointer;

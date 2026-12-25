@@ -7,6 +7,7 @@ export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.js
 export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { AssistantProfile } from "./assistant/AssistantProfile.jsx";
 export { AssistantMonitors } from "./assistant/AssistantMonitors.jsx";
+export { AssistantPast } from "./assistant/AssistantPast.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
 export { ChatActivity } from "./chat/ChatActivity.jsx";
@@ -23,6 +24,7 @@ export { ChatImageForm } from "./chat/ChatImageForm.jsx";
 export { ChatWakeSource } from "./chat/ChatWakeSource.jsx";
 export { ChatQuietNote, ChatSilentNote } from "./chat/ChatQuietNotes.jsx";
 export { ChatMonitorCard } from "./chat/ChatMonitors.jsx";
+export { ChatPastCards } from "./chat/ChatPast.jsx";
 export { ChatSubagentAsk, ChatSubagentCard, ChatSubagentSource } from "./chat/ChatSubagents.jsx";
 export {
   SUBAGENT_TOOL, isSubagent, subagentState, subagentStatus, subagentNotes, sourceText,
