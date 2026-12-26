@@ -11,6 +11,7 @@ import { useModalBehaviour } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { fmtRelative } from "@thekrystalship/krystal";
 import { DeleteTwice } from "./DeleteTwice.jsx";
+import { RenameButton, RenameField } from "./RenameField.jsx";
 import { branchIndent, conversationTitle, groupConversations } from "./conversation.js";
 
 /**
@@ -24,7 +25,7 @@ function ConversationStatus({ status, compact = false }) {
   if (!status) return null;
   const mark = status.kind === "working" ? <Spinner size={10} />
     : status.kind === "new" ? <span className="k-chat-status__dot" aria-hidden="true" />
-    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "waiting" ? "clock" : status.kind === "done" ? "check" : status.kind === "partial" ? "octagon-alert" : "triangle-alert"} size={12} strokeWidth={2} />;
+    : <Icon name={status.kind === "asks" ? "shield-question" : status.kind === "form" ? "circle-help" : status.kind === "waiting" ? "clock" : status.kind === "done" ? "check" : status.kind === "partial" ? "octagon-alert" : "triangle-alert"} size={12} strokeWidth={2} />;
   if (compact) {
     return (
       <span className={"k-chat-status k-chat-status--" + status.kind + " k-chat-status--compact"}
@@ -48,12 +49,14 @@ function ConversationStatus({ status, compact = false }) {
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
  * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
+ * @param {(id: string, name: string) => void} [props.onRename] Names a conversation; absent, no row offers it.
  * @param {boolean} [props.loading]
  * @param {() => void} [props.close]
  * @param {string} [props.role]
  * @param {(id: string) => import("./types.js").ConversationStatus | null} [props.statusOf] what each conversation is doing
  */
-function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role, statusOf }) {
+function HistoryRows({ convos, activeId, onPick, onDelete, onRename, loading, close, role, statusOf }) {
+  const [renaming, setRenaming] = React.useState(/** @type {string | null} */ (null));
   return (
     <>
       {convos.length === 0 && !loading && <div className="k-chat-hist__empty">No conversations yet</div>}
@@ -63,6 +66,10 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
         return (
           <div key={c.id} className={"k-chat-hist__row" + (lit ? " k-chat-hist__row--active" : "") + (depth ? " k-chat-hist__row--branch" : "")}
             style={branchIndent(depth)}>
+            {renaming === c.id && onRename ? (
+              <RenameField name={conversationTitle(c)} onCancel={() => setRenaming(null)}
+                onSave={(name) => { setRenaming(null); onRename(c.id, name); }} />
+            ) : <>
             <button type="button" role={role} className="k-chat-hist__open"
               aria-current={lit ? "true" : undefined}
               onClick={() => { onPick(c.id); close(); }}>
@@ -71,7 +78,9 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
               {when > 0 && <span className="k-chat-hist__time">{fmtRelative(new Date(when))}</span>}
               {statusOf && <ConversationStatus status={statusOf(c.id)} compact />}
             </button>
+            {onRename && <RenameButton compact name={conversationTitle(c)} className="k-chat-hist__del" onRename={() => setRenaming(c.id)} />}
             {onDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-hist__del" onDelete={(e) => onDelete(c.id, e)} />}
+            </>}
           </div>
         );
       })}
@@ -91,6 +100,7 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
  * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
+ * @param {(id: string, name: string) => void} [props.onRename] Names a conversation; absent, no row offers it.
  * @param {boolean} [props.loading]
  */
 function HistorySheet({ close, head, ...rows }) {
@@ -122,19 +132,20 @@ function HistorySheet({ close, head, ...rows }) {
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
  * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
+ * @param {(id: string, name: string) => void} [props.onRename] Names a conversation; absent, no row offers it.
  * @param {() => void} [props.onOpen] called when the list opens
  * @param {boolean} [props.loading]
  * @param {boolean} [props.sheet] a sheet instead of a popover
  * @param {import("react").ReactNode} [props.head] a site's block at the top of the list
  * @param {(id: string) => import("./types.js").ConversationStatus | null} [props.statusOf] what each conversation is doing
  */
-function ChatHistory({ convos, activeId, onPick, onDelete, onOpen, loading, sheet = false, head = null, statusOf }) {
+function ChatHistory({ convos, activeId, onPick, onDelete, onRename, onOpen, loading, sheet = false, head = null, statusOf }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
   const { pos, menuRef } = usePortalPopover(open && !sheet, setOpen, ref);
   const toggle = () => setOpen(o => { const next = !o; if (next && onOpen) onOpen(); return next; });
   const close = React.useCallback(() => setOpen(false), []);
-  const rows = { convos, activeId, onPick, onDelete, loading, statusOf };
+  const rows = { convos, activeId, onPick, onDelete, onRename, loading, statusOf };
   if (sheet) {
     return (
       <div className="k-chat-hist">

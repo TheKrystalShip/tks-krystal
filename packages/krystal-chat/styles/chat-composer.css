@@ -823,4 +823,42 @@
   line-height: 1.4;
   color: var(--danger-fg);
 }
+
+/* What is still to be written after a command, behind the caret: set over the typed text, which holds its place unseen. */
+.k-chat-composer__ghost {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  color: var(--fg-3);
+}
+
+.k-chat-composer__ghost-typed {
+  visibility: hidden;
+}
+
+/* The agent's mode, on the bar. */
+.k-chat-composer__mode {
+  min-width: 0;
+  max-width: 220px;
+}
+
+.k-chat-composer__mode .k-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A command, a sub-agent or an open question in the drawer: its name, how it stands, and its acts at the row's end. */
+.k-chat-changes__run .k-chat-change__title {
+  overflow-wrap: anywhere;
+}
+
+.k-chat-changes__words {
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+
+.k-chat-changes__run code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
 }

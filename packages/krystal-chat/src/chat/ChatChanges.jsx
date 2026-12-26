@@ -42,6 +42,9 @@ import { EVERY_ASK } from "./rules.js";
 import { draftCount, draftsWords, keptDrafts } from "./knowledge.js";
 import { dayWords } from "./memories.js";
 import { useStop } from "./ChatMonitors.jsx";
+import { CommandOutput, StopCommand, useNow } from "./ChatShell.jsx";
+import { commandLine, spanWords } from "./shell.js";
+import { subagentState } from "./subagents.js";
 import { monitorIcon, monitorProgress, monitorStanding, monitorUntil, stopWords } from "./monitors.js";
 import { momentWords } from "./moments.js";
 
@@ -265,8 +268,10 @@ function RuleRow({ rule, rules }) {
  * @param {DockMemory | null} [props.memory] The questions about the person's memory, which stand first.
  * @param {DockKnowledge | null} [props.knowledge] The write-ups of the agent's knowledge waiting to be confirmed, for the people who manage it.
  * @param {DockWatching | null} [props.watching] The conversation's monitors; the standing ones are drawn.
+ * @param {DockRunning | null} [props.running] The commands that go on after their answers and the sub-agents at work; the monitors stand with them while there are any.
+ * @param {DockForms | null} [props.forms] What an agent waits for the person to fill in.
  */
-function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge, watching }) {
+function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge, watching, running, forms }) {
   const items = changes.map((c) => ({ ...c, standing: changeStanding(c.msg) }));
   const asks = memory ? memory.asks : [];
   const writeUps = knowledge ? knowledge.writeUps : [];
@@ -276,15 +281,17 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
   const list = todos && todos.length ? todos : null;
   const ruled = !!rules && (rules.asked || !!rulesWords(rules.rules));
   const watched = watching ? watching.monitors.filter(monitorStanding) : [];
+  const runs = !!running && (running.commands.length > 0 || running.subagents.length > 0);
+  const formed = !!forms && forms.waiting.length > 0;
   const pending = items.some((c) => c.standing === "undecided" || c.standing === "deciding") || drawn.length > 0
-    || inputs.length > 0 || !!list || ruled || asks.length > 0 || writeUps.length > 0 || !!notice || watched.length > 0;
+    || inputs.length > 0 || !!list || ruled || asks.length > 0 || writeUps.length > 0 || !!notice || watched.length > 0 || runs || formed;
   React.useEffect(() => {
     if (!pending && open) onOpenChange(false);
   }, [pending, open, onOpenChange]);
   if (!pending) return null;
   return <ChangesDockPanel items={items} undecided={undecided} onKeep={onKeep} onUndo={onUndo}
     open={open} onOpenChange={onOpenChange} at={at} pictures={pictures} held={held} todos={list}
-    rules={ruled ? rules : null} notice={notice || null} memory={asks.length > 0 ? memory : null}
+    rules={ruled ? rules : null} notice={notice || null} running={runs ? running : null} forms={formed ? forms : null} memory={asks.length > 0 ? memory : null}
     knowledge={writeUps.length > 0 ? knowledge : null} watching={watched.length > 0 ? { ...watching, monitors: watched } : null} />;
 }
 
@@ -294,6 +301,80 @@ function ChatChangesDock({ changes, onKeep, onUndo, open, onOpenChange, at, pict
  * @property {import("./types.js").MonitorInfo[]} monitors The conversation's monitors; the dock draws those that stand.
  * @property {(monitor: import("./types.js").MonitorInfo) => Promise<unknown>} [onStop] Stops one; absent, the rows offer no Stop.
  */
+
+/**
+ * The conversation's commands and sub-agents the dock holds while they work, and what may be done with each.
+ * @typedef {object} DockRunning
+ * @property {import("./types.js").ShellCommand[]} commands The commands that go on after their answers.
+ * @property {import("./types.js").ShellHandle} [shell]
+ * @property {import("./types.js").SubagentInfo[]} subagents The sub-agents at work.
+ * @property {import("./types.js").SubagentHandle} [handle]
+ */
+
+/**
+ * The forms that wait on the person, and the way to one where it stands.
+ * @typedef {object} DockForms
+ * @property {import("./types.js").Message[]} waiting
+ * @property {(msg: import("./types.js").Message) => void} onShow
+ */
+
+/**
+ * One thing at work, as a row of the drawer: its icon, its name, how it stands, and what may be done with it.
+ * @param {object} props
+ * @param {string} props.icon
+ * @param {import("react").ReactNode} props.title
+ * @param {string} props.name for a screen reader
+ * @param {string} props.words
+ * @param {string | null} [props.failed]
+ * @param {import("react").ReactNode} props.actions
+ * @param {import("react").ReactNode} [props.children] What stands under the row.
+ */
+function RunRow({ icon, title, name, words, failed, actions, children }) {
+  return (
+    <div className="k-chat-changes__item k-chat-changes__run" data-run="" tabIndex={-1} role="group" aria-label={name}>
+      <div className="k-chat-changes__row">
+        <span className="k-chat-change__pen"><Icon name={icon} size={14} strokeWidth={2} /></span>
+        <span className="k-chat-changes__titles">
+          <span className="k-chat-change__title">{title}</span>
+          <span className="k-chat-changes__words">{words}</span>
+        </span>
+        <span className="k-chat-changes__actions">{actions}</span>
+      </div>
+      {failed && <p className="k-chat-changes__outcome k-chat-changes__outcome--failed" role="alert">{failed}</p>}
+      {children}
+    </div>
+  );
+}
+
+function CommandRow({ command, shell }) {
+  const [shown, setShown] = React.useState(false);
+  const now = useNow(true);
+  return (
+    <RunRow icon="square-terminal" title={<code>{commandLine(command)}</code>} name={commandLine(command)} words={command.startedAt ? spanWords(now - Date.parse(command.startedAt)) : "Running"}
+      actions={shell && (
+        <>
+          <Button variant={shown ? "secondary" : "ghost"} size="xs" aria-expanded={shown} onClick={() => setShown((s) => !s)}>Output</Button>
+          {shell.onStop && command.stoppable !== false && <StopCommand command={command} onStop={shell.onStop} />}
+        </>
+      )}>
+      {shown && shell && <CommandOutput command={command} read={shell.output} />}
+    </RunRow>
+  );
+}
+
+function SubagentRow({ sub, handle }) {
+  const { busy, failed, stop } = useStop(sub, handle && handle.onStop);
+  const { words } = subagentState(sub, undefined, handle && handle.waitsFor ? handle.waitsFor(sub) : null);
+  return (
+    <RunRow icon="git-fork" title={sub.description} name={sub.description} words={words} failed={failed}
+      actions={handle && (
+        <>
+          {handle.onOpen && <Button variant="ghost" size="xs" onClick={() => handle.onOpen(sub)}>Open</Button>}
+          {handle.onStop && sub.turnId && <Button variant="ghost" size="xs" busy={busy} aria-label={"Stop " + sub.description} onClick={stop}>Stop</Button>}
+        </>
+      )} />
+  );
+}
 
 /**
  * One monitor standing in the conversation, as the drawer's Watching section draws it: what it watches and until when,
@@ -322,7 +403,7 @@ function WatchRow({ monitor, watching }) {
           : progress && (
             <span className={"k-chat-changes__note" + (progress.failed ? " k-chat-changes__note--error" : "")}>{progress.value}</span>
           )}
-        {watching.onStop && (
+        {watching.onStop && monitor.stoppable !== false && (
           <span className="k-chat-changes__actions">
             {work
               ? <Button variant="ghost" size="xs" aria-label={stopWords(monitor)} title={stopWords(monitor)} busy={busy} onClick={stop}>Stop following</Button>
@@ -333,6 +414,8 @@ function WatchRow({ monitor, watching }) {
     </div>
   );
 }
+
+const formsWords = (/** @type {import("./types.js").Message[]} */ forms) => forms.length + (forms.length === 1 ? " question" : " questions");
 
 // What the bar says of the monitors when they are all the drawer holds: the one whose check last said something.
 function watchWords(monitors) {
@@ -532,8 +615,10 @@ function PictureRow({ image, pictures, decided }) {
  * @param {DockMemory | null} [props.memory] The questions about the person's memory.
  * @param {DockKnowledge | null} [props.knowledge] The write-ups waiting to be confirmed.
  * @param {DockWatching | null} [props.watching] The monitors standing in the conversation.
+ * @param {DockRunning | null} [props.running] What works beside the answers, when there is any.
+ * @param {DockForms | null} [props.forms] What an agent waits for the person to fill in, when there is any.
  */
-function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge, watching }) {
+function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange, at, pictures, held, todos, rules, notice, memory, knowledge, watching, running, forms }) {
   const id = React.useId();
   const sheetId = id + "-sheet";
   const titleId = id + "-title";
@@ -609,7 +694,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
     const item = (at && sheet.querySelector('[data-change="' + CSS.escape(at) + '"]'))
       || (atRules && sheet.querySelector("[data-rules]"))
       || sheet.querySelector("[data-ask]") || sheet.querySelector("[data-write-up]") || sheet.querySelector("[data-input]")
-      || sheet.querySelector("[data-watch]")
+      || sheet.querySelector("[data-run]") || sheet.querySelector("[data-watch]")
       || sheet.querySelector("[data-change]")
       || sheet.querySelector("[data-picture]");
     if (!item) return;
@@ -672,9 +757,14 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const writeUps = knowledge ? knowledge.writeUps : [];
   const drafts = draftCount(writeUps);
   const watched = watching ? watching.monitors : [];
+  const commands = running ? running.commands : [];
+  const subs = running ? running.subagents : [];
+  // What works beside the answers is one kind, "Running", once it is more than the monitors.
+  const works = running ? commands.length + subs.length + watched.length : 0;
+  const asksForms = forms ? forms.waiting : [];
   // The kinds the drawer holds now, in the sheet's order.
-  const kinds = [asks.length > 0 && "Questions", writeUps.length > 0 && "Knowledge", inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes",
-    hasPictures && "Pictures", watched.length > 0 && "Watching", !!rules && "Rules here"].filter(Boolean);
+  const kinds = [(asks.length > 0 || asksForms.length > 0) && "Questions", writeUps.length > 0 && "Knowledge", inputs.length > 0 && "Waiting", !!todos && "To do", hasChanges && "Changes",
+    hasPictures && "Pictures", works > 0 ? "Running" : watched.length > 0 && "Watching", !!rules && "Rules here"].filter(Boolean);
   const heading = kinds.length === 0 ? "Changes" : kinds.length === 1 ? kinds[0]
     : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1].toLowerCase();
   // Labels over the sections once the sheet holds more than one kind.
@@ -684,12 +774,13 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
   const current = todos ? todos.find((t) => t.status === "in_progress") || todos.find((t) => t.status === "pending") : null;
   const questions = asks.length + (asks.length === 1 ? " question" : " questions");
   const tallies = [
+    asksForms.length > 0 && formsWords(asksForms),
     asks.length > 0 && asks.length + " about your memory",
     writeUps.length > 0 && draftsWords(drafts) + " to confirm",
     inputs.length > 0 && inputs.length + " waiting",
     todos && todoOutcome(todos),
     waits > 0 && waits + " undecided",
-    watched.length > 0 && watched.length + " watching",
+    works > 0 ? works + " running" : watched.length > 0 && watched.length + " watching",
     rules && (kinds.length === 1 ? "In this conversation, whoever is watching" : ruleWords),
   ].filter(Boolean);
   const decided = items.filter((c) => c.standing !== "undecided" && c.standing !== "deciding");
@@ -711,6 +802,14 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
           </span>
         ) : (
         <button ref={summary} type="button" className="k-chat-changes__summary" aria-expanded={open} aria-controls={sheetId} onClick={toggle}>
+          {asksForms.length > 0 && (
+            <>
+              <span className="k-chat-change__pen"><Icon name="circle-help" size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{formsWords(asksForms)}</span>
+              {kinds.length === 1 && asks.length === 0 && <span className="k-chat-changes__lone">{asksForms[0].title}</span>}
+            </>
+          )}
+          {asksForms.length > 0 && (kinds.length > 1 || asks.length > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
           {asks.length > 0 && (
             <>
               <span className="k-chat-change__pen k-chat-change__pen--ask"><Icon name="calendar-clock" size={14} strokeWidth={2} /></span>
@@ -769,15 +868,22 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
               {kept && <span className="k-chat-changes__retention">{count > 0 ? kept.replace("removed in ", "") : kept}</span>}
             </>
           )}
-          {watched.length > 0 && (inputs.length > 0 || todos || count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
-          {watched.length > 0 && (
+          {(watched.length > 0 || works > 0) && (inputs.length > 0 || todos || count > 0 || pictureCount > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {works > 0 && (
+            <>
+              <span className="k-chat-change__pen"><Icon name={commands.length > 0 ? "square-terminal" : "git-fork"} size={14} strokeWidth={2} /></span>
+              <span className="k-chat-changes__count">{works + " running"}</span>
+              {kinds.length === 1 && <span className="k-chat-changes__lone">{commands.length > 0 ? commandLine(commands[0]) : subs[0].description}</span>}
+            </>
+          )}
+          {works === 0 && watched.length > 0 && (
             <>
               <span className="k-chat-change__pen"><Icon name="eye" size={14} strokeWidth={2} /></span>
               <span className="k-chat-changes__count">{watched.length + " watching"}</span>
               {kinds.length === 1 && <span className="k-chat-changes__lone">{watchWords(watched)}</span>}
             </>
           )}
-          {rules && (inputs.length > 0 || todos || count > 0 || pictureCount > 0 || watched.length > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
+          {rules && (inputs.length > 0 || todos || count > 0 || pictureCount > 0 || watched.length > 0 || works > 0) && <span className="k-chat-changes__sep" aria-hidden="true">·</span>}
           {rules && (
             <>
               <span className="k-chat-change__pen"><Icon name="shield-check" size={14} strokeWidth={2} /></span>
@@ -810,6 +916,15 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
             </div>
             <div ref={drag.body} className="k-chat-changes__body">
               <div ref={content} className="k-chat-changes__content">
+              {asksForms.length > 0 && (
+                <>
+                  {sections && <p className="k-chat-changes__section">Questions</p>}
+                  {asksForms.map((m) => (
+                    <RunRow key={m.requestId} icon={m.url ? "external-link" : "circle-help"} title={m.title} name={m.title} words="Waiting for your answer"
+                      actions={<Button variant="ghost" size="xs" onClick={() => forms.onShow(m)}>Show</Button>} />
+                  ))}
+                </>
+              )}
               {asks.length > 0 && (
                 <>
                   <p className="k-chat-changes__section">Memory</p>
@@ -897,9 +1012,21 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                   {drawn.map((image) => <PictureRow key={image.id} image={image} pictures={pictures} decided={false} />)}
                 </>
               )}
+              {commands.length > 0 && (
+                <>
+                  <p className="k-chat-changes__section">Commands</p>
+                  {commands.map((c) => <CommandRow key={c.id} command={c} shell={running.shell} />)}
+                </>
+              )}
+              {subs.length > 0 && (
+                <>
+                  <p className="k-chat-changes__section">Sub-agents</p>
+                  {subs.map((s) => <SubagentRow key={s.id} sub={s} handle={running.handle} />)}
+                </>
+              )}
               {watched.length > 0 && (
                 <>
-                  {sections && <p className="k-chat-changes__section">Watching</p>}
+                  {(sections || works > 0) && <p className="k-chat-changes__section">Watching</p>}
                   {watched.map((m) => <WatchRow key={m.id} monitor={m} watching={watching} />)}
                 </>
               )}

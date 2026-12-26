@@ -18,6 +18,11 @@ export {
   ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
 } from "./chat/ChatMessageParts.jsx";
 export { ChatAsk } from "./chat/ChatAsk.jsx";
+export { ChatForm } from "./chat/ChatForm.jsx";
+export { ChatPlan } from "./chat/ChatPlan.jsx";
+export { ChatSignIn } from "./chat/ChatSignIn.jsx";
+export { ChatWord } from "./chat/ChatWord.jsx";
+export { ChatCommandCard } from "./chat/ChatShell.jsx";
 export { ChatChange, ChatChangeDiff, ChatChangesDock } from "./chat/ChatChanges.jsx";
 export { ChatPictureCard, ChatPictureTile, PictureThumb } from "./chat/ChatPictures.jsx";
 export { ChatImageForm } from "./chat/ChatImageForm.jsx";

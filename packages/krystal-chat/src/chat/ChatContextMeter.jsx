@@ -21,6 +21,19 @@ function contextUsage(usage) {
   return { win, used, pct, warn: pct >= WARN_AT };
 }
 
+/**
+ * What the conversation cost, in its currency; null where the agent does not say.
+ * @param {import("./types.js").Usage | null | undefined} usage
+ * @returns {string | null}
+ */
+function costWords(usage) {
+  const cost = usage && usage.cost;
+  if (!cost || !(cost.amount >= 0)) return null;
+  try {
+    return new Intl.NumberFormat([], { style: "currency", currency: cost.currency, minimumFractionDigits: 2, maximumFractionDigits: cost.amount > 0 && cost.amount < 0.01 ? 4 : 2 }).format(cost.amount);
+  } catch { return cost.amount + " " + cost.currency; }
+}
+
 // A 16px ring that fills clockwise from the top.
 const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
@@ -67,4 +80,4 @@ function useCompact(onCompact, onDone) {
   return { compacting, note, setNote, run };
 }
 
-export { ContextRing, contextUsage, useCompact };
+export { ContextRing, contextUsage, costWords, useCompact };

@@ -380,13 +380,16 @@ function argumentValues(args) {
 /**
  * A pending row for one call, from its start frame or its record.
  * @param {string | number} id
- * @param {{ tool?: string, title?: string, label?: string, arguments?: any, class?: string }} call
+ * @param {{ tool?: string, title?: string, label?: string, arguments?: any, class?: string, callId?: string | number, printed?: boolean }} call
  * @returns {import("./types.js").ToolRow}
  */
-function toolRow(id, { tool, title, label, arguments: args, class: cls }) {
+function toolRow(id, { tool, title, label, arguments: args, class: cls, callId, printed }) {
   /** @type {import("./types.js").ToolRow} */
   const row = { id, tool: tool || "", label: toolLabel(tool, title || label), values: argumentValues(args), state: "pending" };
   if (cls) row.cls = cls;
+  // A stored call's own id, by which the command it started is found, and whether its result is what a command printed.
+  if (callId != null && callId !== id) row.callId = String(callId);
+  if (printed) row.printed = true;
   if (tool === USE_SKILL && args && typeof args.name === "string" && args.name) {
     row.skill = { name: args.name, file: typeof args.file === "string" && args.file ? args.file : null };
   }
@@ -588,6 +591,65 @@ function settleAsk(messages, requestId, reply, message = null, answer = {}) {
   return out;
 }
 
+/**
+ * A form an agent asks for (the `request` of a `form.asked` frame): fields to fill in, or a page to open.
+ * @param {import("./types.js").FormRequest} ev
+ * @returns {import("./types.js").Message}
+ */
+function formMessage(ev) {
+  return { role: "form", id: ev.requestId, requestId: ev.requestId, title: ev.message || "", state: "open", ...(ev.url ? { url: ev.url } : { fields: ev.fields || [] }) };
+}
+
+/**
+ * The messages with the form `requestId` moved on: `opened` while the agent waits for what the person does on a page, else
+ * how it ended. One that has ended stays as it did.
+ * @param {import("./types.js").Message[]} messages
+ * @param {string} requestId
+ * @param {string} state `opened`, `accept`, `decline`, `done` or `ended`
+ * @param {Record<string, any>} [content]
+ * @returns {import("./types.js").Message[]}
+ */
+function settleForm(messages, requestId, state, content) {
+  const at = messages.findIndex(m => m.role === "form" && m.requestId === requestId);
+  if (at < 0 || (messages[at].state !== "open" && messages[at].state !== "opened")) return messages;
+  const out = messages.slice();
+  out[at] = { ...out[at], state, ...(content ? { given: content } : {}), ...(state === "opened" ? {} : { repliedAt: Date.now() }) };
+  return out;
+}
+
+/** The state a `form.replied` frame leaves its form in. @param {{ action: string }} ev */
+const formStateOf = (ev) => (ev.action === "cancel" ? "ended" : ev.action);
+
+/**
+ * What an agent says beside its answer, as an entry of the transcript.
+ * @param {{ severity?: string, title?: string, description?: string | null }} ev
+ * @param {number | string} [at]
+ * @returns {import("./types.js").Message}
+ */
+function wordMessage(ev, at) {
+  const severity = ev.severity === "warning" || ev.severity === "error" ? ev.severity : "info";
+  return { role: "word", severity, title: ev.title || "", ...(ev.description ? { description: ev.description } : {}), at };
+}
+
+/**
+ * The messages with a plan written as a page: changed where it stands, else under the answer in hand; without text it goes.
+ * @param {import("./types.js").Message[]} messages
+ * @param {{ planId: string, text?: string | null }} ev
+ */
+function withPlanPage(messages, ev) {
+  let at = messages.findIndex(m => m.plan && m.plan.planId === ev.planId);
+  if (at < 0) {
+    if (!ev.text) return messages;
+    at = messages.length - 1;
+    while (at >= 0 && messages[at].role !== "assistant") at--;
+    if (at < 0) return messages;
+  }
+  const out = messages.slice();
+  const { plan: _, ...rest } = out[at];
+  out[at] = ev.text ? { ...rest, plan: { planId: ev.planId, text: ev.text } } : rest;
+  return out;
+}
+
 function questionMessage(ev, state = "open") {
   return {
     role: "question",
@@ -634,6 +696,9 @@ function memoryUses(entries) {
     }));
 }
 
+/** A form still open when its turn ends was never answered. @param {import("./types.js").Message[]} messages */
+const formsEnded = (messages) => messages.map(m => (m.role === "form" && (m.state === "open" || m.state === "opened") ? { ...m, state: "ended" } : m));
+
 // ---------- the turn stream ----------
 /**
  * What one frame of a turn stream does to the transcript: applied to the last entry, the live assistant bubble.
@@ -645,6 +710,8 @@ function memoryUses(entries) {
 function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
   // An answer settles its ask wherever it stands, the turn it waited in over or not.
   if (ev.type === "permission.replied") return settleAsk(messages, ev.requestId, ev.reply, ev.message, ev);
+  if (ev.type === "form.replied") return settleForm(messages, ev.requestId, formStateOf(ev), ev.content);
+  if (ev.type === "plan.page") return withPlanPage(messages, ev);
   const msgs = messages.slice();
   const lastIdx = msgs.length - 1;
   const bubble = msgs[lastIdx];
@@ -721,6 +788,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "plan.updated":
       msgs[lastIdx] = { ...bubble, todos: todosOf(ev) || [] };
       break;
+    case "picture.shown": {
+      // A picture the agent put in its answer stands after what it had written by then.
+      const shown = { ...ev.picture, replyAt: (bubble.content || "").trimEnd().length };
+      msgs[lastIdx] = { ...withoutCompacting(bubble), shown: (bubble.shown || []).concat(shown) };
+      break;
+    }
     case "tool.progress": {
       // A long-running tool narrates its own sub-steps before its result lands. A step is keyed by
       // `key` when the frame carries one, else by the call and the words, since a frame names no step
@@ -808,7 +881,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
           ? { ...base, ended: "cutoff", errorText: ev.message || "", endedAt: Date.now(), ...(ev.hook ? { brokenBy: ev.hook } : {}) }
           : { ...base, error: true, errorText: ev.message || "The assistant failed.", endedAt: Date.now() };
       msgs[lastIdx] = promotePendingCards(ended);
-      break;
+      return formsEnded(msgs);
     }
     case "command.proposed":
       // A new draft (an initial one or a refinement) supersedes any earlier draft still open for
@@ -837,6 +910,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
         msgs.splice(lastIdx, 0, askMessage({ ...ev.request, turnId: ev.turnId, notifyAfter: ev.notifyAfter }));
       }
       break;
+    case "form.asked":
+      if (!msgs.some(m => m.role === "form" && m.requestId === ev.request.requestId)) msgs.splice(lastIdx, 0, formMessage(ev.request));
+      break;
     case "turn.final": {
       let done = { ...withoutCompacting(bubble), endedAt: Date.now() };
       // The turn ended without every progress step's owning result arriving in band (a dropped
@@ -859,7 +935,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       // Streaming is over — reveal the cards below the finished answer.
       msgs[lastIdx] = promotePendingCards(done);
       let start = lastIdx;
-      while (start > 0 && ["command", "question", "ask"].includes(msgs[start - 1].role)) start--;
+      while (start > 0 && ["command", "question", "ask", "form"].includes(msgs[start - 1].role)) start--;
       // An ask still open when its turn ends was rejected with it.
       for (let k = 0; k < msgs.length; k++) if (msgs[k].role === "ask" && msgs[k].state === "open") msgs[k] = { ...msgs[k], state: "ended" };
       if (start < lastIdx) {
@@ -867,7 +943,7 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
         const cards = msgs.slice(start, lastIdx);
         msgs.splice(start, lastIdx - start + 1, bub, ...cards);
       }
-      break;
+      return formsEnded(msgs);
     }
     default:
       break;
@@ -1034,6 +1110,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       return;
     }
     // A line the harness tells the person in the conversation, such as work that waits until they sign in again.
+    if (e.kind === "notice" && e.word) { out.push(wordMessage(e.word, e.createdAt)); return; }
     if (e.kind === "notice") {
       if (e.notice) out.push({ role: "notice", label: e.notice, at: e.createdAt });
       return;
@@ -1130,6 +1207,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
         hook: tl.hook }));
     if (tools.length) bubble.tools = tools;
     if (t.todos) bubble.todos = todosOf(t) || [];
+    if (Array.isArray(t.shown) && t.shown.length) bubble.shown = t.shown;
+    if (t.plan && t.plan.text) bubble.plan = t.plan;
     const pictures = used
       .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))
       .filter(Boolean);
@@ -1151,7 +1230,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     const asked = calls.map(c => ({ questions: questionsOf(c) })).filter(a => a.questions);
     // An answerless turn that only asked has nothing of its own to draw.
     const blank = !bubble.content && !bubble.thinking && !tools.length && !cards.length && !pictures.length && !handed.length && !bubble.error
-      && !bubble.steers && !bubble.ended;
+      && !bubble.steers && !bubble.shown && !bubble.plan && !bubble.ended;
     if (!(asked.length && blank)) out.push(bubble);
     asked.forEach(a => out.push(questionMessage(
       { id: "h" + ei, questions: a.questions }, ei === entries.length - 1 ? "open" : "asked")));
@@ -1161,6 +1240,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       const p = tl.permission;
       if (p && p.request && p.reply !== "here") out.push(askMessage({ ...p.request, message: p.message, source: p.source, repliedAt: p.repliedAt }, p.reply || "ended"));
     });
+    (t.forms || []).forEach(f => out.push(f.state === "open" ? formMessage(f) : { ...formMessage(f), state: f.state, given: f.content, repliedAt: f.repliedAt }));
     used.forEach((tl, ti) => {
       const c = tl.confirmation;
       if (!c) return;
@@ -1370,7 +1450,7 @@ export {
   NEW_CHAT_TITLE, conversationTitle,
   conversationsKey, forgetConversations, removeStrays, loadConversations, saveConversations,
   uid, toolLabel, skillTitle, isProductResult, promotePendingCards, reduceTurnFrame, proposalMessage, waitingProposal, settleProposal, askMessage, settleAsk,
-  questionMessage, answersText,
+  questionMessage, formMessage, settleForm, wordMessage, withPlanPage, answersText,
   scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations,
   groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,

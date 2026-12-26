@@ -908,6 +908,16 @@ button.k-chat-activity__count:focus-visible {
   gap: 6px;
 }
 
+/* A picture the agent put in its answer stands where its text does. */
+.k-chat-turn--assistant .k-chat-turn__attachments {
+  align-items: flex-start;
+  align-self: flex-start;
+}
+
+.k-chat-turn--assistant .k-chat-turn__pictures {
+  justify-content: flex-start;
+}
+
 .k-chat-turn__picture {
   display: block;
   width: 132px;

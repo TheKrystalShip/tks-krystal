@@ -148,7 +148,7 @@ describe("ChatActivity", () => {
     render(<ChatActivity msg={{ role: "assistant", content: "It uses 5432.", startedAt: 1_000, endedAt: 2_000,
       tools: [done({ id: "1", tool: "shell", label: "cat .env", outcome: "4 lines", summary: text })] }} />);
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    fireEvent.click(screen.getByRole("button", { name: "Show what it read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the output" }));
     const block = screen.getByRole("listitem").querySelector("pre");
     expect(block.textContent).toBe(text);
     expect([...block.children].map((c) => c.textContent)).toEqual(["[secret STRIPE_KEY]"]);

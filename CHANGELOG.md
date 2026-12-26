@@ -1,5 +1,25 @@
 # Changelog
 
+## [30.17.0]
+
+**On a site:** a conversation can be renamed from the lists, a command the assistant runs shows what it prints and can be stopped alone, and what still
+runs is in the drawer. Each needs the assistant's front at 4.7.0. The rest is for a chat whose client is not the assistant's own.
+
+### Added
+- **Rename a conversation** where it stands in a list (`renameConversation`). A list's buttons take no room from a name until they are needed.
+- **A command at work** (`conversationShell`, `shellOutput`, `stopShell`, the event `shell.updated`): its line opens at what it prints, with Stop, and one that
+  goes on after the answer has a card under it, `ChatCommandCard`. One the person stopped is no failure.
+- **The drawer holds everything that still runs:** commands, sub-agents and what the assistant watches.
+- **A form an agent asks for** (`answerForm`, the frames `form.asked` and `form.replied`): fields to fill in, or a page to open. `ChatForm`.
+- **The settings an agent names** (`settings`, `setSetting`, the event `conversation.settings`): its mode on the composer, the others in Chat options.
+- **A plan written as a page** (`plan.page`, `ChatPlan`), **pictures in an answer** (`picture.shown`), and **what an agent says beside its answers** (the event
+  `agent.word`, `ChatWord`).
+- **An agent that wants the person signed in** (`signIn`, `ChatSignIn`).
+- A command says what is to be written after it (`hint`), and Chat options shows what a conversation has cost (`usage.cost`).
+
+### Fixed
+- Who talks is not offered where the assistant neither hears nor speaks, nor Compact where the client has no `compact`.
+
 ## [30.16.1]
 
 ### Fixed

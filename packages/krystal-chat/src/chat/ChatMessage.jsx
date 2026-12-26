@@ -33,6 +33,9 @@ import { ChatActivity } from "./ChatActivity.jsx";
 import { ChatFeedback } from "./ChatFeedback.jsx";
 import { ChatWakeSource } from "./ChatWakeSource.jsx";
 import { ChatMonitorCard } from "./ChatMonitors.jsx";
+import { ChatCommandCard } from "./ChatShell.jsx";
+import { ChatPlan } from "./ChatPlan.jsx";
+import { commandOf } from "./shell.js";
 import { ChatPastCards } from "./ChatPast.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./moments.js";
@@ -148,16 +151,17 @@ function SteerBubble({ steer }) {
   );
 }
 
-// The answer's text with what the person sent while it was written standing where it reached it: a steer with
-// `replyAt` stands after that much of the reply, and the rest of the reply answers it.
-function AnswerWithSteers({ answer, steers, onTap, fade }) {
+// The answer's text with what stands within it: what the person sent while it was written, where it reached it, and the
+// pictures the agent put in it. Each stands after `replyAt` characters of the reply, and the rest of the reply goes on.
+function AnswerParts({ answer, steers, shown, loadAttachment, onTap, fade }) {
   const parts = [];
   let from = 0;
-  const late = steers.filter((st) => typeof st.replyAt === "number" && st.replyAt > 0 && st.replyAt <= answer.length);
-  late.forEach((st, i) => {
+  const within = [...steers, ...shown].filter((st) => typeof st.replyAt === "number" && st.replyAt > 0 && st.replyAt <= answer.length)
+    .sort((a, b) => a.replyAt - b.replyAt);
+  within.forEach((st, i) => {
     const head = answer.slice(from, Math.max(from, st.replyAt)).trim();
     if (head) parts.push(<div key={"a" + i} className="k-chat-turn__answer" onClick={onTap}>{renderMarkdown(head)}</div>);
-    parts.push(<SteerBubble key={"s" + i} steer={st} />);
+    parts.push(st.kind ? <ChatMessageAttachments key={"p" + i} attachments={[st]} load={loadAttachment} /> : <SteerBubble key={"s" + i} steer={st} />);
     from = Math.max(from, st.replyAt);
   });
   const rest = answer.slice(from).trim();
@@ -218,13 +222,18 @@ function TurnEnd({ msg, onContinue, onResume, onCarryOn, hooks }) {
   return null;
 }
 
-function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
+function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCallCard, pictures, monitors, subagents, shell, waits, loadAttachment, onRate, readOnlyFeedback, onFork, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
   // Content written by an older surface as the failure itself, with no separate reason.
   const errorOnly = msg.error && !msg.errorText;
   const steers = msg.steers || [];
   const early = steers.filter((st) => !(typeof st.replyAt === "number" && st.replyAt > 0));
   // A run with nothing to tell replies `[SILENT]`, which is never drawn, whether or not the turn has ended yet.
   const answer = errorOnly || isSilentReply(msg.content, !!msg.live) ? "" : msg.content;
+  // The pictures the agent put in its answer: those within its text, and those it holds beside none.
+  const shown = msg.shown || [];
+  const shownWithin = shown.filter((p) => p.replyAt > 0 && p.replyAt <= (answer || "").length);
+  // The commands of this answer's calls that go on without it, or went on.
+  const beside = shell ? (msg.tools || []).map((t) => commandOf(shell.commands, t)).filter((c) => c && c.background) : [];
   const errorText = msg.error ? (msg.errorText || msg.content || FAILED) : null;
   const finished = !msg.live && !!answer && rows && !msg.commandReply;
   // On a touch screen the row opens on a tap of the answer; a mouse finds it by hover and focus.
@@ -249,7 +258,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
           {starter && <span className="k-chat-turn__alone-note">Started by {starter} · the rules for this conversation apply</span>}
         </div>
       )}
-      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCallCard} />
+      <ChatActivity msg={msg} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCallCard} shell={shell} waits={waits} />
       {/* A sub-agent stands where it was asked, ahead of the answer that goes on without it. */}
       {msg.subagents && msg.subagents.map((s) => (
         <ChatSubagentCard key={s.id} sub={subagents ? subagents.current(s) : s}
@@ -260,11 +269,13 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
       {early.map((steer, i) => <SteerBubble key={(steer.inputId || steer.messageId || "s") + ":" + i} steer={steer} />)}
       {answer && (
         <div ref={words} className="k-chat-turn__words">
-          {early.length === steers.length
+          {early.length === steers.length && !shownWithin.length
             ? <div className="k-chat-turn__answer" onClick={tap}>{renderMarkdown(answer, fade)}</div>
-            : <AnswerWithSteers answer={answer} steers={steers} onTap={tap} fade={fade} />}
+            : <AnswerParts answer={answer} steers={steers} shown={shownWithin} loadAttachment={loadAttachment} onTap={tap} fade={fade} />}
         </div>
       )}
+      {shown.length > shownWithin.length && <ChatMessageAttachments attachments={shown.filter((p) => !shownWithin.includes(p))} load={loadAttachment} />}
+      {msg.plan && <ChatPlan plan={msg.plan} />}
       {finished && remember && <SelectedWords within={words} msg={msg} remember={remember} />}
       {msg.past && !msg.live && <ChatPastCards turns={msg.past} onOpen={onOpenPast} />}
       {!msg.live && <TurnEnd msg={msg} onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} />}
@@ -285,6 +296,7 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
       {msg.monitors && msg.monitors.map((m) => (
         <ChatMonitorCard key={m.id} monitor={monitors ? monitors.current(m) : m} onStop={monitors && monitors.onStop} />
       ))}
+      {beside.map((c) => <ChatCommandCard key={c.id} command={c} shell={shell} />)}
       {msg.cards && msg.cards.length > 0 && renderCards && renderCards(msg)}
       {/* Only a finished answer can be copied or judged: a turn still streaming has nothing to rate yet. */}
       {finished && (
@@ -327,6 +339,8 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {boolean} [props.readOnlyFeedback] Shows the rating the answer carries without letting it change.
  * @param {(attachment: import("./types.js").AttachmentInfo) => Promise<Blob>} [props.loadAttachment] Reads a sent attachment back as a Blob, for the pictures and files on a user turn.
  * @param {import("./types.js").PictureHandle} [props.pictures] What the message may do with the pictures it holds: the answer's cards and the person's tile.
+ * @param {import("./types.js").ShellHandle} [props.shell] The conversation's commands: a running one's row shows what it prints, and one that outlives the answer is a card under it.
+ * @param {boolean} [props.waits] The answer being written waits for a form the person has not answered.
  * @param {import("./types.js").MonitorHandle} [props.monitors] What the answer's monitor cards read and may do: each monitor as it stands now, and stopping it.
  * @param {import("./types.js").SubagentHandle} [props.subagents] What the answer's sub-agent cards read and may do: each sub-agent as it stands now, opening it and stopping it; on a sub-agent's own conversation, its parent's title.
  * @param {() => void} [props.onFork] Starts a new conversation from the message or the answer, sending nothing; without it the message has no Fork.
@@ -348,14 +362,14 @@ function AssistantTurn({ msg, assistantName, lead, rows, renderCards, renderCall
  * @param {(turn: import("./types.js").PastTurn) => void} [props.onOpenPast] Opens the past conversation a card under the answer names, at its turn.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember on the message, its pictures and its selected words; absent, the message offers none.
  */
-function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
+function ChatMessage({ msg, assistantName = "Assistant", lead = true, rows = true, renderCards, renderCallCard, onRate, readOnlyFeedback, loadAttachment, pictures, monitors, subagents, shell, waits, onFork, onEdit, editing, onRetry, onReadAloud, reading, readFailed, onContinue, onResume, onCarryOn, hooks, onSignIn, changes, onOpenChange, onOpenMemory, onOpenPast, remember }) {
   if (msg.role === "user" && msg.source) {
     return <ChatWakeSource source={msg.source} text={msg.content || ""} at={msg.ts || null} parentTitle={subagents && subagents.parentTitle} />;
   }
   if (msg.role === "user") return <UserTurn msg={msg} loadAttachment={loadAttachment} pictures={pictures} onFork={onFork} onEdit={onEdit} editing={editing} rows={rows} remember={remember} />;
   return (
     <AssistantTurn msg={msg} assistantName={assistantName} lead={lead} rows={rows}
-      renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} monitors={monitors} subagents={subagents} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
+      renderCards={renderCards} renderCallCard={renderCallCard} pictures={pictures} monitors={monitors} subagents={subagents} shell={shell} waits={waits} loadAttachment={loadAttachment} onRate={onRate} readOnlyFeedback={readOnlyFeedback} onFork={onFork} onRetry={onRetry}
       onReadAloud={onReadAloud} reading={reading} readFailed={readFailed}
       onContinue={onContinue} onResume={onResume} onCarryOn={onCarryOn} hooks={hooks} onSignIn={onSignIn} changes={changes} onOpenChange={onOpenChange}
       onOpenMemory={onOpenMemory} onOpenPast={onOpenPast} remember={remember} />

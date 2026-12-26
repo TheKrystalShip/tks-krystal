@@ -26,6 +26,9 @@
 // A call the conversation's own rules let run without asking says so after its outcome, " · allowed here", so a change
 // nobody was asked about is never silent.
 //
+// A command still running stands open at what it prints, with Stop, which ends it alone (`shell`); one the person stopped
+// says so.
+//
 // A call that handed work to a sub-agent reads "Asked a sub-agent: the prompt" (a follow-up, "Asked Backups again: the
 // prompt"), and one that was refused "Could not ask a sub-agent" with its reason after it; the sub-agent itself is a
 // card under the answer.
@@ -58,6 +61,8 @@ import { GENERATE_IMAGE, stepWords } from "./pictures.js";
 import { withoutFrame } from "./quotes.js";
 import { SUBAGENT_TOOL, subagentRowWords } from "./subagents.js";
 import { SEARCH_CONVERSATIONS } from "./past.js";
+import { CommandOutput, PrintedText, StopCommand } from "./ChatShell.jsx";
+import { commandOf, commandRuns } from "./shell.js";
 
 // The tool that runs a command.
 const SHELL = "shell";
@@ -73,6 +78,7 @@ function isShort(text) {
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
 // What a call of each class is counted as on the folded line.
+const ANY_KIND = ["tool", "tools"];
 const KIND_WORDS = {
   read: ["read", "reads"],
   search: ["search", "searches"],
@@ -111,7 +117,8 @@ const LOOKED = "Looked through past conversations";
 // The folded line's words for a finished turn: the skill it followed, whether it thought, its calls by
 // kind, how many failed, how many were refused and not run, how many a hook stopped, the last check that had the answer written again, and the edits it made with
 // their lines.
-function summarize(thought, tools, changes, memories, rewrites, past) {
+/** @param {(row: any) => boolean} [stoppedByPerson] */
+function summarize(thought, tools, changes, memories, rewrites, past, stoppedByPerson = (_row) => false) {
   const parts = [];
   // The entries put beside the message came before anything the model did.
   if (memories.length) parts.push(usedWords(memories));
@@ -132,16 +139,17 @@ function summarize(thought, tools, changes, memories, rewrites, past) {
     if (t.tool === GENERATE_IMAGE) { if (t.state === "done") drew++; continue; }
     const change = changes && changes.get(t.id);
     if (change) { edits.push(change); continue; }
-    const words = KIND_WORDS[t.cls] || ["tool", "tools"];
+    const words = KIND_WORDS[t.cls] || ANY_KIND;
     counts.set(words, (counts.get(words) || 0) + 1);
   }
   for (const [[one, many], n] of counts) parts.push(parts.length ? plural(n, one, many) : "Used " + plural(n, one, many));
   if (drew) parts.push(parts.length ? plural(drew, "picture", "pictures") : "Drew " + plural(drew, "picture", "pictures"));
   if (listed) parts.push(parts.length ? plural(listed, "list update", "list updates") : "Made " + plural(listed, "list update", "list updates"));
   if (handed) parts.push(parts.length ? "asked " + plural(handed, "sub-agent", "sub-agents") : "Asked " + plural(handed, "sub-agent", "sub-agents"));
-  const failed = tools.filter((t) => !t.hook && t.state === "failed").length;
-  const notRun = tools.filter((t) => !t.hook && t.state === "refused").length;
-  const stopped = tools.filter((t) => t.hook).length;
+  const isStopped = (t) => !!t.hook || stoppedByPerson(t);
+  const failed = tools.filter((t) => !isStopped(t) && t.state === "failed").length;
+  const notRun = tools.filter((t) => !isStopped(t) && t.state === "refused").length;
+  const stopped = tools.filter(isStopped).length;
   const again = rewrites.length ? rewrites[rewrites.length - 1].title : null;
   const made = edits.length ? { count: edits.length, totals: editTotals(edits.flatMap((c) => c.edits || [])) } : null;
   // Memory alone says how many entries it was.
@@ -151,7 +159,7 @@ function summarize(thought, tools, changes, memories, rewrites, past) {
 
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
 // is more specific than the call, and either is more specific than the thinking.
-function currentWork(msg) {
+function currentWork(msg, waits) {
   if (msg.waiting) {
     return { label: "Waiting for the turn ahead", count: msg.waiting > 1 ? msg.waiting + " ahead" : null };
   }
@@ -174,8 +182,14 @@ function currentWork(msg) {
       since: pending[0].startedAt,
     };
   }
-  if (!msg.content && !msg.error && !msg.endedAt && !msg.recorded) return { label: "Thinking" };
+  if (!msg.content && !msg.error && !msg.endedAt && !msg.recorded && !waits) return { label: "Thinking" };
   return null;
+}
+
+// Whether the person stopped the command a call ran while it was waited for.
+function commandStopped(shell, row) {
+  const command = shell ? commandOf(shell.commands, row) : null;
+  return !!command && !command.background && command.end === "stopped-by-person";
 }
 
 // Re-renders every second while `on`, for the timers of running calls.
@@ -290,8 +304,13 @@ function ChangeEnded({ change, standing }) {
   );
 }
 
-function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
-  const [open, setOpen] = React.useState(false);
+function ToolRowItem({ row, now, change, onOpenChange, renderCard, shell }) {
+  const [pressed, setPressed] = React.useState(/** @type {boolean | null} */ (null));
+  // The command this call runs, once it has run for a moment: its row stands open at what it prints until it ends.
+  const command = shell ? commandOf(shell.commands, row) : null;
+  const working = row.state === "pending" && !!command && !command.background && commandRuns(command);
+  const open = pressed ?? working;
+  const setOpen = () => setPressed(!open);
   const [raw, setRaw] = React.useState(false);
   const foldId = React.useId();
   const standing = change ? changeStanding(change) : null;
@@ -304,16 +323,18 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const todos = row.todos && row.todos.length ? row.todos : null;
   const handed = !!row.subagent;
   // A refused sub-agent call says why on its row; a call that went through has nothing more to read.
-  const inline = row.hook ? "stopped by " + row.hook.title
+  const stoppedByThem = commandStopped(shell, row);
+  const inline = stoppedByThem ? "stopped by you" : row.hook ? "stopped by " + row.hook.title
     : handed ? (failed && summary ? summary : null)
     : row.outcome || (todos ? todoOutcome(todos) : null) || (!failed && isShort(summary) ? summary : null);
   // A failure's reason stands under the title when it is short; anything else longer is folded.
   const reason = !row.hook && !handed && failed && summary && isShort(summary) ? summary : null;
   // The product's card for the call's result, which the fold opens to in place of what the model read.
   const card = !pending && !edits.length && !todos && !handed && renderCard ? renderCard(row) : null;
+  const printed = row.printed || row.tool === SHELL;
   // The todo list is the call's own text: its list opens in place of what the model read.
   const folded = card || edits.length || row.todos || handed ? null : !pending && summary && summary !== inline && summary !== reason ? summary : null;
-  const foldable = edits.length > 0 || !!folded || !!todos || !!card;
+  const foldable = working || edits.length > 0 || !!folded || !!todos || !!card;
   const showRaw = React.useCallback(() => setRaw(true), []);
   // A decided change's own words under the row: why it failed, or what undoing it left.
   const changeNote = change && (standing === "failed" || standing === "undone") && change.outcome ? change.outcome : null;
@@ -321,14 +342,14 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
   const time = pending
     ? (row.startedAt ? formatDuration(Math.max(0, now - row.startedAt)) : null)
     : (row.durationMs && !row.skill ? formatCallTime(row.durationMs) : null);
-  const stateClass = pending || standing === "deciding" ? " k-is-active"
+  const stateClass = stoppedByThem ? " k-is-undone" : pending || standing === "deciding" ? " k-is-active"
     : row.state === "failed" || notRun || standing === "failed" ? " k-is-failed"
     : row.state === "refused" ? " k-is-refused" : standing === "undone" ? " k-is-undone" : " k-is-done";
 
   return (
     <li className={"k-chat-activity__row" + stateClass + (row.skill ? " k-chat-activity__row--skill" : "")
       + (change ? " k-chat-activity__row--change" : "")}>
-      <span className="k-chat-activity__mark"><RowMark row={row} standing={standing} /></span>
+      <span className="k-chat-activity__mark">{stoppedByThem ? <Icon name="square" size={10} strokeWidth={2.4} /> : <RowMark row={row} standing={standing} />}</span>
       <div className="k-chat-activity__row-body">
         <div className="k-chat-activity__line">
           <span className="k-chat-activity__head">
@@ -364,15 +385,18 @@ function ToolRowItem({ row, now, change, onOpenChange, renderCard }) {
               label={edits.length ? (open ? "Hide the diff" : "Show the diff")
                 : todos ? (open ? "Hide the list" : "Show the list")
                 : card ? (open ? "Hide the card" : "Show the card")
+                : working || printed ? (open ? "Hide the output" : "Show the output")
                 : open ? "Hide what it read" : "Show what it read"}
               aria-expanded={open} aria-controls={open ? foldId : undefined}
-              onClick={() => setOpen((o) => !o)} />
+              onClick={setOpen} />
           )}
+          {working && shell.onStop && command.stoppable !== false && <StopCommand command={command} onStop={shell.onStop} />}
           {time && <span className="k-chat-activity__time">{time}</span>}
         </div>
         {reason && <div className="k-chat-activity__reason">{reason}</div>}
         {changeNote && <div className={"k-chat-activity__reason" + (standing === "undone" ? " k-chat-activity__reason--note" : "")}>{changeNote}</div>}
-        {open && folded && <Fold id={foldId} text={folded} />}
+        {open && working && <CommandOutput id={foldId} command={command} read={shell.output} />}
+        {open && folded && (printed ? <PrintedText id={foldId} text={folded} /> : <Fold id={foldId} text={folded} />)}
         {open && card && !raw && (
           <div className="k-chat-activity__card" id={foldId}>
             <ChatCardRawContext.Provider value={showRaw}>{card}</ChatCardRawContext.Provider>
@@ -432,7 +456,7 @@ function marksOf(msg) {
 // How an entry beside the message was found, as the harness ran its two searches.
 const MATCH_WORDS = { words: "found by its words", meaning: "found by meaning", both: "found by its words and by meaning", link: "found by a link" };
 
-function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, renderCard }) {
+function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, renderCard, shell }) {
   const tools = msg.tools || [];
   const steps = msg.steps || [];
   const memories = msg.memoryUses || [];
@@ -477,7 +501,7 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, rende
       {tools.map((t, i) => (
         <React.Fragment key={(t.id || "t") + ":" + i}>
           {marksAt(i)}
-          <ToolRowItem row={t} now={now} change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} renderCard={renderCard} />
+          <ToolRowItem row={t} now={now} change={(changes && changes.get(t.id)) || null} onOpenChange={onOpenChange} renderCard={renderCard} shell={shell} />
         </React.Fragment>
       ))}
       {marksAt(tools.length)}
@@ -505,8 +529,10 @@ function ActivityList({ id, msg, now, changes, onOpenChange, onOpenMemory, rende
  * @param {(msg: import("./types.js").Message) => void} [props.onOpenChange] Opens the changes dock at an undecided change, from its row's counts; absent, the counts are only read.
  * @param {(key: string) => void} [props.onOpenMemory] Opens a saved entry the turn's message was answered beside; absent, its summary is only read. A passage of the agent's knowledge is only read.
  * @param {(row: import("./types.js").ToolRow) => import("react").ReactNode} [props.renderCard] The product's card for a call's result, which its row opens to, or null for a call it draws none for.
+ * @param {import("./types.js").ShellHandle} [props.shell] The conversation's commands: the row of one still running shows what it prints and may stop it.
+ * @param {boolean} [props.waits] The answer waits for a form the person has not answered, so nothing is thought meanwhile.
  */
-function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) {
+function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard, shell, waits = false }) {
   const [open, setOpen] = React.useState(false);
   const listId = React.useId();
 
@@ -516,7 +542,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
   const past = msg.pastFound || [];
   const thought = !!msg.thinking;
   const hasList = thought || tools.length > 0 || steps.length > 0 || memories.length > 0 || past.length > 0 || marksOf(msg).length > 0;
-  const work = currentWork(msg);
+  const work = currentWork(msg, waits);
   useTick(!!work && tools.some((t) => t.state === "pending"));
   const now = Date.now();
 
@@ -524,7 +550,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
 
   const duration = !work && msg.startedAt && msg.endedAt && msg.endedAt >= msg.startedAt
     ? formatDuration(msg.endedAt - msg.startedAt) : null;
-  const done = work ? null : summarize(thought, tools, changes, memories, msg.rewrites || [], past);
+  const done = work ? null : summarize(thought, tools, changes, memories, msg.rewrites || [], past, (t) => commandStopped(shell, t));
 
   const lead = work
     ? <Spinner size={12} />
@@ -561,7 +587,7 @@ function ChatActivity({ msg, changes, onOpenChange, onOpenMemory, renderCard }) 
       ) : (
         <div className="k-chat-activity__toggle k-chat-activity__toggle--static">{lead}{words}</div>
       )}
-      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCard} />}
+      {open && hasList && <ActivityList id={listId} msg={msg} now={now} changes={changes} onOpenChange={onOpenChange} onOpenMemory={onOpenMemory} renderCard={renderCard} shell={shell} />}
     </div>
   );
 }

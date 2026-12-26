@@ -38,6 +38,8 @@ import { ChatMessage } from "./ChatMessage.jsx";
 import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
 import { ChatQuestions } from "./ChatQuestions.jsx";
 import { ChatAsk } from "./ChatAsk.jsx";
+import { ChatForm } from "./ChatForm.jsx";
+import { ChatWord } from "./ChatWord.jsx";
 import { ChatBranchMarker } from "./ChatBranch.jsx";
 import { ChatQuietNote, ChatSilentNote } from "./ChatQuietNotes.jsx";
 import { ChatSubagentAsk } from "./ChatSubagents.jsx";
@@ -47,7 +49,7 @@ import { askedBy } from "./conversation.js";
 import { isChange } from "./changes.js";
 import { allowsHere } from "./rules.js";
 
-const BESIDE = new Set(["command", "question", "ask"]);
+const BESIDE = new Set(["command", "question", "ask", "form"]);
 
 /**
  * Each change drawn on a row, by the place of the answer it belongs to, keyed by that row's id.
@@ -74,7 +76,7 @@ function changesOnRows(messages) {
   return { byAnswer, placed };
 }
 
-const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice", "rule"]);
+const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice", "rule", "setting"]);
 
 /**
  * @param {object} props
@@ -123,12 +125,15 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {import("./types.js").QuietNote[]} [props.notes] What happened in the conversation without waking the model, oldest first, each placed by its time between turns.
  * @param {import("./types.js").ConversationRule[] | null} [props.rules] The conversation's own rules, by which an ask that is put all the same says so.
  * @param {import("./types.js").RememberHandle} [props.remember] Remember under every message, on the pictures the person sent and on selected words; absent, none is offered.
+ * @param {(msg: import("./types.js").Message, answer: import("./types.js").FormAnswer) => unknown} [props.onAnswerForm] Answers a form an agent asks for; it may return a promise.
+ * @param {{ requestId: string, nonce: number } | null} [props.formAsked] The form the person asked to see, brought into view on each new `nonce`.
+ * @param {import("./types.js").ShellHandle} [props.shell] The conversation's commands, what they print and Stop.
  */
 function ChatThread({
   messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, hooks, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
-  remember, rules, onOpenPast, place = null, placeRef,
+  remember, rules, onOpenPast, place = null, placeRef, onAnswerForm, formAsked = null, shell,
 }) {
   const onRows = changesOnRows(messages);
   const quiet = silentRuns(messages);
@@ -170,7 +175,7 @@ function ChatThread({
     return (
       <ChatMessage key={i} msg={m} lead={lead} rows={rows} user={user} assistantName={assistantName}
         renderCards={renderCards} renderCallCard={renderCallCard} onRate={onRate} readOnlyFeedback={readOnlyFeedback} loadAttachment={loadAttachment}
-        pictures={pictures} monitors={monitors} subagents={subagents}
+        pictures={pictures} monitors={monitors} subagents={subagents} shell={shell} waits={!!m.live && messages.some((f) => f.role === "form" && f.state === "open")}
         remember={remember && !m.source ? remember : undefined} onOpenMemory={onOpenMemory} onOpenPast={onOpenPast}
         onFork={onFork && ((m.role === "user" && !m.source) || (m.role === "assistant" && m.turnId != null && !m.live)) ? () => onFork(i) : undefined}
         onEdit={onEdit && m.role === "user" ? () => onEdit(i) : undefined}
@@ -235,6 +240,11 @@ function ChatThread({
           ? <ChatBranchMarker key={i} from={m.from} onOpen={onOpenConversation} />
         : m.role === "branchTo"
           ? <ChatBranchMarker key={i} branches={m.branches} onOpen={onOpenConversation} />
+        : m.role === "form"
+          ? <ChatForm key={"form:" + m.requestId} msg={m} assistantName={assistantName} onAnswer={onAnswerForm}
+              asked={formAsked && formAsked.requestId === m.requestId ? formAsked.nonce : null} />
+        : m.role === "word"
+          ? <ChatWord key={i} msg={m} />
         : m.role === "question"
           ? <ChatQuestions key={i} msg={m} onAnswer={onAnswer}
               open={!!onAnswer && m.state === "open" && i > lastUser} />

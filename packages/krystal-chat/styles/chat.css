@@ -72,13 +72,27 @@
 }
 
 /* The bin of a row, there when the row is pointed at, and while it waits for its second press. */
-.k-chat-del {
+.k-chat-del,
+.k-chat-rename {
   display: inline-flex;
   flex-shrink: 0;
 }
 
+/* A row whose name is being written: the field takes the row, with Save and Cancel at its end. */
+.k-chat-rename__edit {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 2px;
+}
+
+/* At rest a row's buttons take no room from its name; they are there for the keyboard all the same. */
 .k-chat-convos__del,
 .k-chat-rail__del {
+  max-width: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity var(--d-fast) var(--ease-out);
 }
@@ -88,6 +102,8 @@
 .k-chat-rail__item:hover .k-chat-rail__del,
 .k-chat-rail__item:focus-within .k-chat-rail__del,
 .k-chat-del--armed {
+  max-width: none;
+  overflow: visible;
   opacity: 1;
 }
 
@@ -100,6 +116,8 @@
 @media (hover: none) {
   .k-chat-convos__del,
   .k-chat-rail__del {
+    max-width: none;
+    overflow: visible;
     opacity: 1;
   }
 }
@@ -192,6 +210,9 @@
 }
 .k-chat-status--asks {
   color: var(--warning-fg);
+}
+.k-chat-status--form {
+  color: var(--krystal-teal);
 }
 .k-chat-status--new {
   color: var(--fg-2);
@@ -930,6 +951,10 @@
   white-space: nowrap;
 }
 
+.k-chat-cmdmenu__words {
+  color: var(--fg-3);
+}
+
 .k-chat-cmdmenu__desc {
   flex: 1 1 auto;
   min-width: 0;
@@ -1257,6 +1282,18 @@
   order: -1;
   flex-basis: 100%;
   padding: 2px 2px 4px;
+}
+
+/* Where the row is too narrow for the field and the agent's mode, the field has a row of its own over the controls. */
+@container chat-composer (max-width: 480px) {
+  .k-chat-page .k-chat-composer__box:has(.k-chat-composer__mode) .k-chat-composer__field {
+    flex-basis: 100%;
+    order: 0;
+  }
+
+  .k-chat-page .k-chat-composer__box:has(.k-chat-composer__mode) .k-chat-composer__bar-spacer {
+    display: block;
+  }
 }
 
 /* The answer is the assistant's without saying so: the page is the assistant's. */

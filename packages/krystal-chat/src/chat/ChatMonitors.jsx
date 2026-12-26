@@ -12,9 +12,10 @@ import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { monitorEnd, monitorIcon, monitorLine, monitorProgress, monitorStanding } from "./monitors.js";
 
 /**
- * Stops a monitor, busy while the stop runs and holding the reason it was refused after.
- * @param {import("./types.js").MonitorInfo} monitor
- * @param {((monitor: import("./types.js").MonitorInfo) => Promise<unknown>) | undefined} onStop
+ * Stops a monitor, or another thing at work, busy while the stop runs and holding the reason it was refused after.
+ * @template T
+ * @param {T} monitor
+ * @param {((monitor: T) => Promise<unknown>) | undefined} onStop
  */
 function useStop(monitor, onStop) {
   const [busy, setBusy] = React.useState(false);
@@ -45,7 +46,7 @@ function ChatMonitorCard({ monitor, onStop }) {
   return (
     <ChatCard className="k-chat-monitor" icon={monitorIcon(monitor)} tone={standing ? "accent" : "muted"}
       title={monitor.description} sub={monitorLine(monitor)} subMono={false}
-      action={standing && onStop
+      action={standing && onStop && monitor.stoppable !== false
         ? <Button variant="ghost" size="xs" busy={busy} onClick={stop}>Stop</Button>
         : end ? <span className="k-chat-monitor__end">{end}</span> : null}>
       {progress || failed ? (

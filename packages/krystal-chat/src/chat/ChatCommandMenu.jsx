@@ -68,7 +68,7 @@ function ChatCommandMenu({ items, active, onPick, anchorRef }) {
           // Mouse-down rather than click: the textarea is focused, and a click would blur it first,
           // closing the menu out from under the press.
           onMouseDown={(e) => { e.preventDefault(); onPick(item); }}>
-          <code className="k-chat-cmdmenu__name">{item.label}</code>
+          <code className="k-chat-cmdmenu__name">{item.label}{item.hint && <span className="k-chat-cmdmenu__words">{" " + item.hint}</span>}</code>
           <span className="k-chat-cmdmenu__desc">{item.detail || ""}</span>
           {item.command && item.command.mutates && <span className="k-chat-cmdmenu__tag">changes it</span>}
         </button>

@@ -57,7 +57,8 @@ describe("a transcript a build kept before it knew sub-agents", () => {
       }] })),
     }, { get: (t, p) => (p in t ? t[p] : p === "declines" || p === "then" ? undefined : () => new Promise(() => {})) });
     render(<Chat docked user={{ userId: "p" }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => c} authed />);
-    expect(await screen.findByText("List game servers")).toBeTruthy();
+    // Its card, and its row in the drawer while it works.
+    expect(await screen.findAllByText("List game servers")).toHaveLength(2);
     expect(screen.getByText(/asked 1 sub-agent/i)).toBeTruthy();
   });
 });

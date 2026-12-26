@@ -27,12 +27,13 @@ const MarkdownTextarea = React.forwardRef(/**
  * @param {(event: import("react").ChangeEvent<HTMLTextAreaElement>) => void} [props.onChange] Called with the change event when the person edits the text.
  * @param {(event: import("react").KeyboardEvent<HTMLTextAreaElement>) => void} [props.onKeyDown] Called with the key event for every key pressed in the textarea.
  * @param {string} [props.label] The textarea's accessible name, for a field that has no label of its own.
+ * @param {string | null} [props.ghost] Words shown after the text, as what is still to be written; they are no part of it.
  * @param {boolean} [props.readOnly] Keeps the text from being edited.
  * @param {boolean} [props.autoFocus] Focuses the textarea when it mounts.
  * @param {import("react").ForwardedRef<HTMLTextAreaElement>} ref resolves to the textarea
  */
 function MarkdownTextarea(
-  { value = "", placeholder, rows = 1, onChange, onKeyDown, label, readOnly, autoFocus },
+  { value = "", placeholder, ghost, rows = 1, onChange, onKeyDown, label, readOnly, autoFocus },
   ref,
 ) {
   const taRef = React.useRef(null);
@@ -62,6 +63,7 @@ function MarkdownTextarea(
         aria-hidden="true"
         ref={hlRef}>
         {highlightMarkdown(value)}
+        {ghost && <span className="k-chat-composer__ghost"><span className="k-chat-composer__ghost-typed">{value}</span>{ghost}</span>}
       </div>
       <textarea
         ref={setTaRef}

@@ -568,6 +568,14 @@ function createAssistantClient({ baseUrl, session, agent }) {
     conversations: (opts) => json("GET", "/conversations", null, opts).then(listOf("conversations")),
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     deleteConversation: (id) => json("DELETE", "/conversations/" + enc(id)),
+    // The name a person gives a conversation, which stands until they give another.
+    renameConversation: (id, title) => json("PATCH", "/conversations/" + enc(id), { title }),
+    // The commands that run in a conversation and those of its background that ended lately; what one printed from a byte
+    // on; and stopping one, which one already ended answers as unknown.
+    conversationShell: (id, opts) => json("GET", "/conversations/" + enc(id) + "/shell", null, opts).then(listOf("commands")),
+    shellOutput: (id, commandId, after, opts) =>
+      json("GET", "/conversations/" + enc(id) + "/shell/" + enc(commandId) + "?after=" + (after || 0), null, opts),
+    stopShell: (id, commandId) => json("DELETE", "/conversations/" + enc(id) + "/shell/" + enc(commandId)),
     compact: (id) => json("POST", "/conversations/" + enc(id) + "/compact"),
     // What a conversation's context window holds, line by line, as the harness measures it now: the running turn's
     // live request while one runs, else what the next request would carry.

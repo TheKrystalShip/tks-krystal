@@ -5,7 +5,7 @@ import { Button, IconButton, Pill } from "@thekrystalship/krystal";
 import { ConfirmDialog, Notice, toast } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
-import { RadioGroup, Toggle } from "@thekrystalship/krystal";
+import { Meter, RadioGroup, Toggle } from "@thekrystalship/krystal";
 import { createNotificationInbox, createNotificationsClient, createStore, useStore } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { ChatVoiceBar } from "./ChatVoiceBar.jsx";
@@ -24,7 +24,7 @@ import {
   uid, reduceTurnFrame, promotePendingCards, isProductResult,
   scaffoldHistory, scaffoldConversation,
   latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, answersText, groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
+  settleProposal, settleAsk, settleForm, answersText, groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
 } from "./conversation.js";
 import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
@@ -32,8 +32,8 @@ import { currentTodos } from "./todos.js";
 import { holdsAfter, isChange } from "./changes.js";
 import { ChatCommandMenu } from "./ChatCommandMenu.jsx";
 import { MarkdownTextarea } from "./MarkdownTextarea.jsx";
-import { resolveCommand, suggestFor } from "./chatCommands.js";
-import { ContextRing, contextUsage, useCompact } from "./ChatContextMeter.jsx";
+import { hintFor, resolveCommand, suggestFor } from "./chatCommands.js";
+import { ContextRing, contextUsage, costWords, useCompact } from "./ChatContextMeter.jsx";
 import { ChatContextView } from "./ChatContextView.jsx";
 import { contextSignal } from "./contextView.js";
 import { ChatHistory, ConversationStatus } from "./ChatHistory.jsx";
@@ -52,6 +52,11 @@ import { AssistantSkills, AssistantTools } from "../assistant/AssistantCatalog.j
 import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantMonitors } from "../assistant/AssistantMonitors.jsx";
 import { monitorNotes } from "./monitors.js";
+import { useAgentWork } from "./useAgentWork.js";
+import { modeOf } from "./settings.js";
+import { MenuBack, SettingButton, SettingChoices, SettingFailed, SettingRow, useSetting } from "./ChatSettings.jsx";
+import { ChatSignIn } from "./ChatSignIn.jsx";
+import { RenameButton, RenameField } from "./RenameField.jsx";
 import { inputsListed, isSubagent, reportWaitsFor, subagentAsks, subagentNotes, subagentRuns, subagentStatus } from "./subagents.js";
 import { AssistantInbox } from "../assistant/AssistantInbox.jsx";
 import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, renderSlot } from "./slots.jsx";
@@ -345,6 +350,28 @@ function ChatOptions({ onMemory, onAbout, onSkills, onTools, onPermissions, onMo
   );
 }
 
+// The page of Chat options that shows the context's figures.
+const CONTEXT_PAGE = "/context";
+const NEVER = () => () => {};
+const NOTHING = () => null;
+
+// How full the context window is and what the conversation cost, as the agent said them.
+function ContextFigures({ usage, cost }) {
+  return (
+    <div className="k-chat-menu__figures">
+      {usage && (
+        <>
+          <p className="k-chat-menu__share"><b>{usage.pct + "%"}</b> of the context window used</p>
+          <Meter segments={[{ value: usage.pct, tone: usage.warn ? "warn" : "accent" }]} label="Context window used" valueText={usage.pct + "%"} />
+          <div className="k-chat-menu__figure"><span>Used</span><span>{usage.used.toLocaleString()}</span></div>
+          <div className="k-chat-menu__figure"><span>Window</span><span>{usage.win.toLocaleString()}</span></div>
+        </>
+      )}
+      {cost && <div className="k-chat-menu__figure"><span>Cost of this conversation</span><span>{cost}</span></div>}
+    </div>
+  );
+}
+
 const STANDING_TONE = { none: "muted", checking: "muted", connected: "online", unavailable: "danger" };
 const STANDING_LABEL = { none: "No assistant", checking: "Connecting", connected: "Connected", unavailable: "Unavailable" };
 
@@ -491,6 +518,9 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the assistant's id; clientFor is the surface's fixed capability
   }, [assistantHost && assistantHost.id]);
   const standing = useAssistantStanding(hostClient);
+  // An agent that wants the person signed in says so, and in which ways, in place of the conversation.
+  const signIn = hostClient && hostClient.signIn && typeof hostClient.signIn.asked === "function" ? hostClient.signIn : null;
+  const signInAsk = React.useSyncExternalStore(signIn ? signIn.subscribe : NEVER, signIn ? signIn.asked : NOTHING);
   const conn = React.useMemo(() => connectionOf(standing, connectionLabels), [standing, connectionLabels]);
   const assistantUsable = conn.usable;
 
@@ -917,6 +947,7 @@ function Chat({
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
   // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
   const [asking, setAsking] = React.useState(/** @type {Record<string, string[]>} */ ({}));
+  const [forming, setForming] = React.useState(/** @type {Record<string, string[]>} */ ({}));
   // Each conversation's sub-agents by conversation id, read with the conversation and kept by the event stream, which
   // tells where they all stand on every change.
   const [subagentsBy, setSubagentsBy] = React.useState(/** @type {Record<string, import("./types.js").SubagentInfo[]>} */ ({}));
@@ -928,6 +959,7 @@ function Chat({
   activeIdRef.current = activeId;
   // The voice session is held further down, where what it acts with is in scope; the event stream and the followed turn
   // reach it through these.
+  const agentEventRef = React.useRef(/** @type {(evt: any) => boolean} */ (() => false));
   const voiceEventRef = React.useRef(/** @type {(evt: any) => boolean} */ (() => false));
   const voiceRefreshRef = React.useRef(() => {});
   const voiceMineRef = React.useRef(false);
@@ -961,6 +993,8 @@ function Chat({
 
     // ---- the person's hands-free session opened, ended, or heard something, on any surface ----
     if (voiceEventRef.current(evt)) return;
+    // ---- what an agent tells beside its turns: its commands, its settings, a word of its own ----
+    if (agentEventRef.current(evt)) return;
 
     // ---- a turn opened, or ended, on any surface of the person's ----
     if (evt.type === "turn.started" && evt.turnId) {
@@ -972,6 +1006,7 @@ function Chat({
       noteTurnEnded(evt.turnId);
       if (typeof id === "string") {
         setAsking(prev => { const { [id]: _, ...rest } = prev; return rest; });
+        setForming(prev => { const { [id]: _, ...rest } = prev; return rest; });
         // An unattended run with nothing to tell folds into a quiet line, and nothing marks the conversation unread.
         if (evt.silent === true) setConvos(prev => prev.map(c => (c.id === id ? { ...c, messages: markSilent(c.messages) } : c)));
         // An unattended run's notification waits out the person's quiet hours: its answer says until when.
@@ -987,6 +1022,18 @@ function Chat({
     }
     if (evt.type === "permission.replied" && typeof id === "string") {
       setAsking(prev => {
+        const left = (prev[id] || []).filter(r => r !== evt.requestId);
+        const { [id]: _, ...rest } = prev;
+        return left.length ? { ...rest, [id]: left } : rest;
+      });
+    }
+    // A form an agent asks for waits on the person until it is answered, or what it sent them to do on a page is done.
+    if (evt.type === "form.asked" && typeof id === "string") {
+      const rid = evt.request.requestId;
+      setForming(prev => ({ ...prev, [id]: [...(prev[id] || []).filter(r => r !== rid), rid] }));
+    }
+    if (evt.type === "form.replied" && typeof id === "string" && evt.action !== "opened") {
+      setForming(prev => {
         const left = (prev[id] || []).filter(r => r !== evt.requestId);
         const { [id]: _, ...rest } = prev;
         return left.length ? { ...rest, [id]: left } : rest;
@@ -1045,7 +1092,7 @@ function Chat({
 
     // An ask, or its answer, names the conversation it waits in: whichever surface shows that conversation
     // shows it, deduplicated against the same ask on a turn's own stream.
-    if ((evt.type === "permission.asked" || evt.type === "permission.replied") && typeof id === "string") {
+    if (["permission.asked", "permission.replied", "form.asked", "form.replied"].includes(evt.type) && typeof id === "string") {
       applyTurnFrame(id, evt);
       return;
     }
@@ -1289,6 +1336,18 @@ function Chat({
     current: (m) => (monitorsBy[m.conversationId] || []).find(x => x.id === m.id) || m,
     onStop: stopMonitor,
   } : undefined), [offersMonitors, monitorsBy, stopMonitor]);
+  // The open conversation, begun when there is none: what is set before anything was said is set there.
+  const beginConversation = () => {
+    if (activeId) return activeId;
+    const c = { id: uid(), title: NEW_CHAT_TITLE, messages: [], created: Date.now(), hostId: assistantHost && assistantHost.id };
+    setConvos(prev => [c, ...prev]);
+    setActiveId(c.id);
+    return c.id;
+  };
+  const agentWork = useAgentWork({
+    client: liveClient, clientKey: assistantHost && assistantHost.id, conversationId: activeId, version: inboxRead, setConvos, begin: beginConversation,
+  });
+  agentEventRef.current = agentWork.onEvent;
   // The Monitors view lists every monitor the person holds.
   const offersMonitorList = !!(liveClient && typeof liveClient.monitors === "function" && typeof liveClient.stopMonitor === "function");
   const notesHere = React.useMemo(() => monitorNotes(monitorsHere), [monitorsHere]);
@@ -1519,6 +1578,23 @@ function Chat({
       return next;
     });
   };
+  // Rename is offered where the client has the call. The name stands at once, and goes back when it could not be kept.
+  const offersRename = !!(hostClient && typeof hostClient.renameConversation === "function");
+  const [renaming, setRenaming] = React.useState(/** @type {string | null} */ (null));
+  const renameChat = (id, title) => {
+    setRenaming(null);
+    const chat = convos.find(c => c.id === id);
+    const hostId = (chat && chat.hostId) || (assistantHost && assistantHost.id);
+    if (!chat || !hostId) return;
+    const put = (name) => setConvos(prev => prev.map(c => (c.id === id ? { ...c, title: name } : c)));
+    put(title);
+    clientFor(hostId).renameConversation(id, title).then((r) => { if (r && r.title) put(r.title); }, (e) => {
+      put(chat.title);
+      toast.error("\u201c" + conversationTitle(chat) + "\u201d could not be renamed" + (e && e.userMessage ? ": " + e.userMessage : ""));
+    });
+  };
+  // A row of a list with its name being written, in place of what the row holds.
+  const renameField = (c) => <RenameField name={conversationTitle(c)} onSave={(name) => renameChat(c.id, name)} onCancel={() => setRenaming(null)} />;
   // Record how the user judged one of their own answers. Applied to the bubble immediately and NOT
   // rolled back on failure: the vote is a courtesy, and yanking a thumb back out from under someone
   // mid-sentence is a worse outcome than a verdict that silently didn't reach the assistant. The next
@@ -2058,6 +2134,7 @@ function Chat({
     // one has an ask waiting.
     const sub = subagentStatus(convos.find(c => c.id === id) || {});
     if (asking[id] && asking[id].length) return { kind: "asks", words: "Waiting on you" };
+    if (forming[id] && forming[id].length) return { kind: "form", words: "Waiting for your answer" };
     if (sub && sub.kind === "asks") return sub;
     if (turnRunningOn(id)) {
       const alone = openTurns.some(t => t.conversationId === id && t.state === "running" && t.unattended);
@@ -2543,6 +2620,22 @@ function Chat({
       });
   };
 
+  // The person's answer to a form an agent asks for: its values, or none. A page is answered as it is opened, and its form
+  // stands until the agent says that what is done there is done.
+  const answerForm = (msg, answer) => {
+    const convId = activeId;
+    return liveClient.answerForm(convId, msg.requestId, answer).then(() => setConvos(prev => prev.map(c => c.id !== convId ? c : {
+      ...c, messages: settleForm(c.messages, msg.requestId, msg.url && answer.action === "accept" ? "opened" : answer.action, answer.content),
+    })));
+  };
+  const offersForms = !!(liveClient && typeof liveClient.answerForm === "function");
+  const [formAsked, setFormAsked] = React.useState(/** @type {{ requestId: string, nonce: number } | null} */ (null));
+  const formsHere = offersForms && active ? active.messages.filter(m => m.role === "form" && (m.state === "open" || m.state === "opened")) : [];
+  const dockForms = {
+    waiting: formsHere,
+    onShow: (msg) => { setChangesOpen(false); setFormAsked(prev => ({ requestId: msg.requestId, nonce: (prev ? prev.nonce : 0) + 1 })); },
+  };
+
   // What a product's renderers may do to the conversation.
   const api = {
     run: runLiveCommand,
@@ -2975,7 +3068,7 @@ function Chat({
     ? { onForget: (line) => subClient.deleteMemory(line.key), onOpenMemories: openMemory || undefined } : undefined;
   // What waits on the person is told to the site's frame as it changes.
   const waits = convos.filter(c => c.id !== activeId || !conversationShown || !!panel).map(c => statusOf(c.id));
-  const asksWaiting = waits.filter(s => s && s.kind === "asks").length;
+  const asksWaiting = waits.filter(s => s && (s.kind === "asks" || s.kind === "form")).length;
   const answersWaiting = waits.filter(s => s && s.kind === "new").length;
   const notificationsWaiting = offersNotifications ? inboxState.unread : 0;
   const onWaitingRef = React.useRef(onWaiting);
@@ -3001,9 +3094,27 @@ function Chat({
   const [optsOpen, setOptsOpen] = React.useState(false);
   const optsRef = React.useRef(null);
   const ctxUsage = contextUsage(latestUsage(active && active.messages));
-  const compactHere = (assistantUsable && active && active.messages.length > 0) ? compactActive : null;
+  const offersCompact = !!hostClient && typeof hostClient.compact === "function";
+  const compactHere = (assistantUsable && offersCompact && active && active.messages.length > 0) ? compactActive : null;
   const optsCompact = useCompact(compactHere, () => setOptsOpen(false));
   // What each switch does in the state it stands at, said where it is pointed at.
+  // An agent that names its settings names thinking among them: the mode stands on the composer, the others in this menu,
+  // which shows one page at a time (a list's values, or the context's figures).
+  const { settings: named, shell } = agentWork;
+  const mode = named ? modeOf(named) : undefined;
+  const others = named ? named.filter(s => s !== mode) : [];
+  const thinks = named ? others.some(s => s.category === "thought_level" && s.value === true) : thinkOn;
+  const settingChange = useSetting(agentWork.setSetting);
+  const [optsPage, setOptsPage] = React.useState(/** @type {string | null} */ (null));
+  const { clear: clearRefusal } = settingChange;
+  React.useEffect(() => { if (!optsOpen) { setOptsPage(null); clearRefusal(); } }, [optsOpen, clearRefusal]);
+  const pagedSetting = optsPage ? others.find(s => s.id === optsPage) : undefined;
+  const [modeOpen, setModeOpen] = React.useState(false);
+  const modeRef = React.useRef(null);
+  React.useEffect(() => { if (!modeOpen) clearRefusal(); }, [modeOpen, clearRefusal]);
+  // Who talks is no choice where the assistant said it neither hears nor speaks.
+  const mayTalk = !hostSpeech || !!hostSpeech.hear || !!hostSpeech.speak;
+  const cost = costWords(latestUsage(active && active.messages));
   const thinkTip = toggleCopy.thinking[thinkOn ? "on" : "off"];
 
   const [railOpen, setRailOpen] = React.useState(false);
@@ -3154,9 +3265,12 @@ function Chat({
                   onClick={shown(() => pickChat(c.id))}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); shown(() => pickChat(c.id))(); } }}>
                   {depth > 0 && <Icon name="corner-down-right" size={13} className="k-chat-convos__branch" />}
+                  {renaming === c.id ? renameField(c) : <>
                   <span className="k-nav-item__label">{conversationTitle(c)}</span>
                   <ConversationStatus status={statusOf(c.id)} compact />
+                  {offersRename && <RenameButton compact name={conversationTitle(c)} className="k-chat-convos__del" onRename={() => setRenaming(c.id)} />}
                   {offersDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-convos__del" onDelete={(e) => deleteChat(c.id, e)} />}
+                  </>}
                 </div>
               );
             })}
@@ -3176,6 +3290,7 @@ function Chat({
                   return (
                     <div key={c.id} className={"k-chat-list__item" + (lit ? " k-chat-list__item--active" : "") + (depth ? " k-chat-list__item--branch" : "")}
                       style={branchIndent(depth)}>
+                      {renaming === c.id ? renameField(c) : <>
                       <button type="button" className="k-chat-list__open" aria-current={lit ? "page" : undefined}
                         onClick={shown(() => pickChat(c.id))}>
                         <Icon name={depth ? "corner-down-right" : "message-square"} size={16} />
@@ -3184,7 +3299,9 @@ function Chat({
                           <ConversationStatus status={statusOf(c.id)} />
                         </span>
                       </button>
+                      {offersRename && <RenameButton name={conversationTitle(c)} onRename={() => setRenaming(c.id)} />}
                       {offersDelete && <DeleteTwice name={conversationTitle(c)} onDelete={(e) => deleteChat(c.id, e)} />}
+                      </>}
                     </div>
                   );
                 })}
@@ -3201,9 +3318,12 @@ function Chat({
               style={branchIndent(depth)}
               onClick={() => pickChat(c.id)}>
               <Icon name={depth ? "corner-down-right" : "message-square"} size={14} />
+              {renaming === c.id ? renameField(c) : <>
               <span className="k-chat-rail__title">{conversationTitle(c)}</span>
               <ConversationStatus status={statusOf(c.id)} compact />
+              {offersRename && <RenameButton compact name={conversationTitle(c)} className="k-chat-rail__del" onRename={() => setRenaming(c.id)} />}
               {offersDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-rail__del" onDelete={(e) => deleteChat(c.id, e)} />}
+              </>}
             </div>
           ))}
         </div>
@@ -3283,7 +3403,7 @@ function Chat({
                 that hides it), so the rail's foot travels here with it. */}
             {!panel && <div className="k-chat-head__nav">
               {!railTarget && !listTarget && (
-                <ChatHistory convos={convos} activeId={activeId} onPick={pickChat} onDelete={offersDelete ? deleteChat : undefined} onOpen={loadServerHistory} loading={histLoading}
+                <ChatHistory convos={convos} activeId={activeId} onPick={pickChat} onDelete={offersDelete ? deleteChat : undefined} onRename={offersRename ? renameChat : undefined} onOpen={loadServerHistory} loading={histLoading}
                   statusOf={statusOf}
                   sheet={asPage} head={renderSlot(slots.history, chat)} />
               )}
@@ -3370,7 +3490,9 @@ function Chat({
         {/* The assistant's voice shows at the header's lower edge, over the thread, which stays where it is. */}
         <ChatPresence active={presenceActive} level={presenceLevel} drawnBack={personTalking} muted={sessionSpeaks && muted} />
         <div className="k-chat-scroll" ref={scrollRef} onScroll={onThreadScroll} hidden={!!panel}>
-          {empty ? (
+          {signInAsk ? (
+            <ChatSignIn ask={signInAsk} onStart={signIn.start} onCancel={signIn.cancel} />
+          ) : empty ? (
             <div className="k-chat-start">
               {slots.start != null ? renderSlot(slots.start, chat) : <DefaultStart />}
             </div>
@@ -3379,7 +3501,8 @@ function Chat({
               renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards} renderCallCard={renderOwnCallCard}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
-              monitors={monitorHandle} notes={notesWithSubagent}
+              monitors={monitorHandle} notes={notesWithSubagent} shell={shell}
+              onAnswerForm={offersForms ? answerForm : undefined} formAsked={formAsked}
               subagents={subagentHandle} review={memoryReview}
               rows={rowsShown}
               onFork={canFork ? fork : undefined} onEdit={canRewind ? startEdit : undefined} onRetry={canRewind ? retry : undefined}
@@ -3394,7 +3517,7 @@ function Chat({
           )}
         </div>
 
-        <div className="k-chat-composer" hidden={!!panel}>
+        <div className="k-chat-composer" hidden={!!panel || !!signInAsk}>
           {!assistantUsable && (
             <div className="k-chat-composer__downhint" role="status">
               <Icon name="triangle-alert" size={14} />
@@ -3415,7 +3538,8 @@ function Chat({
               onKeep={keepChange} onUndo={undoChange} open={changesOpen} onOpenChange={onDockOpenChange} at={changesAt}
               pictures={dockPictures} todos={todoList} held={heldInbox} rules={dockRules}
               notice={chatMemory.notice} memory={dockMemory} knowledge={dockKnowledge}
-              watching={monitorsHere ? { monitors: monitorsHere, onStop: stopMonitor } : null} />
+              watching={monitorsHere ? { monitors: monitorsHere, onStop: stopMonitor } : null}
+              running={{ commands: agentWork.background, shell, subagents: subsHere.filter(subagentRuns), handle: subagentHandle }} forms={dockForms} />
           )}
           {editing && (
             <div className="k-chat-composer__edit" role="status">
@@ -3447,6 +3571,7 @@ function Chat({
                   : commandCatalog.length > 0
                     ? ["Message the assistant \u00b7 / for commands", "Message the assistant"]
                     : "Message the assistant"}
+                ghost={hintFor(input, commandCatalog)}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown} />
               <ChatCommandMenu
@@ -3477,13 +3602,13 @@ function Chat({
                 {assistantHost && (
                   <div className="k-chat-composer__opts">
                     <IconButton ref={optsRef} icon="sliders-horizontal" variant="ghost" size="sm"
-                      label={"Chat options" + ([thinkOn && "Thinking on", who !== "both-type" && WHO_TALKS.find(w => w.value === who).label]
+                      label={"Chat options" + ([thinks && "Thinking on", mayTalk && who !== "both-type" && WHO_TALKS.find(w => w.value === who).label]
                         .filter(Boolean).map((s, i) => (i ? ", " : ": ") + s).join(""))}
                       title="Chat options"
                       aria-haspopup="dialog" aria-expanded={optsOpen} onClick={() => setOptsOpen(o => !o)} />
                     <span className="k-chat-composer__dots" aria-hidden="true">
-                      {thinkOn && <i className="k-chat-composer__dot" />}
-                      {who !== "both-type" && <i className="k-chat-composer__dot" />}
+                      {thinks && <i className="k-chat-composer__dot" />}
+                      {mayTalk && who !== "both-type" && <i className="k-chat-composer__dot" />}
                     </span>
                   </div>
                 )}
@@ -3492,6 +3617,7 @@ function Chat({
                   <IconButton icon="shield-question" label="Rules here" title="Rules here" variant="ghost" size="sm"
                     aria-haspopup="dialog" aria-expanded={changesOpen && rulesAsked} onClick={openRules} />
                 )}
+                {mode && <SettingButton ref={modeRef} setting={mode} open={modeOpen} onClick={() => setModeOpen(o => !o)} />}
                 <span className="k-chat-composer__bar-spacer"></span>
                 {voiceSession.mine && <Pill size="sm" tone="accent" dot="live" className="k-chat-composer__handsfree">Hands-free</Pill>}
                 {voiceSession.mine && (
@@ -3569,36 +3695,56 @@ function Chat({
           <ChatImageForm open={imageForm.open} onClose={closeImageForm} anchorRef={composerRef} presets={imagePresets}
             initial={imageForm.job} prompt={imageForm.prompt} nonce={imageForm.nonce} running={runningPictures}
             onSubmit={submitImage} />
+          {mode && (
+            <ChatMenu open={modeOpen} setOpen={setModeOpen} anchorRef={modeRef} label={mode.name} align={asPage ? undefined : "start"} className="k-chat-menu--values">
+              <SettingChoices setting={mode} change={settingChange} onDone={() => setModeOpen(false)} />
+              <SettingFailed why={settingChange.failed} />
+            </ChatMenu>
+          )}
           <ChatMenu open={optsOpen} setOpen={setOptsOpen} anchorRef={optsRef} role="dialog" label="Chat options" align={asPage ? undefined : "start"}
             className="k-chat-menu--options">
-            <div className="k-chat-menu__row" title={thinkTip}>
+            {pagedSetting ? (
+              <>
+                <MenuBack title={pagedSetting.name} onBack={() => { clearRefusal(); setOptsPage(null); }} />
+                <SettingChoices setting={pagedSetting} change={settingChange} onDone={() => setOptsPage(null)} />
+              </>
+            ) : optsPage === CONTEXT_PAGE ? (
+              <>
+                <MenuBack title="Context" onBack={() => setOptsPage(null)} />
+                <ContextFigures usage={ctxUsage} cost={cost} />
+              </>
+            ) : <>
+            {others.map((s) => <SettingRow key={s.id} setting={s} change={settingChange} onOpen={() => { clearRefusal(); setOptsPage(s.id); }} />)}
+            {!named && <div className="k-chat-menu__row" title={thinkTip}>
               <Icon name="lightbulb" size={14} className="k-chat-menu__icon" />
               <span className="k-chat-menu__label">Thinking</span>
               <Toggle on={thinkOn} label="Thinking" onChange={toggleThinking} />
-            </div>
-            <div className="k-chat-menu__head" id="k-chat-who-talks">Who talks</div>
-            <div className="k-chat-menu__choice">
+            </div>}
+            {mayTalk && <div className="k-chat-menu__head" id="k-chat-who-talks">Who talks</div>}
+            {mayTalk && <div className="k-chat-menu__choice">
               <RadioGroup orientation="vertical" size="sm" label="Who talks" value={who} onChange={chooseWho}
                 options={WHO_TALKS.map((w) => ({
                   value: w.value, label: w.label,
                   disabled: (personTalks(w.value) && !voiceSession.offered) || (assistantTalks(w.value) && !canReadAloud),
                   title: speakBlocked && assistantTalks(w.value) ? "This browser will not play audio on this page." : undefined,
                 }))} />
-            </div>
+            </div>}
             {/* Compacting is offered here, beside how full the conversation is, whenever there is a
                 conversation to compact; a reply that reported no usage leaves the measure out. */}
-            {(ctxUsage || compactHere) && (
+            {(ctxUsage || compactHere || cost) && (
               <>
-                <div className="k-chat-menu__sep" role="separator" />
+                {(!named || others.length > 0 || mayTalk) && <div className="k-chat-menu__sep" role="separator" />}
                 <div className={"k-chat-menu__row" + (ctxUsage && ctxUsage.warn ? " k-chat-menu__row--ctxwarn" : "")}>
                   {(() => {
                     const mark = ctxUsage
                       ? <ContextRing pct={ctxUsage.pct} />
                       : <Icon name="rotate-ccw" size={14} className="k-chat-menu__icon" />;
                     const words = ctxUsage ? `Context ${ctxUsage.pct}% used` : "Context";
-                    return openContext
+                    // An assistant that lists what fills the window has a page for it; the figures of any other open here.
+                    const open = openContext || (typeof hostClient?.context !== "function" && (ctxUsage || cost) ? () => setOptsPage(CONTEXT_PAGE) : null);
+                    return open
                       ? (
-                        <button type="button" className="k-chat-menu__open" onClick={() => { setOptsOpen(false); openContext(); }}>
+                        <button type="button" className="k-chat-menu__open" onClick={() => { if (openContext) setOptsOpen(false); open(); }}>
                           {mark}
                           <span className="k-chat-menu__label">{words}</span>
                           <Icon name="chevron-right" size={14} className="k-chat-menu__icon" />
@@ -3606,14 +3752,16 @@ function Chat({
                       )
                       : <>{mark}<span className="k-chat-menu__label">{words}</span></>;
                   })()}
-                  <Button variant="outline" size="xs" busy={optsCompact.compacting} disabled={!compactHere}
+                  {offersCompact && <Button variant="outline" size="xs" busy={optsCompact.compacting} disabled={!compactHere}
                     onClick={optsCompact.run}>
                     Compact
-                  </Button>
+                  </Button>}
                 </div>
                 {optsCompact.note && <div className="k-chat-menu__note">{optsCompact.note}</div>}
               </>
             )}
+            </>}
+            <SettingFailed why={settingChange.failed} />
           </ChatMenu>
         </div>
       </div>

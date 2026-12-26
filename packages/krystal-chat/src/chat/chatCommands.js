@@ -66,6 +66,9 @@ function usageOf(command) {
 //   "/think "   → that command's values, as runnable entries (`/think on`, `/think off`)
 //   "/think o"  → those values narrowed
 //
+// A command that takes words of the person's own (`hint`) completes to itself and a space, and then shows no list: the
+// composer says what the words are for until there are some, and Enter runs it with them or without.
+//
 // Empty means no match, and the composer closes rather than showing an empty box: a slash that
 // matches nothing is a message, and a popover hanging over it would say otherwise.
 /**
@@ -86,11 +89,12 @@ function suggestFor(text, catalog) {
       .map(c => ({
         key: c.name,
         command: c,
-        insert: "/" + c.name + (valuesOf(c) ? " " : ""),
+        insert: "/" + c.name + (valuesOf(c) || c.hint ? " " : ""),
         // A command taking a value is not runnable until it has one offered; accepting it opens the
         // value stage instead of sending, which is what makes Tab and Enter feel the same here.
-        runnable: !valuesOf(c),
+        runnable: !valuesOf(c) && !c.hint,
         label: usageOf(c),
+        ...(c.hint ? { hint: c.hint } : {}),
         detail: c.description,
       }));
   }
@@ -136,9 +140,22 @@ function resolveCommand(text, catalog) {
   if (parsed.argument && values && !values.some(v => v.toLowerCase() === parsed.argument.toLowerCase())) {
     return null;
   }
-  if (parsed.argument && !values) return null;
+  if (parsed.argument && !values && !command.hint) return null;
 
   return { command, argument: parsed.argument };
 }
 
-export { parseCommandLine, resolveCommand, suggestFor, usageOf, valuesOf };
+/**
+ * What the words after a command are for, while there are none: the hint of a line that is a command and a space.
+ * @param {string} text
+ * @param {import("./types.js").CommandInfo[]} catalog
+ * @returns {string | null}
+ */
+function hintFor(text, catalog) {
+  const parsed = parseCommandLine(text);
+  if (!parsed || !parsed.complete || parsed.argument || !Array.isArray(catalog)) return null;
+  const command = catalog.find(c => c.name.toLowerCase() === parsed.verb.toLowerCase());
+  return (command && command.hint) || null;
+}
+
+export { hintFor, parseCommandLine, resolveCommand, suggestFor, usageOf, valuesOf };

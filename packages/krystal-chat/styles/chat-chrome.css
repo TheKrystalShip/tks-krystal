@@ -741,4 +741,150 @@
   text-align: left;
   cursor: pointer;
 }
+
+/* ---- the settings an agent names ---- */
+.k-chat-menu--values {
+  width: 270px;
+}
+
+.k-chat-menu__back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 4px;
+}
+
+.k-chat-menu__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+
+.k-chat-menu__at {
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--fg-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-chat-menu__search {
+  padding: 4px 4px 6px;
+}
+
+.k-chat-menu__values {
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+}
+
+.k-chat-menu__value.k-btn .k-btn__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.k-chat-menu__value .k-chat-menu__label {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.k-chat-menu__value.k-btn.k-is-chosen {
+  background: var(--krystal-teal-dim);
+  color: var(--fg-1);
+}
+
+.k-chat-menu__refused {
+  margin: 4px -4px -4px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--warning-fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.k-chat-menu__figures {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 8px;
+}
+
+.k-chat-menu__share {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+
+.k-chat-menu__share b {
+  color: var(--fg-1);
+  font-size: 22px;
+}
+
+.k-chat-menu__figure {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+
+.k-chat-menu__figure > :last-child {
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+}
+
+/* ---- an agent that wants the person signed in ---- */
+.k-chat-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100%;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.k-chat-signin__tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  background: var(--krystal-teal-dim);
+  color: var(--krystal-teal);
+}
+
+.k-chat-signin__title {
+  margin: 0;
+  color: var(--fg-1);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.k-chat-signin__about,
+.k-chat-signin__failed {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: 13px;
+}
+
+.k-chat-signin__failed {
+  color: var(--danger-fg);
+}
+
+.k-chat-signin__ways {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 260px;
+  max-width: 100%;
+}
 }

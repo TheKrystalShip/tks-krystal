@@ -20,6 +20,7 @@ export {};
  * not measure is absent.
  * @property {number} [contextWindow] tokens the window holds
  * @property {number} [usedTokens] tokens the conversation occupies in it
+ * @property {{ amount: number, currency: string }} [cost] what the conversation cost so far, in an ISO 4217 currency; absent where the agent does not say
  */
 
 /** @typedef {{ type: "turn.admitted", seq?: number, turnId: string, conversationId: string, queuedBehind?: string, ahead?: number, unattended?: boolean, source?: TurnSource }} TurnAdmittedFrame `unattended` marks a turn nobody started, such as a monitor's wake, which `source` names. It stays unattended until it ends. */
@@ -53,8 +54,89 @@ export {};
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
 /** @typedef {{ type: "plan.updated", seq?: number, todos: TodoItem[] }} PlanUpdatedFrame The whole todo list of an agent that tells it beside its calls, in place of the one before; empty clears it. */
+/** @typedef {{ type: "plan.page", seq?: number, planId: string, text?: string | null }} PlanPageFrame A plan written as a page of Markdown, in place of the one of that id; without text it goes. */
+/** @typedef {{ type: "picture.shown", seq?: number, picture: AttachmentInfo }} PictureShownFrame A picture the agent put in its answer, after what it had written by then. */
+/** @typedef {{ type: "form.asked", seq?: number, conversationId?: string, turnId?: string, request: FormRequest }} FormAskedFrame */
+/** @typedef {{ type: "form.replied", seq?: number, conversationId?: string, turnId?: string, requestId: string, action: "opened" | "accept" | "decline" | "done" | "cancel", content?: Record<string, any> }} FormRepliedFrame `opened` is a page the person went to, `done` what they did there, and `cancel` a form withdrawn. */
+/** @typedef {{ type: "shell.updated", seq?: number, conversationId: string, commands: ShellCommand[] }} ShellUpdatedEvent */
+/** @typedef {{ type: "conversation.settings", seq?: number, conversationId: string, settings: AgentSetting[] }} ConversationSettingsEvent */
+/** @typedef {{ type: "agent.word", seq?: number, conversationId: string, severity: "info" | "warning" | "error", title: string, description?: string | null }} AgentWordEvent */
+
+/**
+ * What an agent asks of the person in the middle of its work: fields to fill in, or a page to open.
+ * @typedef {object} FormRequest
+ * @property {string} requestId
+ * @property {string} message what it is for
+ * @property {FormField[]} [fields] in the order they are shown
+ * @property {string} [url] a page to open, in place of fields
+ */
+
+/**
+ * @typedef {object} FormField
+ * @property {string} name what its value is sent under
+ * @property {"text" | "number" | "one" | "several" | "yesno" | "day" | "moment"} kind
+ * @property {string} label
+ * @property {string} [description]
+ * @property {boolean} [optional] it may stay empty
+ * @property {string | number | boolean | string[]} [value] what the agent suggests
+ * @property {{ value: string, label: string, description?: string }[]} [options] of `one` and `several`
+ * @property {number} [min] of a number its value, of words their length, of `several` how many
+ * @property {number} [max]
+ * @property {boolean} [whole] a number without a fraction
+ * @property {"email" | "uri"} [format] of words
+ */
+
+/** @typedef {{ action: "accept" | "decline", content?: Record<string, string | number | boolean | string[]> }} FormAnswer */
+
+/**
+ * A plan written as a page.
+ * @typedef {object} PlanPage
+ * @property {string} planId
+ * @property {string} text Markdown
+ */
+
+/**
+ * A command an agent runs in a conversation.
+ * @typedef {object} ShellCommand
+ * @property {string} id
+ * @property {string} command as the agent wrote it
+ * @property {string} [turnId]
+ * @property {string} [callId] the call that started it
+ * @property {boolean} [background] it goes on after its call was answered
+ * @property {string} [startedAt] absent when it is not known, on one that began before the page did
+ * @property {string} [endedAt] absent while it runs
+ * @property {"exited" | "stopped" | "stopped-by-person" | "timed-out" | "too-much-output"} [end]
+ * @property {number} [exitCode]
+ * @property {boolean} [stoppable] false on one the agent does not stop alone
+ */
+
+/** @typedef {{ text: string, skipped?: number, next: number, running: boolean }} ShellOutput What a command printed from a point on; `skipped` lines before `text` are left out, and `next` is where the next part begins. */
+
+/**
+ * What the chat may do with a conversation's commands.
+ * @typedef {object} ShellHandle
+ * @property {ShellCommand[]} commands as they now stand, with those that ended while this page watched
+ * @property {(command: ShellCommand, after: number) => Promise<ShellOutput>} output
+ * @property {(command: ShellCommand) => Promise<unknown>} [onStop] ends one alone; absent where none may be stopped
+ */
+
+/**
+ * A setting an agent names for a conversation.
+ * @typedef {object} AgentSetting
+ * @property {string} id
+ * @property {string} name
+ * @property {string} [description]
+ * @property {string} [category] `mode` (how the agent works, which stands on the composer), `model`, `thought_level`, or the agent's own
+ * @property {"select" | "boolean"} type
+ * @property {string | boolean} value
+ * @property {{ value: string, name: string, description?: string, group?: string }[]} [options] of a `select`
+ */
+
+/** @typedef {{ id: string, name: string, description?: string, command?: string }} SignInMethod `command` is what the person runs in a terminal, for a way that is only there. */
+/** @typedef {{ name: string, methods: SignInMethod[], page?: { url: string, open: () => void } }} SignInAsk `page` is what the way under way asks the person to open; `open` says it was. */
+
 /** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
-/** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame One that names a call still running says it again, as it now stands. */
+/** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string, printed?: boolean }} ToolStartedFrame One that names a call still running says it again, as it now stands. `printed` marks a call whose result is what a command printed. */
 /** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
 /** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean, allowedHere?: boolean, hook?: HookAnswer }} ToolResultFrame `hook` is what stopped a call that never ran; `allowedHere` marks a call the conversation's own rules let run without asking. */
 /** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
@@ -90,7 +172,7 @@ export {};
 /** @typedef {{ type: "input.held", seq?: number, inputId: string, delivery: "steer" | "queue", conversationId: string, turnId: string }} InputHeldFrame The only frame of a message the conversation's inbox holds: for the running turn `turnId`, or a turn of its own after it. */
 /** @typedef {{ type: "input.delivered", seq?: number, inputId: string, text: string, messageId?: string }} InputDeliveredFrame A message the person steered into the running turn reached it, before its next model call. */
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one. */
-/** @typedef {{ kind: "working" | "asks" | "waiting" | "new" | "bad" | "done" | "partial", words: string }} ConversationStatus What a conversation is doing, as a list of them says it; `partial` is a sub-agent a limit ended before its work was done. */
+/** @typedef {{ kind: "working" | "asks" | "form" | "waiting" | "new" | "bad" | "done" | "partial", words: string }} ConversationStatus What a conversation is doing, as a list of them says it; `partial` is a sub-agent a limit ended before its work was done. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
 /** @typedef {{ text: string, messageId?: string, inputId?: string, replyAt?: number }} SteerNote A message the person steered into a turn, drawn as theirs within the answer it reached; `replyAt` is how much of the reply stood before it, when it reached the turn as the reply was written. */
 /** @typedef {{ type: "turn.gated", seq?: number, gate: "todo", open: string[] }} TurnGatedFrame A stop gate sent the reply back and the turn goes on; `open` is the todo items still open. */
@@ -104,7 +186,7 @@ export {};
 /**
  * Every frame a turn stream delivers to `onEvent`.
  * @typedef {TurnAdmittedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
- *   | StepEndedFrame | PlanUpdatedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
+ *   | StepEndedFrame | PlanUpdatedFrame | PlanPageFrame | PictureShownFrame | FormAskedFrame | FormRepliedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
  *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | MemoryUsedFrame | PastFoundFrame
@@ -201,6 +283,7 @@ export {};
  * @property {number} checks how many times a poll called its tool
  * @property {MonitorCheck} [lastCheck]
  * @property {MonitorRun[]} runs its latest wakes, ends and failed reads, oldest first
+ * @property {boolean} [stoppable] false on one that is not stopped alone
  */
 /**
  * What the chat may do with the monitors its answers drew: read a monitor as it stands now, and stop it.
@@ -329,7 +412,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventCommands | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventMonitors | EventSubagents | EventConfirmationPending
+ * @typedef {(HelloFrame | EventCommands | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | FormAskedFrame | FormRepliedFrame | ShellUpdatedEvent | ConversationSettingsEvent | AgentWordEvent | EventMonitors | EventSubagents | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame)} EventFrame
  */
 
@@ -372,6 +455,8 @@ export {};
  * A stored tool call inside a turn record.
  * @typedef {object} StoredToolCall
  * @property {string} tool
+ * @property {string | number} [callId] the call's id, as its frames carried it
+ * @property {boolean} [printed] its result is what a command printed
  * @property {string} [title] the call as a person reads it, filled from its arguments
  * @property {string} [class] the tool's class: read, search, fetch, write or reversible
  * @property {string} [label]
@@ -483,6 +568,9 @@ export {};
  * @property {AttachmentInfo[]} [attachments]
  * @property {StoredToolCall[]} [tools]
  * @property {TodoItem[]} [todos] the todo list an agent told beside its calls, as the turn left it
+ * @property {PlanPage} [plan] the plan the agent wrote as a page
+ * @property {(AttachmentInfo & { replyAt?: number })[]} [shown] the pictures the agent put in its answer
+ * @property {(FormRequest & { state: string, content?: Record<string, any>, repliedAt?: number })[]} [forms] what the agent asked the person to fill in or to open, and how each ended
  * @property {Usage} [usage]
  * @property {"ok" | "error" | "capHit" | "cancelled" | "empty" | "interrupted" | "unfinished"} [outcome]
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
@@ -502,6 +590,7 @@ export {};
  * One entry of a conversation's history: a turn, a checkpoint, or a notice the harness tells the person.
  * @typedef {object} HistoryEntry
  * @property {"turn" | "checkpoint" | "notice" | "review" | "rule"} [kind]
+ * @property {{ severity: "info" | "warning" | "error", title: string, description?: string | null }} [word] what the agent said beside its answers, on a notice of its own
  * @property {{ permission: string, title?: string, allowed: boolean }} [rule] the rule the person allowed or took back, on a rule; `createdAt` is when
  * @property {string} [notice] the line told, on a notice
  * @property {{ remembered: ReviewedLine[], forgotten: ReviewedLine[] }} [review] what a memory review of the conversation wrote, on a review
@@ -1051,6 +1140,7 @@ export {};
  * @property {string} name
  * @property {string} description
  * @property {boolean} [mutates]
+ * @property {string} [hint] what the words after the command are for, for one that takes the person's own
  * @property {{ name: string, description?: string, required?: boolean, values?: string[] | null }[]} [options]
  */
 
@@ -1172,6 +1262,8 @@ export {};
  * @property {string} [cls] the tool's class: read, search, fetch, write or reversible
  * @property {{ name: string, file: string | null }} [skill] the skill a `use_skill` call loaded, and the file of it
  * @property {"pending" | "done" | "failed" | "refused"} state
+ * @property {string} [callId] a stored call's own id, where the row's is another
+ * @property {boolean} [printed] its result is what a command printed
  * @property {string} [summary] the text the model read
  * @property {any} [card] the call's structured result as the tool returned it, when the tool has a structured source
  * @property {string} [outcome] the tool's one line on what came of the call
@@ -1342,6 +1434,14 @@ export {};
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
  * @property {TodoItem[]} [todos] the todo list an agent told beside its calls, whole; empty when it was cleared
+ * @property {(AttachmentInfo & { replyAt?: number })[]} [shown] the pictures the agent put in its answer, each after `replyAt` characters of it
+ * @property {PlanPage} [plan] the plan the agent wrote as a page
+ * @property {FormField[]} [fields] on a `form`, what is asked for
+ * @property {string} [url] on a `form`, the page to open
+ * @property {Record<string, any>} [given] on a `form`, what the person answered, by field name
+ * @property {"info" | "warning" | "error"} [severity] on a `word`, how much it weighs
+ * @property {string} [description] on a `word`, the rest of it
+ * @property {string} [icon] on a `setting`, its icon
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back
@@ -1679,8 +1779,16 @@ export {};
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
  * @property {(id: string) => Promise<null>} [deleteConversation] a client without it offers no Delete
+ * @property {(id: string, title: string) => Promise<any>} [renameConversation] names a conversation; a client without it offers no Rename
+ * @property {(id: string, opts?: CallOptions) => Promise<ShellCommand[]>} [conversationShell] the commands that run in a conversation and those of its background that ended lately; a client without it shows no command at work
+ * @property {(id: string, commandId: string, after: number, opts?: CallOptions) => Promise<ShellOutput>} [shellOutput] what one printed from a point on
+ * @property {(id: string, commandId: string) => Promise<any>} [stopShell] ends one alone; refused 404 when it already ended
+ * @property {(id: string) => Promise<AgentSetting[]>} [settings] the settings the agent names for a conversation, `""` for one not begun; a client with it has them stand in place of Thinking
+ * @property {(id: string, settingId: string, value: string | boolean) => Promise<AgentSetting[]>} [setSetting] changes one, answered with the whole list
+ * @property {(id: string, requestId: string, answer: FormAnswer) => Promise<any>} [answerForm] answers a form the agent asks for; a page is accepted as it is opened
+ * @property {{ asked: () => SignInAsk | null, subscribe: (listener: () => void) => () => void, start: (methodId: string) => Promise<unknown>, cancel: () => void }} [signIn] an agent that signs the person in itself: whether it asks, and doing so
  * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a fork of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Fork
- * @property {(id: string) => Promise<CompactResult>} compact
+ * @property {(id: string) => Promise<CompactResult>} [compact] a client without it offers no Compact
  * @property {(id: string, opts?: RequestOptions) => Promise<import("./contextView.js").ContextReport>} context what the conversation's context window holds, line by line
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
  * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} [changeInput] switches a held message between steering the running turn and waiting for a turn of its own; a client without it offers no Send now
@@ -1765,7 +1873,8 @@ export {};
  * @property {CommandInfo} command
  * @property {string} [value] the value a second-stage entry carries
  * @property {string} insert what accepting it puts in the composer
- * @property {boolean} runnable false opens the value stage instead of sending
+ * @property {boolean} runnable false opens the value stage, or waits for the person's words, instead of sending
+ * @property {string} [hint] what the words after the command are for
  * @property {string} label how the command is typed
  * @property {string} [detail]
  */

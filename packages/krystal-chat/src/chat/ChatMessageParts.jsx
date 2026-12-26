@@ -363,6 +363,9 @@ function ChatEvent({ msg }) {
       return <ChatEventRow icon="history" at={at}>Earlier messages summarized</ChatEventRow>;
     case "notice":
       return <ChatEventRow icon="clock" at={at}>{msg.label}</ChatEventRow>;
+    // A setting the agent names, where it now stands.
+    case "setting":
+      return <ChatEventRow icon={msg.icon} at={at}>{msg.label}</ChatEventRow>;
     case "rule":
       return (
         <ChatEventRow icon={msg.allowed ? "shield-check" : "shield-off"} tone={msg.allowed ? "accent" : undefined} at={at}>
