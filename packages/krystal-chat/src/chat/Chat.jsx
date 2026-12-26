@@ -2502,7 +2502,7 @@ function Chat({
         setRuleFailed(prev => ({ ...prev, [permission]: "Not changed" + (why ? ": " + why : "") }));
       });
   };
-  const rulesHere = activeId && offersRules ? rulesBy[activeId] || null : null;
+  const rulesHere = activeId && offersRules && rulesBy[activeId]?.length ? rulesBy[activeId] : null;
   const dockRules = rulesHere ? { rules: rulesHere, onSet: setRule, failed: ruleFailed, asked: rulesAsked } : undefined;
 
   // Send the person's answers to the questions just asked, as the next turn of the conversation.

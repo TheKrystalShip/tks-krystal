@@ -1,5 +1,10 @@
 # Changelog
 
+## [30.16.1]
+
+### Fixed
+- A conversation whose agent has no rules shows no "Rules here". Every site's conversations have some, so nothing changes there.
+
 ## [30.16.0]
 
 **Nothing changes on a site.** It is for a chat whose client is not the assistant's own.

@@ -46,6 +46,14 @@ const draw = (c) => {
 };
 
 describe("a conversation's own rules", () => {
+  it("are not offered where the agent has none", async () => {
+    const { c } = client([]);
+    draw(c);
+    await waitFor(() => expect(c.conversationRules).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Rules here" })).toBeNull();
+  });
+
   it("lists the rules in the drawer the Rules here button opens, and a switch allows one", async () => {
     const { c } = client(RULES);
     draw(c);

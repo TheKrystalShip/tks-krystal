@@ -1685,7 +1685,7 @@ export {};
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
  * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} [changeInput] switches a held message between steering the running turn and waiting for a turn of its own; a client without it offers no Send now
  * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is
- * @property {(id: string, opts?: CallOptions) => Promise<ConversationRule[]>} [conversationRules] a conversation's own rules, in the product's order with `*` last; a client without it offers no Rules here
+ * @property {(id: string, opts?: CallOptions) => Promise<ConversationRule[]>} [conversationRules] a conversation's own rules, in the product's order with `*` last; a client without it, and a conversation with none, offers no Rules here
  * @property {(id: string, permission: string, allowed: boolean) => Promise<ConversationRule[]>} [setConversationRule] allows one of a conversation's rules or takes it back, answered with the whole list
  * @property {(opts?: CallOptions) => Promise<MonitorInfo[]>} [monitors] every standing monitor of the person's, soonest first, then those ended in the last day; a client without the monitor calls offers no monitors
  * @property {(conversationId: string, opts?: CallOptions) => Promise<MonitorInfo[]>} [conversationMonitors] a conversation's monitors, ended ones included, oldest first
