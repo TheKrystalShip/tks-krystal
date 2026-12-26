@@ -26,14 +26,17 @@ function todosOf(result) {
 }
 
 /**
- * The conversation's list: the newest one any `todowrite` call left, or null when there is none or
- * the newest was cleared.
+ * The conversation's list: the newest one an answer was told of (`plan.updated`) or any `todowrite` call left, or null
+ * when there is none or the newest was cleared.
  * @param {import("./types.js").Message[]} messages
  * @returns {import("./types.js").TodoItem[] | null}
  */
 function currentTodos(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
-    const tools = messages[i].role === "assistant" ? messages[i].tools : null;
+    if (messages[i].role !== "assistant") continue;
+    const told = messages[i].todos;
+    if (told) return told.length ? told : null;
+    const tools = messages[i].tools;
     if (!tools) continue;
     for (let k = tools.length - 1; k >= 0; k--) {
       const todos = tools[k].todos;

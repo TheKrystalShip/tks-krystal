@@ -718,6 +718,9 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
       }
       break;
     }
+    case "plan.updated":
+      msgs[lastIdx] = { ...bubble, todos: todosOf(ev) || [] };
+      break;
     case "tool.progress": {
       // A long-running tool narrates its own sub-steps before its result lands. A step is keyed by
       // `key` when the frame carries one, else by the call and the words, since a frame names no step
@@ -1126,6 +1129,7 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
       { ...tl, result: tl.card || tl.result, allowedHere: !!(tl.permission && tl.permission.reply === "here"),
         hook: tl.hook }));
     if (tools.length) bubble.tools = tools;
+    if (t.todos) bubble.todos = todosOf(t) || [];
     const pictures = used
       .map((tl, ti) => (tl.tool === GENERATE_IMAGE ? pictureOfStoredCall(tl, "h" + ei + "_" + ti) : null))
       .filter(Boolean);

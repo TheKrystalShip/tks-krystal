@@ -35,6 +35,13 @@ describe("the todo list, read from the wire", () => {
     expect(currentTodos(run([]))).toBeNull();
   });
 
+  it("is what the agent told beside its calls, live and stored, and gone when that is empty", () => {
+    const told = run([{ type: "plan.updated", todos: working }, { type: "text.delta", text: "Done." }]);
+    expect(currentTodos(told)).toEqual(working);
+    expect(currentTodos(scaffoldHistory([{ kind: "turn", turn: { prompt: "go", final: "Done.", tools: [], todos: working } }]))).toEqual(working);
+    expect(currentTodos(run([{ type: "plan.updated", todos: [] }], [...told, { role: "user", content: "more" }, { role: "assistant", content: "" }]))).toBeNull();
+  });
+
   it("skips a call that failed and reads a status it does not know as pending", () => {
     const failed = [
       { type: "tool.started", callId: 3, tool: "todowrite" },

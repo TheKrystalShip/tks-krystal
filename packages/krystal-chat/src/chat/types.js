@@ -52,6 +52,7 @@ export {};
 /** @typedef {{ type: "audio.delta", seq?: number, mime: string, data: string }} AudioDeltaFrame */
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
+/** @typedef {{ type: "plan.updated", seq?: number, todos: TodoItem[] }} PlanUpdatedFrame The whole todo list of an agent that tells it beside its calls, in place of the one before; empty clears it. */
 /** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
 /** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame One that names a call still running says it again, as it now stands. */
 /** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
@@ -103,7 +104,7 @@ export {};
 /**
  * Every frame a turn stream delivers to `onEvent`.
  * @typedef {TurnAdmittedFrame | TextDeltaFrame | TextResetFrame | AudioDeltaFrame | ThinkingDeltaFrame | ContextCompactingFrame
- *   | StepEndedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
+ *   | StepEndedFrame | PlanUpdatedFrame | ToolStartedFrame | ToolProgressFrame | ToolResultFrame | ToolConfirmationFrame | QuestionFrame
  *   | PermissionAskedFrame | PermissionRepliedFrame | LogGapFrame
  *   | ImageQueuedFrame | ImageProgressFrame | ImageReadyFrame | ImageFailedFrame | ImageDecidedFrame
  *   | TurnErrorFrame | TurnFinalFrame | CommandProposedFrame | MemoryUsedFrame | PastFoundFrame
@@ -309,6 +310,7 @@ export {};
  */
 /** @typedef {{ type: "turn.ended", seq?: number, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean, notifyAfter?: string }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`; `notifyAfter` is when its notification is held until, for the person's quiet hours. */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback" | "reviewed" | "rewound", branchedFrom?: BranchedFrom }} EventConversation */
+/** @typedef {{ type: "commands.updated" }} EventCommands What `commands()` answers changed. */
 /** @typedef {{ type: "conversation.switches", seq?: number, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "conversation.rules", seq?: number, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
 /**
@@ -327,7 +329,7 @@ export {};
 /**
  * Every frame `GET /events` delivers, plus the turn frames of an assistant whose stream carries one
  * conversation's turn.
- * @typedef {(HelloFrame | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventMonitors | EventSubagents | EventConfirmationPending
+ * @typedef {(HelloFrame | EventCommands | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | EventMonitors | EventSubagents | EventConfirmationPending
  *   | EventConfirmationRunning | EventConfirmationResolved | LogGapFrame | Frame)} EventFrame
  */
 
@@ -480,6 +482,7 @@ export {};
  * @property {string} [thinking]
  * @property {AttachmentInfo[]} [attachments]
  * @property {StoredToolCall[]} [tools]
+ * @property {TodoItem[]} [todos] the todo list an agent told beside its calls, as the turn left it
  * @property {Usage} [usage]
  * @property {"ok" | "error" | "capHit" | "cancelled" | "empty" | "interrupted" | "unfinished"} [outcome]
  * @property {{ text: string, messageId?: string, at?: string, after?: number, replyAt?: number }[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
@@ -1338,6 +1341,7 @@ export {};
  * @property {boolean} [voiceLine] an assistant line a voice session that does not speak shows as text; this surface's own, kept when the conversation is read again
  * @property {string} [thinking] the reasoning the assistant streamed ahead of its answer
  * @property {(ToolRow & Partial<ToolInfo>)[]} [tools] an answer's tool rows; `commandTools` lists the assistant's tools here
+ * @property {TodoItem[]} [todos] the todo list an agent told beside its calls, whole; empty when it was cleared
  * @property {StepRow[]} [steps] the progress steps of a stepping tool, checked off as they finish
  * @property {SteerNote[]} [steers] the messages the person steered into the turn while it ran, in the order they reached it
  * @property {GateNote[]} [gates] the times a stop gate sent the answer's reply back

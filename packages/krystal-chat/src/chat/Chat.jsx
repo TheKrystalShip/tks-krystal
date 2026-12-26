@@ -591,6 +591,7 @@ function Chat({
   // leaves the catalog empty, which turns the whole surface off rather than offering something that
   // would fail: a slash then just starts a message.
   const [commandCatalog, setCommandCatalog] = React.useState([]);
+  const [commandsAsked, setCommandsAsked] = React.useState(0);
   React.useEffect(() => {
     if (!assistantHost || !assistantUsable || !assistantAuthed) { setCommandCatalog([]); return; }
     let live = true;
@@ -599,7 +600,7 @@ function Chat({
       .catch(() => { if (live) setCommandCatalog([]); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
-  }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
+  }, [assistantHost && assistantHost.id, assistantUsable, assistantAuthed, commandsAsked]);
 
   const scrollRef = React.useRef(null);
   const abortRef  = React.useRef(null);
@@ -955,6 +956,7 @@ function Chat({
   }, [profile]);
 
   const applyAssistantEvent = React.useCallback((evt) => {
+    if (evt.type === "commands.updated") { setCommandsAsked(n => n + 1); return; }
     const id = evt.conversationId;
 
     // ---- the person's hands-free session opened, ended, or heard something, on any surface ----
@@ -2282,6 +2284,9 @@ function Chat({
       if (taRef.current) taRef.current.focus();
       return;
     }
+
+    // A command that says nothing here is answered by what it did, such as a turn of its own.
+    if (!result.message) return;
 
     // What any other command answered. Compacting is the one that summarizes the conversation, so it
     // is the one that reads as that event; the rest are the command's own words.

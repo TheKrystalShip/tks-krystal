@@ -1,5 +1,16 @@
 # Changelog
 
+## [30.16.0]
+
+**Nothing changes on a site.** It is for a chat whose client is not the assistant's own.
+
+### Added
+- **An agent may tell its todo list beside its calls** (`plan.updated`, and `todos` on a stored turn). The drawer shows it as it shows the assistant's own.
+- **The commands may change while the chat is open:** the event `commands.updated` has the chat ask for them again.
+
+### Fixed
+- A command that is answered with no words adds no empty answer.
+
 ## [30.15.0]
 
 **Nothing changes on a site.** It is for a chat outside an app frame, or whose client is not the assistant's own.
