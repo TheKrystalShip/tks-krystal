@@ -1,5 +1,17 @@
 # Changelog
 
+## [30.15.0]
+
+**Nothing changes on a site.** It is for a chat outside an app frame, or whose client is not the assistant's own.
+
+### Added
+- **A client may leave out `deleteConversation` and `changeInput`:** the chat then offers no Delete and no Send now.
+- **A tool call may be told of again while it runs,** with its whole name and arguments. It stays one row.
+
+### Fixed
+- **On a page with no app frame the composer stays at the foot of the page,** and the header at its top. The chat was as tall as its text, and the page scrolled.
+- A stored answer with no words and no time no longer reads "Thinking".
+
 ## [30.14.0]
 
 **For a harness of 21.0.** With an older one nothing of this shows, and the chat works as before.

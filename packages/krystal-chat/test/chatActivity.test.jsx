@@ -24,6 +24,13 @@ const finished = {
 };
 
 describe("ChatActivity", () => {
+  it("does not think in a stored answer that ended without words, whether or not its time is known", () => {
+    const [, stored] = scaffoldHistory([{ kind: "turn", turn: { prompt: "stop it", final: "", tools: [{ tool: "stop", title: "Stop it", isError: true }] } }]);
+    render(<ChatActivity msg={stored} />);
+    expect(screen.queryByText("Thinking")).toBeNull();
+    expect(screen.getByRole("button", { expanded: false }).textContent).toContain("1 failed");
+  });
+
   it("folds a finished turn into the skill it followed, its calls by kind and what failed", () => {
     render(<ChatActivity msg={finished} />);
     const toggle = screen.getByRole("button", { expanded: false });

@@ -52,6 +52,15 @@ describe("Chat's inbox", () => {
     expect(c.cancelInput).toHaveBeenCalledWith("c1", "in1");
   });
 
+  it("offers no Send now and no Delete with a client that has no call for them", async () => {
+    draw(client([{ ...steer, delivery: "queue" }], { changeInput: undefined, deleteConversation: undefined }));
+
+    await screen.findByText("Waits for this answer");
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Cancel this message" }).length).toBeGreaterThan(0);
+  });
+
   it("has a message sent now wait for the answer instead", async () => {
     const c = client([steer]);
     draw(c);

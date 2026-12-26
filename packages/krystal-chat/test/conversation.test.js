@@ -25,6 +25,16 @@ describe("reduceTurnFrame", () => {
     expect(out[0].content).toBe("Proposed.");
   });
 
+  it("draws a call told of again while it runs as one row, as it now stands", () => {
+    const out = run([bubble()], [
+      { type: "tool.started", callId: "c1", tool: "Bash", title: "Terminal" },
+      { type: "tool.started", callId: "c1", tool: "Bash", title: "wc -l numbers.txt", arguments: { command: "wc -l numbers.txt" } },
+      { type: "tool.success", callId: "c1", tool: "Bash", text: "3" },
+    ]);
+    expect(out[0].tools).toHaveLength(1);
+    expect(out[0].tools[0]).toMatchObject({ label: "wc -l numbers.txt", state: "done", summary: "3" });
+  });
+
   it("changes nothing when the last entry is not an assistant bubble", () => {
     const messages = [{ role: "user", content: "hi" }];
     expect(reduceTurnFrame(messages, { type: "text.delta", text: "x" })).toBe(messages);

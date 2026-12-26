@@ -53,7 +53,7 @@ export {};
 /** @typedef {{ type: "thinking.delta", seq?: number, text: string }} ThinkingDeltaFrame */
 /** @typedef {{ type: "context.compacting", seq?: number, stage: "clearing" | "summarizing" }} ContextCompactingFrame */
 /** @typedef {{ type: "step.ended", seq?: number, usage: Usage }} StepEndedFrame */
-/** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame */
+/** @typedef {{ type: "tool.started", seq?: number, callId: string | number, tool: string, arguments?: any, title?: string, class?: string, label?: string }} ToolStartedFrame One that names a call still running says it again, as it now stands. */
 /** @typedef {{ type: "tool.progress", seq?: number, callId?: string | number, tool?: string, text: string, key?: string }} ToolProgressFrame */
 /** @typedef {{ type: "tool.success" | "tool.failed", seq?: number, callId: string | number, tool: string, text: string, outcome?: string, card?: any, durationMs?: number, refused?: boolean, allowedHere?: boolean, hook?: HookAnswer }} ToolResultFrame `hook` is what stopped a call that never ran; `allowedHere` marks a call the conversation's own rules let run without asking. */
 /** @typedef {{ handle: string, kind?: "proposal" | "change" | "edit", edits?: ChangeEdit[], verb: string, subject: string, target: string, summary: string, expiresAt: string, conversationId?: string }} Confirmation A change a tool made, as the harness describes it. */
@@ -1375,6 +1375,7 @@ export {};
  * @property {{ rating: "up" | "down", note: string | null } | null} [feedback] the person's rating of the answer, with an optional note; null when unrated
  * @property {number} [startedAt] epoch ms the turn began
  * @property {number} [endedAt] epoch ms the turn ended; with `startedAt` it gives the duration the activity line shows
+ * @property {boolean} [recorded] on an answer of the history whose end carries no time: it has ended all the same
  * @property {boolean | string} [error] the turn ended in failure; on a proposal or a change, why the decision sent did not go through
  * @property {string} [errorText] the reason a failed turn states under its text
  * @property {number} [waiting] turns ahead of this one
@@ -1673,12 +1674,12 @@ export {};
  * @property {(input: ArrayBuffer | ArrayBufferView | { text?: string, language?: string, continues?: string, muted?: boolean }, opts?: CallOptions & { continues?: string, muted?: boolean }) => Promise<VoiceOutcome>} [utterance] what the person said, as 16 kHz mono signed 16-bit PCM or as text; answers what it became. `continues` names the utterance a recording or text carries on (`opts.continues` for a recording); `{ continues }` alone is a settle. `muted` (`opts.muted` for a recording) says it was heard while the session is muted by voice. An error with `envCode` `voice-closed` says the session is gone
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
- * @property {(id: string) => Promise<null>} deleteConversation
+ * @property {(id: string) => Promise<null>} [deleteConversation] a client without it offers no Delete
  * @property {(id: string, body: { conversationId?: string, throughRecordId?: number }) => Promise<ConversationInfo>} [branchConversation] starts a fork of a conversation that keeps its turns through `throughRecordId`; a client without it offers no Fork
  * @property {(id: string) => Promise<CompactResult>} compact
  * @property {(id: string, opts?: RequestOptions) => Promise<import("./contextView.js").ContextReport>} context what the conversation's context window holds, line by line
  * @property {(id: string, opts?: { signal?: AbortSignal }) => Promise<PendingInput[]>} inbox the messages a conversation's inbox holds, oldest first
- * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} changeInput switches a held message between steering the running turn and waiting for a turn of its own
+ * @property {(id: string, inputId: string, delivery: "steer" | "queue") => Promise<any>} [changeInput] switches a held message between steering the running turn and waiting for a turn of its own; a client without it offers no Send now
  * @property {(id: string, inputId: string) => Promise<any>} cancelInput cancels a held message; one already delivered is left as it is
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationRule[]>} [conversationRules] a conversation's own rules, in the product's order with `*` last; a client without it offers no Rules here
  * @property {(id: string, permission: string, allowed: boolean) => Promise<ConversationRule[]>} [setConversationRule] allows one of a conversation's rules or takes it back, answered with the whole list

@@ -703,6 +703,12 @@ function reduceTurnFrame(messages, ev, profile = NO_PROFILE) {
     case "tool.started": {
       // A question is drawn as a question, not as a tool row.
       if (ev.tool === ASK_QUESTION) break;
+      // A call told of again while it runs is the same row: its name or its arguments were not whole before.
+      const told = (bubble.tools || []).find(t => t.id === ev.callId && t.state === "pending");
+      if (told) {
+        msgs[lastIdx] = { ...bubble, tools: bubble.tools.map(t => (t === told ? { ...toolRow(ev.callId, ev), startedAt: told.startedAt } : t)) };
+        break;
+      }
       const startTools = (bubble.tools || []).concat({ ...toolRow(ev.callId, ev), startedAt: Date.now() });
       msgs[lastIdx] = { ...withoutCompacting(bubble), tools: startTools };
       // A call that draws a picture is a picture from the moment it begins, with the job it asked for.
@@ -1070,6 +1076,8 @@ function scaffoldHistory(entries, profile = NO_PROFILE, branching = {}) {
     // being written.
     const started = Date.parse(e.startedAt);
     if (started && bubble.ts) { bubble.startedAt = started; bubble.endedAt = bubble.ts; }
+    // A turn of the history has ended, also where nothing says when.
+    else bubble.recorded = true;
     // The turn's durable id and the verdict already on it. History is the bulk of any corpus, so
     // without these a replayed answer could never be rated — only the newest one could.
     const recorded = e.recordId || e.turnId;

@@ -26,11 +26,13 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* A chat that is a page inside an AppShell: it fills the main column, edge to edge, and the column's
-   own scroll never moves — the thread scrolls inside it. */
+/* A chat that is a page fills what holds it, edge to edge: an AppShell's main column, whose own scroll never moves, or an
+   element with a height, where there is no frame. The thread scrolls inside it, over a composer that stays at the foot.
+   In a column the height is not read: `content` sizes it there. */
 .k-chat-page--framed {
   flex: 1 1 auto;
-  height: auto;
+  flex-basis: content;
+  height: 100%;
   min-height: 0;
   gap: 0;
 }
@@ -1263,10 +1265,10 @@
 }
 
 /* After the phone rule that sizes .k-chat-page to the viewport, which is the same specificity: a framed
-   chat is sized by the column it fills, whatever the width. */
+   chat is sized by what holds it, whatever the width. */
 @media (max-width: 768px) {
   .k-chat-page--framed {
-    height: auto;
+    height: 100%;
   }
 }
 

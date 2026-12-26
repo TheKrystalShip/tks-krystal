@@ -1498,6 +1498,8 @@ function Chat({
         () => {});
     }
   };
+  // Delete is offered where the client has the call.
+  const offersDelete = !!(hostClient && typeof hostClient.deleteConversation === "function");
   const deleteChat = (id, e) => {
     if (e) e.stopPropagation();
     const chat = convos.find(c => c.id === id);
@@ -2075,7 +2077,7 @@ function Chat({
   const heldInbox = {
     inputs: inboxHere,
     unattended: runUnattended,
-    onSendNow: (inputId) => changeInput(inputId, "steer"),
+    onSendNow: hostClient && typeof hostClient.changeInput === "function" ? (inputId) => changeInput(inputId, "steer") : undefined,
     onWait: (inputId) => changeInput(inputId, "queue"),
     onCancel: cancelInput,
   };
@@ -3149,7 +3151,7 @@ function Chat({
                   {depth > 0 && <Icon name="corner-down-right" size={13} className="k-chat-convos__branch" />}
                   <span className="k-nav-item__label">{conversationTitle(c)}</span>
                   <ConversationStatus status={statusOf(c.id)} compact />
-                  <DeleteTwice compact name={conversationTitle(c)} className="k-chat-convos__del" onDelete={(e) => deleteChat(c.id, e)} />
+                  {offersDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-convos__del" onDelete={(e) => deleteChat(c.id, e)} />}
                 </div>
               );
             })}
@@ -3177,7 +3179,7 @@ function Chat({
                           <ConversationStatus status={statusOf(c.id)} />
                         </span>
                       </button>
-                      <DeleteTwice name={conversationTitle(c)} onDelete={(e) => deleteChat(c.id, e)} />
+                      {offersDelete && <DeleteTwice name={conversationTitle(c)} onDelete={(e) => deleteChat(c.id, e)} />}
                     </div>
                   );
                 })}
@@ -3196,7 +3198,7 @@ function Chat({
               <Icon name={depth ? "corner-down-right" : "message-square"} size={14} />
               <span className="k-chat-rail__title">{conversationTitle(c)}</span>
               <ConversationStatus status={statusOf(c.id)} compact />
-              <DeleteTwice compact name={conversationTitle(c)} className="k-chat-rail__del" onDelete={(e) => deleteChat(c.id, e)} />
+              {offersDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-rail__del" onDelete={(e) => deleteChat(c.id, e)} />}
             </div>
           ))}
         </div>
@@ -3276,7 +3278,7 @@ function Chat({
                 that hides it), so the rail's foot travels here with it. */}
             {!panel && <div className="k-chat-head__nav">
               {!railTarget && !listTarget && (
-                <ChatHistory convos={convos} activeId={activeId} onPick={pickChat} onDelete={deleteChat} onOpen={loadServerHistory} loading={histLoading}
+                <ChatHistory convos={convos} activeId={activeId} onPick={pickChat} onDelete={offersDelete ? deleteChat : undefined} onOpen={loadServerHistory} loading={histLoading}
                   statusOf={statusOf}
                   sheet={asPage} head={renderSlot(slots.history, chat)} />
               )}
@@ -3289,7 +3291,7 @@ function Chat({
                 onTools={inMenu("tools", openTools)} onPermissions={inMenu("permissions", openPermissions)}
                 onMonitors={inMenu("monitors", openMonitors)}
                 onNotifications={inMenu("notifications", openNotifications)} unread={framePages.includes("notifications") ? 0 : notificationsWaiting} onModels={openModels} onKnowledge={openKnowledge} onHooks={openHooks} brokenHooks={brokenHooks}
-                onDelete={active ? () => deleteChat(active.id) : null} />
+                onDelete={active && offersDelete ? () => deleteChat(active.id) : null} />
             )}
             {docked && !asPage && showPin && (
               <IconButton icon={pinned ? "pin" : "pin-off"} label={pinned ? "Unpin" : "Pin"} variant="ghost" size="sm"

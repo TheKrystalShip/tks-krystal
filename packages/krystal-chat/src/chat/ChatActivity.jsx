@@ -174,7 +174,7 @@ function currentWork(msg) {
       since: pending[0].startedAt,
     };
   }
-  if (!msg.content && !msg.error && !msg.endedAt) return { label: "Thinking" };
+  if (!msg.content && !msg.error && !msg.endedAt && !msg.recorded) return { label: "Thinking" };
   return null;
 }
 

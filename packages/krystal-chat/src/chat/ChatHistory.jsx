@@ -47,7 +47,7 @@ function ConversationStatus({ status, compact = false }) {
  * @param {import("./types.js").Conversation[]} props.convos
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
- * @param {(id: string, event: import("react").MouseEvent) => void} props.onDelete
+ * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
  * @param {boolean} [props.loading]
  * @param {() => void} [props.close]
  * @param {string} [props.role]
@@ -71,7 +71,7 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
               {when > 0 && <span className="k-chat-hist__time">{fmtRelative(new Date(when))}</span>}
               {statusOf && <ConversationStatus status={statusOf(c.id)} compact />}
             </button>
-            <DeleteTwice compact name={conversationTitle(c)} className="k-chat-hist__del" onDelete={(e) => onDelete(c.id, e)} />
+            {onDelete && <DeleteTwice compact name={conversationTitle(c)} className="k-chat-hist__del" onDelete={(e) => onDelete(c.id, e)} />}
           </div>
         );
       })}
@@ -90,7 +90,7 @@ function HistoryRows({ convos, activeId, onPick, onDelete, loading, close, role,
  * @param {import("./types.js").Conversation[]} props.convos
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
- * @param {(id: string, event: import("react").MouseEvent) => void} props.onDelete
+ * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
  * @param {boolean} [props.loading]
  */
 function HistorySheet({ close, head, ...rows }) {
@@ -121,7 +121,7 @@ function HistorySheet({ close, head, ...rows }) {
  * @param {import("./types.js").Conversation[]} props.convos
  * @param {string | null} props.activeId
  * @param {(id: string) => void} props.onPick
- * @param {(id: string, event: import("react").MouseEvent) => void} props.onDelete
+ * @param {(id: string, event: import("react").MouseEvent) => void} [props.onDelete]
  * @param {() => void} [props.onOpen] called when the list opens
  * @param {boolean} [props.loading]
  * @param {boolean} [props.sheet] a sheet instead of a popover

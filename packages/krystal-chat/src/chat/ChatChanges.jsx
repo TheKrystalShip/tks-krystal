@@ -193,7 +193,7 @@ function ChatChange({ msg, title, marks, onOpen }) {
  * What the drawer holds besides changes and pictures: the conversation's inbox and the assistant's todo list.
  * @typedef {object} DockHeld
  * @property {import("./types.js").PendingInput[]} inputs What the conversation's inbox holds, oldest first.
- * @property {(inputId: string) => void} onSendNow Sends a waiting message into the running answer.
+ * @property {(inputId: string) => void} [onSendNow] Sends a waiting message into the running answer; absent, it only waits.
  * @property {(inputId: string) => void} onWait Has a message sent now wait for the answer instead.
  * @property {(inputId: string) => void} onCancel Cancels a held message.
  * @property {boolean} [unattended] The running turn is one nobody started, which a waiting message waits for.
@@ -789,7 +789,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
         <span className="k-chat-changes__actions">
           {notice ? notice.actions.map((a) => <Button key={a.label} variant="ghost" size="xs" onClick={a.onClick}>{a.label}</Button>)
             : waits > 0 ? both : kinds.length === 1 && writeUps.length === 1
-              ? <Button variant="ghost" size="xs" onClick={() => knowledge.onReview(writeUps[0].id)}>Review</Button> : lone && lone.delivery !== "steer" && canSteer(lone) && held
+              ? <Button variant="ghost" size="xs" onClick={() => knowledge.onReview(writeUps[0].id)}>Review</Button> : lone && lone.delivery !== "steer" && canSteer(lone) && held && held.onSendNow
               ? <Button variant="ghost" size="xs" onClick={() => held.onSendNow(lone.inputId)}>Send now</Button>
               : null}
         </span>
@@ -846,7 +846,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                           <div className="k-chat-changes__foot">
                             {input.attachments > 0 && <span className="k-chat-changes__note">A message with files waits for the answer</span>}
                             <span className="k-chat-changes__actions">
-                              {!steering && canSteer(input) && <Button variant="ghost" size="xs" onClick={() => held.onSendNow(input.inputId)}>Send now</Button>}
+                              {!steering && canSteer(input) && held.onSendNow && <Button variant="ghost" size="xs" onClick={() => held.onSendNow(input.inputId)}>Send now</Button>}
                               {steering && <Button variant="ghost" size="xs" onClick={() => held.onWait(input.inputId)}>Wait for the answer</Button>}
                               <IconButton icon="x" label={cancelLabel(input)} variant="ghost" size="lg" onClick={() => held.onCancel(input.inputId)} />
                             </span>
