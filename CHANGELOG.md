@@ -1,5 +1,16 @@
 # Changelog
 
+## [30.18.0]
+
+**Nothing changes on a site that does not ask for it.**
+
+### Added
+- **A site's conversations over the Agent Client Protocol** (`lib/acpAssistantClient`): `createAcpAssistantClient`, in place of `createAssistantClient` with the same
+  options and the same calls. A message, its turn, what it asks, its history and Stop go over one connection to the assistant's front (4.8.0), which goes on where it
+  was after a lost network or a phone that slept. The pages, the voice, the pictures and the lists stay with the assistant's routes.
+- **The chat's client of any agent of that protocol** (`lib/acpClient`): `createAcpClient`, which was `tks-code`'s own.
+- Both are entries of their own: a site that imports neither carries nothing of the protocol's library.
+
 ## [30.17.0]
 
 **On a site:** a conversation can be renamed from the lists, a command the assistant runs shows what it prints and can be stopped alone, and what still

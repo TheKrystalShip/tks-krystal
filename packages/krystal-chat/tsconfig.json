@@ -10,7 +10,7 @@
     "module": "esnext",
     "target": "es2022",
     "moduleResolution": "bundler",
-    "lib": ["es2022", "dom", "dom.iterable"],
+    "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["vite/client"],
     "strict": false,
     "skipLibCheck": true

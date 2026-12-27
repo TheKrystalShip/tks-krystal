@@ -1193,6 +1193,12 @@ sheet. A person the product does not let draw sees no entry; a host with no daem
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
 
+**The client over ACP.** `createAcpAssistantClient` (`@thekrystalship/krystal-chat/lib/acpAssistantClient`) takes the same options and answers the
+same calls, with the conversation held over the Agent Client Protocol: `lib/acpClient` speaks it, and `lib/acpSocket` carries it over one
+websocket after another. What the protocol has no word for (a turn resumed, continued, rewound, answered by a card or read aloud) goes to the
+assistant's own turn. A conversation read over it has no times, ratings, Undo, Fork or Edit. `createAcpClient` alone puts the chat in front of
+any agent of the protocol's version 2.
+
 **The client.** `createAssistantClient({ baseUrl, session, agent })` is the one browser
 client of the wire contract, and is also a subpath for code that runs outside a browser
 (`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is the assistant's absolute origin, a

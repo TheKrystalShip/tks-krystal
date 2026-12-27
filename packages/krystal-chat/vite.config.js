@@ -7,7 +7,8 @@ import react from "@vitejs/plugin-react";
 // Library build: one ES module per source file (preserveModules), so a consumer's bundler
 // tree-shakes per component and the side-effectful modules named in package.json stay the
 // only ones it must keep. React, React DOM, Lucide and @thekrystalship/krystal (with its subpaths) are
-// the consumer's own copies.
+// the consumer's own copies. The Agent Client Protocol's library is a dependency, reached only from the two
+// entries that speak it, so a site without them carries none of it.
 //
 // The voice detector is the one part that is not a module. Its worker (`src/lib/vad/vadWorker.js`, bundled by esbuild
 // with onnxruntime-web into one file), the Silero model, onnxruntime-web's wasm and the notices of what they carry
@@ -42,11 +43,11 @@ export default defineConfig({
     minify: false,
     sourcemap: true,
     lib: {
-      entry: "src/index.js",
+      entry: { index: "src/index.js", "lib/acpAssistantClient": "src/lib/acpAssistantClient.js", "lib/acpClient": "src/lib/acpClient.js" },
       formats: ["es"],
     },
     rollupOptions: {
-      external: (id) => /^(react|react-dom|lucide-react|@thekrystalship\/krystal)(\/|$)/.test(id),
+      external: (id) => /^(react|react-dom|lucide-react|@thekrystalship\/krystal|@agentclientprotocol\/sdk)(\/|$)/.test(id),
       output: {
         preserveModules: true,
         preserveModulesRoot: "src",
