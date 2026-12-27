@@ -1,5 +1,16 @@
 # Changelog
 
+## [30.19.0]
+
+**Nothing changes on a site that does not ask for it.** A site that uses `lib/acpAssistantClient` needs the assistant's front at 4.9.0.
+
+### Changed
+- **A conversation over the Agent Client Protocol has everything the others have** (`lib/acpAssistantClient`): a message taken back and sent again, one that
+  waits or is steered in, an answer continued or resumed, a question answered on its card, reading aloud and talking, the cards of the memory and of past
+  conversations, pictures as they are drawn, asks answered on any surface. Every turn goes over the connection, and none over the assistant's turn route.
+- **Its history is read from the assistant's route,** so times, ratings, Undo, Fork and Edit are there as on any other page.
+- `lib/acpClient` is a client of any agent, with nothing in it of our own assistant's. `fileOf` and what came with it is removed.
+
 ## [30.18.0]
 
 **Nothing changes on a site that does not ask for it.**

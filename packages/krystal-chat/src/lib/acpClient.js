@@ -1,10 +1,9 @@
 // The chat's client of an agent, in place of the assistant's: the calls of `AssistantClient` (krystal-chat's
 // `chat/types.js`) answered over the Agent Client Protocol, version 2, on the protocol's own library. A call the protocol
-// has nothing for is left out, and the chat offers nothing of it. A site of the assistant's uses `lib/acpAssistantClient`,
-// which joins this one with the client of the assistant's pages.
+// has nothing for is left out, and the chat offers nothing of it. A site's own assistant has `lib/acpAssistantClient`.
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
-import { KEPT_FILE, Session, failure, settingsOf } from "./acpSession.js";
+import { Session, failure, settingsOf } from "./acpSession.js";
 import { bytesOf, encoded } from "./acpBytes.js";
 
 const VERSION = 2;
@@ -24,12 +23,8 @@ const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replac
  * @param {string} [options.name] what the person calls the agent
  * @param {string[]} [options.command] how the agent is started, for signing in to it in a terminal
  * @param {{ name: string, title?: string, version: string }} [options.info] the program that shows the chat, as the agent is told of it
- * @param {(id: string) => { name: string, mimeType: string } | undefined} [options.fileOf] on a page of our own assistant: a file
- *   the person gave it beside the connection, by its id. The two then share the names of conversations, turns, asks and files,
- *   and work goes on at the assistant whatever becomes of the connection.
  */
-export function createAcpClient({ folder, openStream, name: agentName = "the agent", command: started = [], info = { name: "krystal-chat", version: "2" }, fileOf }) {
-  const ours = !!fileOf;
+export function createAcpClient({ folder, openStream, name: agentName = "the agent", command: started = [], info = { name: "krystal-chat", version: "2" } }) {
   const listeners = new Set();
   const tell = (event) => {
     if (event.type === "commands.updated") commands = event.commands;
@@ -87,14 +82,10 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
   };
   const everySession = (under = [...sessions.values()]) => under.flatMap((s) => [s, ...everySession([...s.children.values()].map((c) => c.session))]);
 
-  // An ask of a conversation this page let go of is for whoever has it open: no answer of this page's would be the person's.
-  /** @type {(signal: AbortSignal) => Promise<null>} */
-  const unanswered = (signal) => (ours ? new Promise((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true })) : Promise.resolve(null));
-
   // A form belongs to a session, or to the request that needs it, which is a way of signing in under way: only a page is
   // opened for one of those.
   const elicit = ({ params, signal }) => {
-    if (params.sessionId !== undefined) return opened(params.sessionId)?.form(params, signal) ?? unanswered(signal).then(() => ({ action: "cancel" }));
+    if (params.sessionId !== undefined) return opened(params.sessionId)?.form(params, signal) ?? { action: "cancel" };
     if (params.mode !== "url" || !signingIn || !signIn.underWay) return { action: "cancel" };
     return new Promise((resolve) => {
       const over = () => { if (signingIn) askSignIn({ ...signingIn, page: undefined }); };
@@ -110,7 +101,7 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
     const link = acp.client({ name: info.name })
       .onNotification(acp.methods.client.session.update, ({ params }) => opened(params.sessionId)?.update(params.update))
       .onRequest(acp.methods.client.session.requestPermission, async ({ params, signal }) => {
-        const optionId = await (opened(params.sessionId)?.ask(params, signal) ?? unanswered(signal));
+        const optionId = await opened(params.sessionId)?.ask(params, signal);
         return { outcome: optionId ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
       })
       .onRequest(acp.methods.client.elicitation.create, elicit)
@@ -122,15 +113,12 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
       connection = null;
       const were = sessions;
       sessions = new Map();
-      for (const session of were.values())
-        if (ours) session.lose(new Error("The connection to the assistant was lost."));
-        else session.finish("error", { message: "The agent stopped." });
+      for (const session of were.values()) session.finish("error", { message: "The agent stopped." });
       tell({ type: "closed" });
     };
     const made = link.agent.request(acp.methods.agent.initialize, {
       protocolVersion: VERSION, info,
       capabilities: { auth: { terminal: {} }, elicitation: { form: {}, url: {} } },
-      ...(ours ? { _meta: { "thekrystalship.com/files": true } } : {}),
     }).then((hello) => {
       if (hello.protocolVersion !== VERSION) throw failure(`The agent speaks version ${hello.protocolVersion} of the protocol, and this page version ${VERSION}.`);
       can = hello.capabilities?.session ?? {};
@@ -205,7 +193,7 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
   };
 
   const begin = async (id) => {
-    const { sessionId, configOptions } = await request(calls.new, { cwd: folder, ...(ours ? { _meta: { "thekrystalship.com/sessionId": id } } : {}) });
+    const { sessionId, configOptions } = await request(calls.new, { cwd: folder });
     nameOf.set(sessionId, id);
     folderOf.set(sessionId, folder);
     const session = new Session(id, tell);
@@ -217,8 +205,6 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
   // A message as the protocol's parts: its words, then its files, which are let go of once they are in it.
   const partsOf = async (text, attachments = []) => {
     const files = await Promise.all(attachments.map(async (id) => {
-      const kept = fileOf?.(id);
-      if (kept) return { type: "resource_link", name: kept.name, mimeType: kept.mimeType, uri: KEPT_FILE + encodeURIComponent(id) };
       const { blob, name, mimeType, kind } = uploads.get(id) ?? {};
       if (!blob) throw failure("A file of this message is no longer here. Attach it again.");
       const uri = `attachment:${encodeURIComponent(name)}`;
@@ -245,8 +231,7 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
       () => session.release(input),
       (error) => {
         session.release(input);
-        // At our own assistant a message that waits is taken back by the person alone, here or on another surface.
-        if (!taken.signal.aborted && !(ours && (error.code === CANCELLED || !connection))) session.failed(text, error.code === CANCELLED ? "Stopped before the agent took this message." : error.message);
+        if (!taken.signal.aborted) session.failed(text, error.code === CANCELLED ? "Stopped before the agent took this message." : error.message);
       });
   };
 
@@ -422,14 +407,6 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
       return null;
     },
     events,
-    /** Whether the conversation is open on the connection, and what is told of it comes from here. */
-    holds: (id) => !!(sessions.get(id) ?? childOf(id)),
-    /** Whether a turn that has not ended is one of those. */
-    follows: (turnId) => turns().some(({ turn: t }) => t.turnId === turnId),
-    /** Forgets what is held of a conversation, which is read anew when it is next opened. Its work goes on. */
-    forget: (id) => { sessions.delete(id); },
-    /** Opens a conversation that the agent has; false when it has none of that name. */
-    openConversation: async (id) => !!(await open(id)),
   };
   return client;
 }

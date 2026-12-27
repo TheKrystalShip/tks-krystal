@@ -1,40 +1,36 @@
-// A site's client whose conversations go over the Agent Client Protocol: which side answers what, and what the chat hears
-// once although both tell of it. The agent speaks with the protocol's own library over a socket of the test's.
+// A site's client whose conversations go over the Agent Client Protocol: what goes on the connection, what stays with the routes,
+// and the chat's frames of what the assistant tells. The assistant speaks with the protocol's own library over a socket of the test's.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
 import { createAcpAssistantClient } from "../src/lib/acpAssistantClient.js";
 
 const { session } = acp.methods.agent;
-const ours = (more) => Object.fromEntries(Object.entries(more).map(([name, value]) => [`thekrystalship.com/${name}`, value]));
-const idle = { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" };
+const ours = (more) => ({ _meta: Object.fromEntries(Object.entries(more).map(([name, value]) => [`thekrystalship.com/${name}`, value])) });
+const state = (state, turnId, turn, more) => ({ sessionUpdate: "state_update", state, ...more, ...ours({ turnId, ...(turn ? { turn } : {}) }) });
+const text = (words) => ({ type: "text", text: words });
+const chunk = (content) => ({ sessionUpdate: "agent_message_chunk", messageId: "t1/reply", content });
+const call = (facts, more) => ({ sessionUpdate: "tool_call_update", toolCallId: "t1/a", ...more, ...ours({ call: { callId: "a", ...facts } }) });
+const END = state("idle", "t1", { recordId: 7, outcome: "ok" }, { stopReason: "end_turn" });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 let at;
 beforeEach(() => {
-  at = { asked: [], fetched: [], sockets: [], listed: [{ sessionId: "c1", cwd: "/", title: "One", updatedAt: "2026-12-01T12:00:00Z" }], pages: null, answer: async () => {} };
-  const tell = (client, update) => client.notify(acp.methods.client.session.update, { sessionId: "c1", update });
+  // `prompt` answers a message, `resume` tells what runs in a conversation that is opened.
+  at = { asked: [], fetched: [], sockets: [], pages: null, prompt: async (tell) => { await tell(END); return ours({ turnId: "t1" }); }, resume: async () => {}, agent: null };
   const agent = acp.agent({ name: "played" })
-    .onRequest(acp.methods.agent.initialize, ({ params }) => {
-      at.asked.push(["initialize", params._meta]);
-      return { protocolVersion: 2, info: { name: "played", version: "1" }, capabilities: { session: {} } };
-    })
-    .onRequest(session.list, () => ({ sessions: at.listed }))
-    .onRequest(session.new, ({ params }) => { at.asked.push(["new", params._meta]); return { sessionId: params._meta["thekrystalship.com/sessionId"], configOptions: [] }; })
-    .onRequest(session.resume, async ({ client }) => {
-      await tell(client, { sessionUpdate: "user_message", messageId: "m0", content: [{ type: "text", text: "Before" }, { type: "resource_link", name: "a.png", mimeType: "image/png", uri: "tks-file:f1" }] });
-      await tell(client, { sessionUpdate: "agent_message", messageId: "m0/1", content: [{ type: "text", text: "Then" }] });
-      await tell(client, { sessionUpdate: "user_message", messageId: "m0s", content: [{ type: "text", text: "Also" }], _meta: ours({ steers: "m0" }) });
-      await tell(client, { sessionUpdate: "replay_complete" });
-      return { configOptions: [{ type: "boolean", configId: "think", name: "Think", category: "thought_level", currentValue: true }] };
+    .onRequest(acp.methods.agent.initialize, () => ({ protocolVersion: 2, info: { name: "played", version: "1" }, capabilities: { session: {} } }))
+    .onRequest(session.resume, async ({ params, client }) => {
+      at.asked.push(["resume", params]);
+      await at.resume((update) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update }), client);
+      return { configOptions: [] };
     })
     .onRequest(session.prompt, async ({ params, client }) => {
-      at.asked.push(["prompt", params.prompt]);
-      const told = (update) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update });
-      await told({ sessionUpdate: "user_message", messageId: "m1", content: params.prompt, _meta: ours({ turnId: "t1" }) });
-      at.answer(told, client);
-      return { messageId: "m1" };
-    });
+      at.asked.push(["prompt", params]);
+      const answer = await at.prompt((update) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update }), client);
+      return { messageId: params.idempotencyKey, ...answer };
+    })
+    .onNotification(session.cancel, ({ params }) => { at.asked.push(["cancel", params]); });
 
   vi.stubGlobal("WebSocket", class {
     constructor(address) {
@@ -51,111 +47,165 @@ beforeEach(() => {
         for (;;) { const { done, value } = await reader.read(); if (done) return; this.onmessage?.({ data: JSON.stringify(value) }); }
       });
     }
-    send(text) { this.out.write(JSON.parse(text)); }
+    send(message) { this.out.write(JSON.parse(message)); }
     close() { this.readyState = 3; }
     lose() { this.readyState = 3; this.onclose(); }
   });
   vi.stubGlobal("fetch", vi.fn(async (url, init) => {
     const path = new URL(url).pathname;
-    at.fetched.push([init.method ?? "GET", path, init.body && JSON.parse(init.body)]);
-    if (path === "/acp") return json({ link: `l${at.sockets.length + 1}`, ticket: "x y", resumed: false, received: 0 });
-    if (path === "/events") return new Response(new ReadableStream({ start: (c) => { at.pages = (event) => c.enqueue(new TextEncoder().encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)); } }), { headers: { "Content-Type": "text/event-stream" } });
-    if (path === "/turn") return new Response(`event: turn.final\ndata: {"type":"turn.final","seq":1}\n\n`, { headers: { "Content-Type": "text/event-stream" } });
+    at.fetched.push(`${init.method ?? "GET"} ${path}`);
+    if (path === "/acp") return at.refuses ?? json({ link: `l${at.sockets.length + 1}`, ticket: "x y", resumed: false, received: 0 });
     if (path === "/turns") return json({ turns: [{ turnId: "t9", conversationId: "c1", state: "running" }] });
-    return json({});
+    return json({ id: "c1", entries: [{ recordId: 3 }] });
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
 const client = () => createAcpAssistantClient({ baseUrl: "https://assistant.example", session: { fresh: async () => "bearer" }, agent: "personal" });
-const paths = () => at.fetched.map(([method, path]) => `${method} ${path}`);
-
-it("begins a conversation by the chat's own name for it, and the turn has the harness's", async () => {
-  at.listed = [];
-  at.answer = async (told) => {
-    await told({ sessionUpdate: "agent_message_chunk", messageId: "m1/1", content: { type: "text", text: "Hi" } });
-    await told(idle);
-  };
+const asking = async (it, request, opts = {}) => {
   const frames = [];
-  await client().turn({ conversationId: "mine", prompt: "Hello" }, { onEvent: (f) => frames.push(f) });
+  await it.turn({ conversationId: "c1", ...request }, { ...opts, onEvent: (f) => { frames.push(f); opts.onEvent?.(f); } });
+  return frames.map(({ seq: _, ...frame }) => JSON.parse(JSON.stringify(frame)));
+};
+const ask = (it) => ({
+  sessionId: "c1", title: "Run it", subject: { type: "tool_call", toolCall: { toolCallId: "t1/a" } },
+  options: [{ optionId: "once", name: "Allow once", kind: "allow_once" }, { optionId: "reject", name: "Reject", kind: "reject_once" }],
+  ...ours({ turnId: "t1", ask: { request: { requestId: "r1", callId: "a", tool: "shell", patterns: ["ls"] }, ...it } }),
+});
+
+it("sends a message and the terms it is to be taken on, and reads the history from the routes", async () => {
+  const it = client();
+  await asking(it, { prompt: "Hello", messageId: "m1", attachments: ["f 1"], rewindThrough: 0, speak: true, somethingElse: 1 });
   expect(at.sockets[0].address).toBe("wss://assistant.example/acp?ticket=x%20y");
-  expect(at.asked).toEqual([
-    ["initialize", ours({ files: true })], ["new", ours({ sessionId: "mine" })], ["prompt", [{ type: "text", text: "Hello" }]]]);
-  expect(frames.map((f) => [f.type, f.turnId ?? f.text])).toEqual([["turn.admitted", "t1"], ["text.delta", "Hi"], ["turn.final", undefined]]);
-  expect(paths()).not.toContain("POST /turn");
+  expect(at.asked).toEqual([["prompt", {
+    sessionId: "c1", idempotencyKey: "m1", prompt: [text("Hello"), { type: "resource_link", name: "f 1", uri: "tks-file:f%201" }], ...ours({ message: { rewindThrough: 0, speak: true } }),
+  }]]);
+  await asking(it, { continue: true });
+  expect(at.asked[1][1]).toMatchObject({ prompt: [text("")], ...ours({ message: { continue: true } }) });
+  expect((await it.conversation("c1")).entries).toEqual([{ recordId: 3 }]);
+  expect(at.fetched).toEqual(["POST /acp", "GET /conversations/c1"]);
 });
 
-it("reads a conversation with its files where the pages keep them, and a steer within the answer it reached", async () => {
-  const { entries, think } = await client().conversation("c1");
-  expect(think).toBe(true);
-  expect(entries).toHaveLength(1);
-  expect(entries[0].turn).toMatchObject({
-    prompt: "Before", final: "Then", attachments: [{ id: "f1", kind: "image", name: "a.png", mimeType: "image/png" }], steers: [{ text: "Also", messageId: "m0s", replyAt: 4 }] });
-});
-
-it("leaves to the assistant's own turn what the protocol has no word for", async () => {
-  const it = client();
-  for (const more of [{ rewindThrough: 0 }, { continue: true }, { speak: true }, { answers: [] }]) await it.turn({ conversationId: "c1", prompt: "x", ...more });
-  expect(paths().filter((p) => p === "POST /turn")).toHaveLength(4);
-  expect(at.asked).toEqual([]);
-});
-
-it("tells the chat once of what both sides tell", async () => {
-  const it = client();
-  const heard = [];
-  const stop = new AbortController();
-  const over = it.events({ signal: stop.signal, onEvent: (e) => heard.push([e.type, e.turnId ?? e.conversationId]) });
-  await vi.waitFor(() => expect(at.pages).not.toBeNull());
-  at.pages({ type: "turn.started", turnId: "t8", conversationId: "c2" });
-  await vi.waitFor(() => expect(heard).toContainEqual(["turn.started", "t8"]));
-  await it.conversation("c1");
-  const looked = new AbortController();
-  await it.turn({ conversationId: "c1", prompt: "Hello" }, { onEvent: () => looked.abort(), signal: looked.signal }).catch(() => {});
-  at.pages({ type: "turn.started", turnId: "t1", conversationId: "c1" });
-  at.pages({ type: "conversation.switches", conversationId: "c1" });
-  await vi.waitFor(() => expect(heard).toContainEqual(["conversation.switches", "c1"]));
-  expect(heard).toEqual([["hello", undefined], ["turn.started", "t8"], ["turn.started", "t1"], ["conversation.switches", "c1"]]);
-  stop.abort();
-  await over;
-});
-
-it("says that the connection went, not that the turn did, when the assistant no longer holds it", async () => {
-  const asked = client().turn({ conversationId: "c1", prompt: "Hello" }, { onEvent: () => at.sockets[0].lose() });
-  const error = await asked.catch((e) => e);
-  expect([error.name, error.code, error.message]).toEqual(["Error", undefined, "The connection to the assistant was lost."]);
-});
-
-it("answers an ask over the connection by the harness's name for it, though both sides tell of it", async () => {
-  const it = client();
-  const heard = [];
-  const stop = new AbortController();
-  const over = it.events({ signal: stop.signal, onEvent: (e) => heard.push(e) });
-  await vi.waitFor(() => expect(at.pages).not.toBeNull());
-  let chosen;
-  at.answer = async (told, client) => {
-    chosen = await client.request(acp.methods.client.session.requestPermission, {
-      sessionId: "c1", title: "Watch it", subject: { type: "tool_call", toolCall: { toolCallId: "a", title: "Watch", status: "pending" } },
-      options: [{ optionId: "once", name: "Allow", kind: "allow_once" }, { optionId: "reject", name: "Reject", kind: "reject_once" }], _meta: ours({ requestId: "r1" }),
-    });
-    await told(idle);
+it("tells the chat everything of a turn, in the frames it draws", async () => {
+  at.prompt = async (tell) => {
+    for (const update of [
+      state("running", "t1", { unattended: true, source: { kind: "monitor" } }),
+      state("running", "t1", { memories: [{ key: "k" }] }), state("running", "t1", { pastFound: [{ recordId: 1 }] }),
+      { sessionUpdate: "agent_thought_chunk", messageId: "t1/thought", content: text("Hm") },
+      chunk(text("No")), { sessionUpdate: "agent_message", messageId: "t1/reply", content: [], ...ours({ hook: { title: "Check" } }) },
+      call({ class: "shell" }, { name: "shell", title: "Run ls", status: "in_progress", rawInput: { command: "ls" } }),
+      call({ progress: "half" }),
+      call({ card: { kind: "x" }, outcome: "Done", durationMs: 5 }, { name: "shell", status: "completed", content: [{ type: "content", content: text("a.txt") }] }),
+      call({ confirmation: { handle: "h" } }), call({ questions: [{ question: "Which?" }] }),
+      call({ callId: "b", refused: true, durationMs: 0 }, { toolCallId: "t1/b", name: "edit", status: "failed", content: [{ type: "content", content: text("No") }] }),
+      { sessionUpdate: "user_message", messageId: "m2", content: [text("And this")], ...ours({ inputId: "i2" }) },
+      { sessionUpdate: "compaction_update", compactionId: "x", status: "in_progress", ...ours({ stage: "summarizing" }) },
+      state("running", "t1", { gate: { gate: "todo", open: ["one"] } }), state("running", "t1", { resumed: 2 }),
+      state("running", "t1", { picture: { state: "progress", imageId: "p", step: 1, of: 4 } }),
+      chunk(text("Yes")), chunk({ type: "audio", mimeType: "audio/wav", data: "AAA=" }),
+      state("idle", "t1", { recordId: 7, outcome: "capHit", text: "Yes.", usage: { usedTokens: 3 }, past: [{ recordId: 1 }] }, { stopReason: "max_turn_requests" }),
+    ]) await tell(update);
+    return ours({ turnId: "t1" });
   };
-  const done = it.turn({ conversationId: "c1", prompt: "Watch" });
-  await vi.waitFor(() => expect(heard.some((e) => e.type === "permission.asked")).toBe(true));
-  at.pages({ type: "permission.asked", conversationId: "c1", turnId: "t1", request: { requestId: "r1" } });
-  await it.reply("t1", "r1", { reply: "once" });
-  await done;
-  expect(chosen.outcome).toEqual({ outcome: "selected", optionId: "once" });
-  expect(heard.filter((e) => e.type === "permission.asked").map((e) => [e.turnId, e.request.requestId])).toEqual([["t1", "r1"]]);
-  expect(paths().some((p) => p.includes("permissions"))).toBe(false);
-  stop.abort();
-  await over;
+  // The answer to the message comes first, so its sound, which is not kept, is heard too.
+  const told = at.prompt;
+  at.prompt = async (tell) => { setTimeout(() => told(tell), 0); return ours({ turnId: "t1" }); };
+  const frames = await asking(client(), { prompt: "Go" });
+  expect(frames).toEqual([
+    { type: "turn.admitted", turnId: "t1", conversationId: "c1", unattended: true, source: { kind: "monitor" } },
+    { type: "memory.used", entries: [{ key: "k" }] }, { type: "past.found", turns: [{ recordId: 1 }] },
+    { type: "thinking.delta", text: "Hm" }, { type: "text.delta", text: "No" }, { type: "text.reset", hook: { title: "Check" } },
+    { type: "tool.started", callId: "a", tool: "shell", title: "Run ls", class: "shell", arguments: { command: "ls" } },
+    { type: "tool.progress", callId: "a", text: "half" },
+    { type: "tool.success", callId: "a", tool: "shell", text: "a.txt", card: { kind: "x" }, outcome: "Done", durationMs: 5 },
+    { type: "tool.confirmation", callId: "a", confirmation: { handle: "h" } }, { type: "question", callId: "a", questions: [{ question: "Which?" }] },
+    { type: "tool.failed", callId: "b", tool: "edit", text: "No", refused: true, durationMs: 0 },
+    { type: "input.delivered", inputId: "i2", messageId: "m2", text: "And this" }, { type: "context.compacting", stage: "summarizing" },
+    { type: "turn.gated", gate: "todo", open: ["one"] }, { type: "turn.resumed", after: 2 },
+    { type: "image.progress", conversationId: "c1", imageId: "p", step: 1, of: 4 },
+    { type: "text.delta", text: "Yes" }, { type: "audio.delta", mime: "audio/wav", data: "AAA=" },
+    { type: "turn.final", text: "Yes.", outcome: "capHit", recordId: 7, usage: { usedTokens: 3 }, past: [{ recordId: 1 }] },
+  ]);
 });
 
-it("follows a turn on the assistant's own stream while this page talks with it, since its sound is there", async () => {
+it("says that a message waits, that a turn was stopped, and why one failed", async () => {
   const it = client();
-  await it.conversation("c1");
+  at.prompt = async () => ours({ held: true });
+  expect(await asking(it, { prompt: "Later" })).toEqual([{ type: "input.held", conversationId: "c1" }]);
+  at.prompt = async (tell) => { await tell(state("idle", "t2", { code: "cancelled" }, { stopReason: "cancelled" })); return ours({ turnId: "t2" }); };
+  await expect(asking(it, { prompt: "x" })).rejects.toMatchObject({ name: "AbortError" });
+  at.prompt = async (tell) => {
+    await tell(state("idle", "t3", { code: "interrupted", hook: { hook: "h" } }, { stopReason: "error", error: { code: -32603, message: "It broke." } }));
+    return ours({ turnId: "t3" });
+  };
+  expect((await asking(it, { prompt: "x" })).at(-1)).toEqual({ type: "turn.error", code: "interrupted", message: "It broke.", hook: { hook: "h" } });
+});
+
+it("reads a refusal as one of the routes", async () => {
+  at.prompt = async () => { throw new acp.RequestError(-32602, "The conversation holds no such message to go back to.", { status: 400, code: "rewind-unknown" }); };
+  await expect(asking(client(), { prompt: "x", rewindThrough: 9 })).rejects.toMatchObject({
+    code: 400, envCode: "rewind-unknown", userMessage: "The conversation holds no such message to go back to." });
+  at.refuses = json({ error: "Your sign-in has ended.", code: "grant-ended" }, 403);
+  await expect(asking(client(), { prompt: "x" })).rejects.toMatchObject({ code: 403, envCode: "grant-ended" });
+});
+
+it("follows a turn begun elsewhere, by its name, once it is told of", async () => {
+  const it = client();
   await it.turns();
-  await it.openVoice({ conversationId: "c1", opener: "button" });
-  await it.follow("t9", { signal: AbortSignal.abort() }).catch(() => {});
-  expect(paths()).toContain("GET /turns/t9/events");
+  at.resume = async (tell) => { await tell(state("running", "t9")); setTimeout(() => tell(state("idle", "t9", { recordId: 1 })), 0); };
+  const frames = [];
+  await it.follow("t9", { onEvent: (f) => frames.push(f.type) });
+  await it.follow("t9", { after: 1, onEvent: (f) => frames.push(f.type) });
+  expect(frames).toEqual(["turn.admitted", "turn.final", "turn.final"]);
+  expect(at.asked).toEqual([["resume", { sessionId: "c1", cwd: "/", ...ours({ turnId: "t9" }) }]]);
+});
+
+it("stops one turn alone", async () => {
+  const it = client();
+  await it.turns();
+  await it.stopTurn("t9");
+  await vi.waitFor(() => expect(at.asked).toEqual([["cancel", { sessionId: "c1", ...ours({ turnId: "t9" }) }]]));
+});
+
+it("answers an ask with the person's words, and has none to answer once it was answered elsewhere", async () => {
+  const it = client();
+  const answers = [];
+  at.prompt = async (tell, agent) => {
+    (async () => {
+      answers.push(await agent.request(acp.methods.client.session.requestPermission, ask({ notifyAfter: "2026-12-28T08:00:00Z" })));
+      await tell(call({ reply: { requestId: "r1", reply: "reject", message: "Not there", source: "Cinema" } }));
+      await tell(END);
+    })();
+    return ours({ turnId: "t1" });
+  };
+  let replied;
+  const frames = await asking(it, { prompt: "Go" }, { onEvent: (f) => { if (f.type === "permission.asked") replied = it.reply("t1", "r1", { reply: "reject", message: "Not there" }); } });
+  await replied;
+  expect(answers).toEqual([{ outcome: { outcome: "selected", optionId: "reject" }, ...ours({ words: "Not there" }) }]);
+  expect(frames[1]).toMatchObject({ type: "permission.asked", turnId: "t1", notifyAfter: "2026-12-28T08:00:00Z", request: { requestId: "r1", patterns: ["ls"] } });
+  expect(frames[2]).toMatchObject({ type: "permission.replied", requestId: "r1", reply: "reject", message: "Not there", source: "Cinema" });
+
+  vi.useFakeTimers();
+  try {
+    const late = expect(it.reply("t1", "r1", { reply: "once" })).rejects.toMatchObject({ envCode: "permission-unknown" });
+    await vi.runAllTimersAsync();
+    await late;
+  } finally { vi.useRealTimers(); }
+});
+
+it("says that the connection went, not that the turn did, and sends again a message that was not answered", async () => {
+  const it = client();
+  at.prompt = async (tell) => { await tell(state("running", "t1")); return ours({ turnId: "t1" }); };
+  const error = await asking(it, { prompt: "x" }, { onEvent: () => at.sockets[0].lose() }).catch((e) => e);
+  expect([error.name, error.code, error.message]).toEqual(["Error", undefined, "The connection to the assistant was lost."]);
+
+  let first = true;
+  at.asked = [];
+  at.prompt = async (tell) => {
+    if (first) { first = false; at.sockets.at(-1).lose(); return new Promise(() => {}); }
+    await tell(END);
+    return ours({ turnId: "t1" });
+  };
+  expect((await asking(it, { prompt: "y", messageId: "m9" })).at(-1).type).toBe("turn.final");
+  expect(at.asked.map(([, p]) => p.idempotencyKey)).toEqual(["m9", "m9"]);
 });

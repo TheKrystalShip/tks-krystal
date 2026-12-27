@@ -3,24 +3,12 @@
 // person's with everything that follows it until the next one, or until the agent rests. Replayed history goes the same way in.
 
 import { fieldsOf } from "./acpForm.js";
+import { FrameLog } from "./acpFrames.js";
 import { Commands, Lasting } from "./acpWork.js";
 
 /** The words of a message's content: its text, and the kind of whatever else it holds. */
 export const wordsOf = (content) => [content ?? []].flat()
   .map((part) => part.text ?? (part.type === "resource_link" ? part.name || part.uri : `[${part.type}]`)).join("");
-
-/** What our own agent says of a message, a turn or an ask beside the protocol, under the names `tks-acp` gives them. */
-const aside = (meta, name) => meta?.[`thekrystalship.com/${name}`] ?? undefined;
-
-/** The address of a file by what our harness calls it. */
-export const KEPT_FILE = "tks-file:";
-
-/** A file that is held elsewhere, by its address. */
-const linked = ({ uri, name, mimeType }) => {
-  const kept = uri?.startsWith(KEPT_FILE) ? decodeURIComponent(uri.slice(KEPT_FILE.length)) : undefined;
-  const kind = kept && mimeType?.startsWith("image/") ? "image" : kept && mimeType === "application/pdf" ? "document" : "text";
-  return { ...(kept ? { id: kept } : {}), kind, name: name || nameIn(uri) || uri, mimeType: mimeType ?? undefined };
-};
 
 const nameIn = (uri) => { try { return decodeURIComponent((uri ?? "").split(/[?#]/)[0].split(/[/:]/).pop() ?? ""); } catch { return ""; } };
 
@@ -32,7 +20,7 @@ export function messageOf(content) {
   const parts = [content ?? []].flat();
   const files = parts.flatMap((part) => {
     if (part.type === "image") return [{ kind: "image", name: nameIn(part.uri) || "picture", mimeType: part.mimeType, data: part.data }];
-    if (part.type === "resource_link") return [linked(part)];
+    if (part.type === "resource_link") return [{ kind: "text", name: part.name || nameIn(part.uri) || part.uri, mimeType: part.mimeType ?? undefined }];
     if (part.type === "resource") return [{ kind: "text", name: nameIn(part.resource.uri) || "file", mimeType: part.resource.mimeType ?? undefined }];
     return [];
   }).map((file) => ({ id: crypto.randomUUID(), ...file }));
@@ -68,65 +56,27 @@ export function editsOf(content) {
 }
 
 /** A turn: what was asked, what came of it, and the frames that say so. */
-class Turn {
+class Turn extends FrameLog {
   /**
    * @param {string} turnId
    * @param {string} prompt
    * @param {string | undefined} startedAt
    */
   constructor(turnId, prompt, startedAt) {
+    super();
     this.unattended = false;
     /** @type {{ message: string } | null} */
     this.failure = null;
-    /** @type {string} */
-    this.messageId = turnId;
-    Object.assign(this, { turnId, prompt, startedAt, endedAt: undefined, ended: false, outcome: "ok", error: null, usage: null, files: [], todos: null, plan: null, shown: [], steers: [] });
+    Object.assign(this, { turnId, prompt, startedAt, endedAt: undefined, ended: false, outcome: "ok", error: null, usage: null, files: [], todos: null, plan: null, shown: [] });
     this.texts = new Map();
     this.thoughts = new Map();
     this.tools = new Map();
     this.asks = new Map();
     this.answers = new Map();
     this.forms = new Map();
-    this.frames = [];
-    this.watchers = new Set();
-    this.leave = new AbortController();
-  }
-
-  /** Lets go of whoever watches: the turn goes on where this page cannot see it. */
-  lose(error) { this.leave.abort(error); }
-
-  emit(frame) {
-    const numbered = { ...frame, seq: this.frames.length + 1 };
-    this.frames.push(numbered);
-    for (const watcher of [...this.watchers]) watcher(numbered);
   }
 
   written(parts) { return [...parts.values()].filter(Boolean).join("\n\n"); }
-
-  /**
-   * Every frame after `after`, those that stand and those to come, until the turn ends.
-   * @param {(frame: any) => void} onFrame
-   * @param {{ after?: number, signal?: AbortSignal }} [opts]
-   * @returns {Promise<Turn>}
-   */
-  watch(onFrame, { after = 0, signal } = {}) {
-    return new Promise((resolve, reject) => {
-      const over = (why) => { this.watchers.delete(take); reject(why); };
-      const stop = () => over(new DOMException("No longer watched.", "AbortError"));
-      this.leave.signal.addEventListener("abort", () => over(this.leave.signal.reason), { once: true });
-      const take = (frame) => {
-        if (frame.seq > after) onFrame(frame);
-        if (frame.type !== "turn.final" && frame.type !== "turn.error") return;
-        this.watchers.delete(take);
-        signal?.removeEventListener("abort", stop);
-        resolve(this);
-      };
-      if (signal?.aborted) { stop(); return; }
-      signal?.addEventListener("abort", stop, { once: true });
-      this.watchers.add(take);
-      for (const frame of this.frames.slice()) take(frame);
-    });
-  }
 }
 
 export class Session {
@@ -140,8 +90,6 @@ export class Session {
     this.conversationId = conversationId;
     /** @type {Promise<unknown> | undefined} read whole, on one that began with its history */
     this.ready = undefined;
-    /** @type {string | undefined} what the harness calls the turn it works on */
-    this.workId = undefined;
     this.turns = [];
     this.held = [];
     this.missed = [];
@@ -179,34 +127,21 @@ export class Session {
 
   /** The turn that a message opened, once the agent has told of it. */
   turnOf(messageId) {
-    const turn = this.turns.find((t) => t.messageId === messageId || t.steers.some((s) => s.messageId === messageId));
-    return turn ? Promise.resolve(turn) : new Promise((resolve, reject) => this.awaited.set(messageId, { resolve, reject }));
+    const turn = this.turns.find((t) => t.turnId === messageId);
+    return turn ? Promise.resolve(turn) : new Promise((resolve) => this.awaited.set(messageId, resolve));
   }
 
-  found(messageId, turn) {
-    this.awaited.get(messageId)?.resolve(turn);
-    this.awaited.delete(messageId);
-  }
-
-  /** The connection is gone, and the work goes on without it: what waited on the session is told so. */
-  lose(error) {
-    for (const child of this.children.values()) child.session.lose(error);
-    for (const turn of this.turns) if (!turn.ended) turn.lose(error);
-    for (const { reject } of this.awaited.values()) reject(error);
-    this.awaited.clear();
-  }
-
-  begin(turnId, prompt, unattended = false, messageId = turnId) {
+  begin(turnId, prompt, unattended = false) {
     this.finish();
     const turn = new Turn(turnId, prompt, this.now());
     turn.unattended = unattended;
-    turn.messageId = messageId;
     this.turns.push(turn);
     const more = unattended ? { unattended } : {};
     turn.emit({ type: "turn.admitted", turnId, conversationId: this.conversationId, ...more });
     this.announce(turn);
     this.parent?.childChanged();
-    this.found(messageId, turn);
+    this.awaited.get(turnId)?.(turn);
+    this.awaited.delete(turnId);
     return turn;
   }
 
@@ -216,7 +151,7 @@ export class Session {
   }
 
   /** Where new work belongs: the open turn, or one nobody asked for. */
-  working() { return this.open ?? this.begin(this.workId ?? crypto.randomUUID(), "", true); }
+  working() { return this.open ?? this.begin(crypto.randomUUID(), "", true); }
 
   finish(stopReason, error) {
     const turn = this.open;
@@ -268,13 +203,11 @@ export class Session {
     switch (update.sessionUpdate) {
       case "user_message": {
         const { words, files } = messageOf(update.content);
-        const steered = aside(update._meta, "steers");
-        if (steered) this.steered(steered, update.messageId, words);
-        else this.asked(update.messageId, words, files, aside(update._meta, "turnId"));
+        this.asked(update.messageId, words, files);
         break;
       }
       case "user_message_chunk": {
-        const turn = this.turns.find((t) => t.messageId === update.messageId);
+        const turn = this.turns.find((t) => t.turnId === update.messageId);
         this.asked(update.messageId, (turn?.prompt ?? "") + wordsOf(update.content));
         break;
       }
@@ -313,7 +246,6 @@ export class Session {
       case "state_update":
         this.running = update.state === "running" || update.state === "requires_action";
         this.state = update;
-        this.workId = aside(update._meta, "turnId");
         if (update.background) this.background(update.background);
         if (update.state === "idle") this.finish(update.stopReason, update.error);
         break;
@@ -328,21 +260,11 @@ export class Session {
     }
   }
 
-  asked(messageId, prompt, files, turnId = messageId) {
-    const known = this.turns.find((t) => t.messageId === messageId);
-    const turn = known ?? this.begin(turnId, prompt, false, messageId);
+  asked(messageId, prompt, files) {
+    const known = this.turns.find((t) => t.turnId === messageId);
+    const turn = known ?? this.begin(messageId, prompt);
     turn.prompt = prompt;
     if (files) turn.files = files;
-  }
-
-  /** A message that reached the turn at work, which stands within its answer. */
-  steered(opened, messageId, text) {
-    const turn = this.turns.findLast((t) => t.messageId === opened) ?? this.working();
-    if (turn.steers.some((s) => s.messageId === messageId)) return;
-    const replyAt = turn.written(turn.texts).trimEnd().length;
-    turn.steers.push({ text, messageId, ...(replyAt ? { replyAt } : {}) });
-    if (!turn.ended) turn.emit({ type: "input.delivered", text, messageId });
-    this.found(messageId, turn);
   }
 
   planned(planId, todos) {
@@ -521,16 +443,16 @@ export class Session {
 
   /**
    * The agent asks the person. The answer is an option's id, or null when the ask is over without one.
-   * @param {{ title: string, description?: string, subject?: any, options: { optionId: string, kind: string }[], _meta?: any }} request
+   * @param {{ title: string, description?: string, subject?: any, options: { optionId: string, kind: string }[] }} request
    * @param {AbortSignal} signal withdraws the ask
    * @returns {Promise<string | null>}
    */
-  ask({ title, description, subject, options, _meta }, signal) {
+  ask({ title, description, subject, options }, signal) {
     const turn = this.working();
     const call = subject?.type === "tool_call" ? subject.toolCall : null;
     if (call) this.toolUpdate(turn, call);
     const tool = (call && turn.tools.get(call.toolCallId)) || {};
-    const requestId = aside(_meta, "requestId") ?? crypto.randomUUID();
+    const requestId = crypto.randomUUID();
     const offered = (kind) => options.find((o) => o.kind === kind)?.optionId;
     const request = {
       requestId, callId: tool.toolCallId ?? requestId, tool: tool.name ?? tool.kind ?? "", title, patterns: [],
@@ -626,7 +548,7 @@ export class Session {
         unattended: t.unattended || undefined, todos: t.todos ?? undefined,
         plan: t.plan ?? undefined, shown: t.shown.length ? t.shown.map(({ replyAt, ...picture }) => ({ ...bare(picture), replyAt })) : undefined,
         forms: t.forms.size ? [...t.forms.values()].map(({ move: _, answer: __, ...form }) => form) : undefined,
-        attachments: t.files.map(bare), steers: t.steers.length ? t.steers : undefined,
+        attachments: t.files.map(bare),
         tools: [...t.tools.values()].map((tool) => ({
           ...this.shownCall(tool), title: tool.title || undefined, class: CLASSES[tool.kind], arguments: this.argumentsOf(tool), card: this.childOf(tool),
           printed: isPrinted(tool) || undefined,
