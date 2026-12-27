@@ -74,12 +74,14 @@ function forgetConversations() {
 }
 
 // A copy under a key that names no person (`krystal:chat:conversations`, `<site>:chat:<id or
-// anonymous>`) is one any person who signs in next could read, so none is left standing.
+// anonymous>`) is one any person who signs in next could read, so none is left standing. A copy is a JSON
+// array; anything else under such a key, such as the choice of who talks, is no copy and stays.
 /** Removes every stored conversation list that is not under a person's key. */
 function removeStrays() {
   try {
     for (const key of storedKeys()) {
-      if (!key.startsWith(KEPT_PREFIX) && /^[A-Za-z0-9_-]+:chat:/.test(key)) localStorage.removeItem(key);
+      if (key.startsWith(KEPT_PREFIX) || !/^[A-Za-z0-9_-]+:chat:/.test(key)) continue;
+      if ((localStorage.getItem(key) || "").startsWith("[")) localStorage.removeItem(key);
     }
   } catch { /* storage refused */ }
 }

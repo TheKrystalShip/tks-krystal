@@ -84,6 +84,14 @@ describe("the conversations this browser keeps", () => {
     expect(localStorage.getItem(conversationsKey("alice", "a"))).not.toBeNull();
   });
 
+  it("take nothing with them that is no list of conversations: who talks is still chosen on the next visit", () => {
+    localStorage.setItem("krystal:chat:who-talks:alice", "i-talk");
+    const { unmount } = render(chat("alice"));
+    unmount();
+    forgetConversations();
+    expect(localStorage.getItem("krystal:chat:who-talks:alice")).toBe("i-talk");
+  });
+
   it("are all forgotten by forgetConversations, and nothing else is", () => {
     keep("alice", "one");
     keep("bob", "two", "b");

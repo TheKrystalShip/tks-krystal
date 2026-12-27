@@ -32,9 +32,9 @@ makes the rest of that turn disappear, with no error. Put it before the live ans
   are. Otherwise it is stored and read back as if it were still true.
 - **Entries that only this page made are lost when the conversation is read again.** Only those marked `voiceLine` are put
   back (`keepVoiceLines`).
-- **Do not name a storage key `<word>:chat:…`.** `removeStrays` deletes every key of that form, a site's included, each time a chat
-  mounts, because older copies of conversations were kept under such names with no person in them. Only
-  `krystal:chat:kept:` is spared.
+- **Do not keep a list under a key of the form `<word>:chat:…`.** Each time a chat mounts, `removeStrays` takes a JSON array under
+  such a key for a copy of somebody's conversations and deletes it, a site's own included. Conversations are kept under
+  `conversationsKey`, which names the person.
 
 ## A turn arrives twice
 

@@ -46,8 +46,6 @@ What they expect of each other is not visible in any one of them:
 
 - **An icon name that Lucide does not have draws an empty box.** The console warning is there only when the package runs
   from source, as in the playground. The build removes it, so a site never sees it.
-- **How long a toast stays is written twice.** `components/Toasts.jsx` holds the timer. `TIMEOUT` in `lib/toasts.js` decides only
-  whether a toast stays until it is dismissed, so changing a number there changes nothing on screen.
 - **Two durations are repeated in a stylesheet.** `FADE_MS` of `lib/splash.js` is also in `../styles/splash.css`, and
   `POWER_ON_MS` of `components/Live.jsx` is also in `../styles/live.css`. Change both.
 - **A component that clones its child reads the child's ref with `elementRef` and joins it with `mergeRefs`**

@@ -22,7 +22,9 @@ const HAPTICS_KEY = "krystal:haptics";
 
 const HAPTIC = Object.freeze({ TICK: 10, HEAVY: 20, SUCCESS: 10, ERROR: Object.freeze([15, 40, 15]) });
 
+// Outside a page there is no preference to read, and Node's own localStorage warns when it is read.
 const read = () => {
+  if (typeof window === "undefined") return true;
   try { return localStorage.getItem(HAPTICS_KEY) !== "0"; } catch { return true; }
 };
 

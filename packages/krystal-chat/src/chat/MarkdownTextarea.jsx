@@ -5,7 +5,7 @@ import { highlightMarkdown } from "./markdownHighlight.jsx";
 // <textarea> on top with transparent text and a visible caret. The textarea stays the textarea —
 // same props, same events, same semantics — so Enter-to-send, the slash-command menu, selection,
 // spellcheck, IME and mobile keyboards are untouched; the layer only paints what the caret rides
-// over. `ref` resolves to that textarea, which is all ChatPage asks of it (focus and the autogrow
+// over. `ref` resolves to that textarea, which is all Chat asks of it (focus and the autogrow
 // height resets).
 //
 // Two things the layer has to do for itself:

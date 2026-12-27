@@ -1,15 +1,9 @@
 // pushBrowser.js — the browser half of Web Push, with no opinion about which backend it talks to.
 //
-// Both surfaces in this tree do the same three awkward things: work out whether this browser can
-// receive a push at all, get a subscription bound to the right application server key, and give it
-// up again. What differs is only the transport — the panel asks kgsm-api, the standalone assistant
-// asks the leaf, and the two answer on different routes with different shapes. So the transport
-// arrives as a parameter, exactly the way `assistantSession.setOriginResolver` takes its address
-// lookup, and this module imports NOTHING.
-//
-// That last part is structural, not tidiness. `npm run check:assistant` walks the standalone
-// import graph and fails on the panel's roots; a shared module that reached `apiClient` would drag
-// the whole cluster model into a surface that has no nodes.
+// Every surface does the same three awkward things: work out whether this browser can receive a push at
+// all, get a subscription bound to the right application server key, and give it up again. What differs is
+// only the transport, a route of the site's own server. So the transport arrives as a parameter, and this
+// module imports NOTHING: it loads wherever a site needs it, with nothing of React or of a site behind it.
 //
 // Two platform rules, both load-bearing:
 //   - Permission must be requested from a real user gesture. A prompt on load gets denied, and a

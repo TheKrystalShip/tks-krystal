@@ -19,7 +19,7 @@ const LIVE_MAX = 4;
 // stacking. One mis-click that retries six times is one card, not six.
 const DEDUPE_MS = 5000;
 
-// Auto-dismiss. An ERROR is sticky: a failure reason that vanishes before it is
+// Auto-dismiss, in milliseconds; `Toasts` runs the timer. An ERROR is sticky: a failure reason that vanishes before it is
 // read is barely better than no reason at all, which is the whole complaint this
 // feature answers.
 const TIMEOUT = { success: 4000, info: 6000, error: null };
@@ -115,4 +115,11 @@ const toast = {
   clearLive() { toastStore.setState({ live: [] }); },
 };
 
-export { toast, toastStore };
+/**
+ * How long a card that is not sticky stays, in milliseconds. A tone that is sticky by default has no time of its
+ * own, so one made to clear itself stays as long as an info card.
+ * @param {Toast} t
+ */
+const toastTime = (t) => TIMEOUT[t.tone] ?? TIMEOUT.info;
+
+export { toast, toastStore, toastTime };

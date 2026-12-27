@@ -18,7 +18,7 @@ Each is read when a file in its folder is opened. Read it yourself before a chan
 - `packages/krystal-chat/CLAUDE.md`: the contract the chat speaks, clients that leave calls out, the build.
 - `packages/krystal-chat/src/chat/CLAUDE.md`: the transcript, and what the browser keeps of it.
 - `packages/krystal-chat/src/lib/CLAUDE.md`: the clients, their errors, and what is sent twice.
-- `packages/krystal-chat/styles/CLAUDE.md`: classes with rules in two sheets, and the composer's two layers.
+- `packages/krystal-chat/styles/CLAUDE.md`: one sheet for a class, and the composer's two layers.
 - `playground/CLAUDE.md`: how examples reach the documentation and the browser suites.
 
 ## What belongs here
@@ -99,6 +99,7 @@ npm run test:a11y # axe over every playground section in dark and light; needs `
 npm run test:visual -- --update   # writes this machine's baselines of every section at 1280 and 390 in dark, light and a tribute (git-ignored: they are this machine's pixels)
 npm run test:visual   # compares against them, before and after a change to how something looks; CI does not run it
 npm run build     # core, then the chat: vite library build → packages/*/dist (one ES module per source file), then tsc emits one .d.ts beside each
+npm run check:exports    # after a build: every module the exports maps promise is there, with its declaration
 npm run play -- --port 5211   # the documentation (the playground), both packages resolved to their sources
 npm run docs:data   # props from the JSDoc (scripts/docs-props.mjs) and tokens from tokens.css, into playground/generated/
 npm run build:docs  # the documentation as a static build, to check that it compiles

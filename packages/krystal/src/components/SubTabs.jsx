@@ -2,15 +2,9 @@ import { Icon } from "./Icon.jsx";
 import { Pill } from "./Pill.jsx";
 import { buzz, HAPTIC } from "../lib/haptics.js";
 
-// SubTabs — the shared in-page section switcher (desktop button strip + a mobile
-// <select>). Used by the server-detail tabs (App.jsx) and the host diagnostics
-// deep-dive (DiagnosticsPage.jsx). Lives here, not inlined in either, so the two
-// can't drift and neither has to import the other (the diagnostics page is imported
-// BY App, so pulling SubTabs from App would be a circular import — this was the
-// "SubTabs is not defined" crash the host deep-dive hit once it rendered with
-// real telemetry).
-// A tab may carry an optional `title` for a hover hint (the leaf config page puts each leaf's
-// role there). A tab with `disabled` is dimmed and cannot be chosen, in the strip and in the select.
+// SubTabs — the switcher between the sections of a page that are pages of their own: a strip of buttons
+// on a wide screen, a native <select> on a phone. The site's router owns the choice.
+// A tab may carry an optional `title` for a hover hint. A tab with `disabled` is dimmed and cannot be chosen, in the strip and in the select.
 // `fill` makes the phone select take the whole line of the flex row it stands in, so the controls
 // beside the tabs wrap under it.
 /**

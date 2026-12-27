@@ -39,7 +39,8 @@ the JSDoc beside the source.
 
 The modules under core's `lib/` (`store`, `theme`, `toasts`, `time`, `clipboard`, `pushBrowser`, `notificationsClient`, `sse`, `spatialFocus`) are also
 addressable one at a time — `@thekrystalship/krystal/lib/time` — for code that runs outside a
-browser and must not load React.
+browser. `time`, `clipboard`, `pushBrowser`, `notificationsClient`, `sse` and `spatialFocus` import nothing, so
+they load no React; `store`, and `theme` and `toasts` on it, do.
 
 ## Class names and the cascade
 

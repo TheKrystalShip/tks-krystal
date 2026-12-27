@@ -6,8 +6,8 @@ The Krystal design system, as two npm packages in one workspace:
 - `@thekrystalship/krystal-chat` — the assistant chat, the assistant's settings pages and
   `createAssistantClient`, built on `@thekrystalship/krystal`.
 
-Every TheKrystalShip web surface is built from them: the KGSM Control Panel and its companion pages
-(`kgsm-web`) and Krystal Cinema (`moviebot/web/site`). The two packages share one version, one
+Every TheKrystalShip web surface is built from them; `../kgsm-docs/systems/design-system/README.md` lists the
+consumers. The two packages share one version, one
 `CHANGELOG.md` and one `v<version>` tag.
 
 ## Using it
@@ -664,8 +664,8 @@ panel is portaled to the body and placed by Floating UI.
 
 `Tooltip` is a text label for a control: `<Tooltip label="Delete"><IconButton … /></Tooltip>`. It shows
 when a mouse or pen rests on the child (after `delay`) and when the child takes keyboard focus, never
-for a touch, and hides on leave, blur, a press and Escape (marked handled, so a dialog around it
-stays open). The child is cloned with `aria-describedby` while the tip shows; the tip is text only
+for a touch, and hides on leave, blur, a press and Escape. It leaves Escape to the layer around it, so
+the one press also closes the dialog it stands in. The child is cloned with `aria-describedby` while the tip shows; the tip is text only
 and never a pointer target. `IconButton` draws its `label` through it.
 
 `Menu` is a list of commands opened from a button (the menu button pattern): `trigger` is the button,
@@ -1022,7 +1022,7 @@ The parts a television page is built from, in `components/Tv.jsx`:
   nears it, so a page of rows styles and paints only what shows. `TvTile` ends a row: an icon over a few words, the cards' size.
 
 `--tv-margin-x` and `--tv-margin-y` are the margins a television may crop, and the card sizes are
-tokens beside them. `styles/tv.css` is the last sheet, after everything whose focus it overrides.
+tokens beside them. `styles/tv.css` comes after everything whose focus it overrides.
 
 Moving focus with the remote's arrows is `lib/spatialFocus` (`createSpatialFocus`, or `useSpatialFocus`
 while a component is mounted): it takes the arrow keys, Enter and Escape for the document and moves
@@ -1186,8 +1186,8 @@ dock, which counts the pictures that wait on the person beside any changes and h
 sheet. A person the product does not let draw sees no entry; a host with no daemon answering sees it disabled.
 `loadReviewPicture(hostId, conversationId, image)` reads the pictures of a transcript under review.
 
-`renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
-next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
+`renderEntry` draws transcript roles of the product's own, and `turnExtras()` gives the next turn more fields of
+`TurnRequest`, such as `style`; the assistant's client sends no field of a product's own. `clientFor` is called with the assistant's id, and must be stable across renders.
 
 `createAcpClient` (`lib/acpClient`) puts the chat in front of any agent of the Agent Client Protocol's version 2, and knows nothing of our own.
 
@@ -1502,6 +1502,9 @@ npm run test:a11y    # axe over every playground section in dark and light (`npx
 npm run test:visual -- --update   # write this machine's baselines (git-ignored), before a change to how something looks
 npm run test:visual  # every section at 1280 and 390 in dark, light and a tribute, against those baselines
 npm run build        # core, then the chat → packages/*/dist, one ES module per source file
+npm run check:exports    # after a build: every module the exports maps promise is there
+npm run check:haptics    # lib/haptics.js alone runs the phone's motor
+npm run check:theme-authority   # no surface picks a palette or re-values a palette's token
 npm run play -- --port 5211   # the documentation: the playground with both packages from source
 npm run docs:data    # regenerate the props and token data the documentation reads
 npm run build:docs   # build the documentation as a static site, to check that it compiles

@@ -13,7 +13,8 @@ only the rest is a route.
 ## A new field of a message
 
 Name it in `TERMS` in `assistantClient.js` as well as in `TurnRequest`. Beside the words, the files and the ids, the client sends
-only the fields listed there. Any other is dropped without an error, whoever passed it, the chat's `turnExtras` included.
+only the fields listed there and drops any other without an error. The assistant reads no field of a product's own, so
+`turnExtras` can give only these.
 
 ## What an error says
 

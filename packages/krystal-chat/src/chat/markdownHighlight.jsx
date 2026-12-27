@@ -1,5 +1,5 @@
 // markdownHighlight — the composer's live highlighter for RAW markdown. It is the sibling of
-// renderMarkdown (chatUtils.jsx) with one different job: that one turns a finished reply into
+// renderMarkdown (markdown.jsx) with one different job: that one turns a finished reply into
 // structure, this one paints the syntax a person is still typing, characters and all, so the
 // styled copy can sit directly behind a textarea and stay aligned with it.
 //
@@ -7,7 +7,7 @@
 // exactly once, in order, with no normalization and no styling that changes a glyph's advance
 // width. So the tokens here are colored and filled — delimiters dimmed, content tinted — never
 // bold, italic or a different family; a width change would shift the text and desync the two
-// layers at the first wrap. The CSS (kit/chat.css, `.k-chat-composer__hl`) owns the palette; this
+// layers at the first wrap. The CSS (styles/chat.css, `.k-chat-composer__hl`) owns the palette; this
 // file only decides what is a token and how the output is shaped.
 //
 // SHAPE: one block box per input line (`.k-chat-md-line`), and a code block is ONE wrapper

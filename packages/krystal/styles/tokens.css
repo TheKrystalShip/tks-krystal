@@ -91,10 +91,10 @@
    bubbles, images. --r-pill is for what is meant to be round: pills,
    chips, badges, avatars, dots, toggles and scrollbar thumbs. There is
    no third radius, so one line re-values the corners of the whole app.
-   That only holds while radii go through the tokens: `npm run
-   check:tokens` catches a reference to a property that does not exist,
-   but a raw `border-radius: 4px` is legal CSS and simply will not follow
-   a theme. Add radii as var(--r-sm) or var(--r-pill).
+   That only holds while radii go through the tokens: a raw
+   `border-radius: 4px` is legal CSS and simply will not follow a theme,
+   so `npm run check:tokens` refuses one in any other sheet. Add radii as
+   var(--r-sm) or var(--r-pill).
 
    WHICH themes use it: only the tribute pack. A theme named after an
    upstream editor scheme — Nord, Gruvbox, Solarized, Ayu — re-values
@@ -349,7 +349,7 @@
      a theme that tuned --btn-accent-fg / --btn-success-fg keeps that tuning and needs no new line.
 
      This is not a palette retouch. A theme named after an upstream scheme still ships that
-     scheme's colours unretouched (see styles/CLAUDE.md) — choosing black rather than white type to
+     scheme's colours unretouched (see CLAUDE.md in the package) — choosing black rather than white type to
      lay ON Solarized's red does not change Solarized's red. What is measured here is the pair.
      Re-measure with scripts/visual-harness/semantic-contrast.mjs after touching any of it. */
   --on-accent: var(--btn-accent-fg);

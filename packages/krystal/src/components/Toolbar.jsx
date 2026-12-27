@@ -91,7 +91,7 @@ function ToolbarSpacer() { return <span className="k-toolbar__spacer" />; }
 // ToolbarSort — the ordering control for card/tile grids that can't carry
 // sortable column headers. A Menu of radio items: pick the sort key, then the
 // direction (a second group, which leaves the menu open). Re-picking the
-// active key flips direction, mirroring CardTable's header behaviour, so the
+// active key flips direction, as a Table's header does, so the
 // two sort surfaces feel identical across the app.
 //
 //   value:   current sort key

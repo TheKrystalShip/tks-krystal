@@ -98,10 +98,6 @@
 
 /* History and settings stand in for the rail where there is none: in a dock, and at the
    width that hides the rail (chat.css). */
-.k-chat-head__nav {
-  gap: 2px;
-}
-
 .k-chat-page--docked .k-chat-head__nav {
   display: flex;
 }
@@ -120,6 +116,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The dock is normally YOUR chat. When it is holding a transcript belonging to somebody else that has to be
+   unmissable for as long as it is true, so the banner is part of the column rather than something scrolled
+   past, and the composer is REMOVED (not disabled: a greyed input still invites typing into a conversation
+   that cannot be replied to). */
 .k-chat-review__banner {
   display: flex;
   align-items: center;
@@ -139,7 +139,7 @@
   color: var(--fg-3);
 }
 
-.k-chat-review__text {
+.k-chat-review__banner > .k-chat-review__text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -358,6 +358,8 @@
 }
 
 /* ---- history popover ---- */
+/* Portaled to <body> with position:fixed (its place set inline from the button), so the docked panel's
+   overflow:hidden can't clip it when the dock is narrow: it floats over the page. */
 .k-chat-hist__menu {
   position: fixed;
   z-index: 1200;
@@ -390,6 +392,8 @@
 .k-chat-hist__list {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  min-height: 0;
   padding: 0 4px 4px;
   overflow-y: auto;
 }

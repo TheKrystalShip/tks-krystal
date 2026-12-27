@@ -1,5 +1,25 @@
 # Changelog
 
+## [32.0.4]
+
+**Nothing changes for a site.**
+
+### Fixed
+- **Who talks is still chosen on the next visit.** The chat removed the choice from the browser each time it loaded, as if it were
+  an old copy of conversations. Only a stored list is removed now.
+- **The slash menu on a phone** has a command's description under its name, both from the left, and no keyboard hints. The rules for
+  it stood in one sheet and were overridden in another.
+- **What a memory review remembered** is read whole, where each line was cut to one line.
+- `lib/toasts` and `lib/haptics` load in Node with no storage warning.
+- A toast's time is written once, in `lib/toasts`.
+- `styles.css` imports each sheet once, and each class of the chat has its rules in one sheet.
+- The documentation's SelectionToolbar and Notifications pages open, and the page of every example draws all of them.
+
+### Changed
+- `turnExtras` is documented as what it can do: more fields of `TurnRequest` for the next turn. The assistant's client sends no field
+  of a product's own.
+- The documents and comments that named files, checks and behaviour of another time say what is there.
+
 ## [32.0.3]
 
 ### Fixed

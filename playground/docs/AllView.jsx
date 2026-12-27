@@ -9,17 +9,18 @@ const FILES = Object.entries(import.meta.glob("../sections/*.jsx", { eager: true
   .sort(([a], [b]) => a.localeCompare(b))
   .map(([path, mod]) => ({ id: path.replace(/^.*\/|\.jsx$/g, ""), Draw: mod.default }));
 
-const BUILT_IN = [
+// An export of examples.jsx is drawn here only when it is named here.
+export const BUILT_IN = [
   ["controls", "Controls", [E.ButtonExamples, E.IconButtonExamples, E.InputExamples, E.FieldExamples, E.PasswordInputExamples,
     E.ProviderButtonExamples, E.CheckboxExamples, E.SelectExamples, E.OptionListExamples, E.MeterExamples]],
   ["badges", "Badges", [E.PillExamples, E.NavItemBadgeExamples, E.SubTabsExamples, E.ShowcaseCardExamples, E.BriefCardCountExamples]],
   ["page", "Page", [E.PageHeaderExamples, E.ShelfExamples, E.PosterCardExamples, E.NoticeExamples, E.EmptyStateExamples, E.BreadcrumbsExamples, E.ToolbarExamples]],
-  ["settings", "Settings", [E.SettingsExamples]],
+  ["settings", "Settings", [E.SettingsExamples, E.PersonAreaExamples]],
   ["dialogs", "Dialogs", [E.DialogExamples]],
   ["lists", "Lists", [E.ListExamples]],
   ["cardscreen", "CardScreen and CopyField", [E.CardScreenExamples, E.CopyFieldExamples]],
   ["frame", "Frame", [E.FrameExamples]],
-  ["chat", "Chat", [E.ChatCardExamples]],
+  ["chat", "Chat", [E.ChatCardExamples, E.ChatFrameExamples]],
 ];
 
 export const SECTION_IDS = [...BUILT_IN.map(([id]) => id), ...FILES.map((f) => f.id)];

@@ -1,6 +1,6 @@
 // The live examples of the built-in components, one export per component (or per pair that is
 // shown together). A component's documentation page draws its examples; the "all" view draws them
-// grouped into the sections the visual harness shoots (see docs/all.jsx).
+// grouped into the sections the visual harness shoots (see docs/AllView.jsx).
 import React from "react";
 import {
   AccountAvatar, AppShell, Footer, BriefItem, BriefList, Container, Breadcrumbs, BriefCard, Button, Card, CardScreen, Checkbox, CopyField, Dialog, EmptyState, Field, IconButton, Input,

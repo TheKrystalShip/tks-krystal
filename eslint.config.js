@@ -1,6 +1,6 @@
-// ESLint flat config. Narrow on purpose, as in the sites that consume this package: undeclared
-// identifiers and Rules-of-Hooks violations are errors, because the build passes both silently;
-// everything else is a warning.
+// ESLint flat config. ESLint's recommended rules, undeclared JSX names and the Rules of Hooks are errors,
+// because the build passes what they find silently. Unused names, hook dependencies and empty blocks are
+// warnings.
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";

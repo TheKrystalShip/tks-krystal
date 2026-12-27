@@ -94,7 +94,8 @@ import { useConversationStream } from "./useConversationStream.js";
 //   renderCallCard(card, api)      a call's card, in its row of the Activity list; null draws none and the
 //                                    row opens to the text the model read
 //   renderCards(msg, api)          the cards that stand under an answer
-//   turnExtras()                   extra fields the next turn carries (a draft open for review)
+//   turnExtras()                   more fields of `TurnRequest` for the next turn, such as `style`; the assistant's client
+//                                    sends no field of a product's own
 //   onVoiceCommand(command)        carries out one of the agent's spoken commands, `{ name, args }`, that a voice session hands
 //                                    to the page
 //
@@ -411,7 +412,7 @@ function connectionOf(standing, labels) {
  * @param {(msg: import("./types.js").Message, key: number, api: import("./types.js").ChatApi) => import("react").ReactNode | undefined} [props.renderEntry] a product's own transcript roles; `undefined` falls through
  * @param {(card: any, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCallCard] a call's card, given what `profile.adaptCard` made of its result, drawn in the call's row of the Activity list; null draws none
  * @param {(msg: import("./types.js").Message, api: import("./types.js").ChatApi) => import("react").ReactNode} [props.renderCards] the cards that stand under an answer
- * @param {() => Record<string, any> | null} [props.turnExtras] extra fields the next turn carries (a draft open for review)
+ * @param {() => Partial<import("./types.js").TurnRequest> | null} [props.turnExtras] more fields of `TurnRequest` for the next turn, such as `style`; the assistant's client sends no field of a product's own
  * @param {(command: { name: string, args: Record<string, any> }) => void} [props.onVoiceCommand] carries out one of the agent's own spoken commands, which a voice session hands to the page (a cooking page's next step, a timer)
  * @param {import("react").ComponentType<import("./types.js").MemoryBodyEditorProps>} [props.MemoryBodyEditor] A component that edits a memory's notes in place of the plain textarea, given `MemoryBodyEditorProps`.
  * @param {(conversation: import("./types.js").Conversation) => boolean} [props.branchable] Whether a conversation's messages have their row of actions (Fork, Edit, Retry, Copy); every conversation has them, and a site excludes the ones keyed to a room. Fork also needs a client that can fork (`branchConversation`).
@@ -1612,7 +1613,7 @@ function Chat({
       // Answers to the questions just asked are a turn of their own, and need no words beside them.
       const prompt = continuation || answers || (attachmentIds && attachmentIds.length) ? text
         : (text || "[The user sent a voice note; transcription was unavailable.]");
-      // Whatever the product has open that the turn should see (a draft under review).
+      // How the site wants this turn taken, in the request's own fields.
       const extras = turnExtras ? turnExtras() : null;
       // Thinking is NOT sent: it is the conversation's, held by the assistant and read when the turn
       // runs. Sending it would let this browser contradict what the conversation carries, and two

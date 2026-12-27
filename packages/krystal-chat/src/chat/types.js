@@ -198,7 +198,7 @@ export {};
  * @property {"voice"} [style] a reply about to be read aloud
  * @property {boolean} [speak]
  * @property {"wav" | "pcm"} [speechFormat]
- * @property {"steer" | "queue"} [delivery] how the message reaches a conversation a turn runs on: into that turn before its next step (the default), or as a turn of its own after it
+ * @property {"steer" | "queue"} [delivery] how the message reaches a conversation a turn runs on: `steer` into that turn before its next step, or `queue` as a turn of its own after it (the default)
  * @property {boolean} [resume] goes on with the conversation's unfinished turn; carries no `prompt`, `answers` or `attachments`
  * @property {boolean} [continue] starts a turn with no prompt that picks up the conversation's last turn, when it was cut off; carries no `prompt`, `answers` or `attachments`
  * @property {number} [rewindThrough] takes the conversation back before the turn is admitted: the record id of the last turn it keeps, or `0` to keep none; a cut that names no shown turn is refused with `400` and the code `rewind-unknown`; a rewind is not combined with `resume`, `continue` or an inbox message

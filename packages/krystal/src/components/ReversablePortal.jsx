@@ -17,7 +17,7 @@ import { Modal } from "./Modal.jsx";
 // paint (so there is never a flash of an empty slot). The shared <Modal> primitive
 // owns the dialog behaviour: focus trap and return, inert background, Esc + scrim-click close.
 //
-// Both slot divs and the stable host are `display: contents` (see kit/modal.css),
+// Both slot divs and the stable host are `display: contents` (see styles/portal.css),
 // so the projected subtree participates in the slot parent's layout exactly as it
 // did before wrapping — Monaco measures its own `.fb-editor__monaco-wrap` box, not
 // the slot, so layout is unaffected.

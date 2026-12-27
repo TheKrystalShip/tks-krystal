@@ -2,7 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon.jsx";
 import { useStore } from "../lib/store.js";
-import { toast, toastStore } from "../lib/toasts.js";
+import { toast, toastStore, toastTime } from "../lib/toasts.js";
 
 // Toasts — the live stack of outcome cards. Mounted once per surface; portals to
 // <body> like Modal.jsx, so it never inherits a page's stacking or overflow.
@@ -22,8 +22,7 @@ function ToastCard({ t }) {
   // occurrence gets its full reading time rather than inheriting the first's.
   React.useEffect(() => {
     if (t.sticky || paused) return;
-    const ms = t.tone === "success" ? 4000 : 6000;
-    const id = setTimeout(dismiss, ms);
+    const id = setTimeout(dismiss, toastTime(t));
     return () => clearTimeout(id);
   }, [t.sticky, t.tone, t.ts, paused, dismiss]);
 

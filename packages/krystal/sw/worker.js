@@ -1,8 +1,8 @@
 // worker.js — the service worker every Krystal site runs. A classic worker script; the
 // `serviceWorker()` Vite plugin (`@thekrystalship/krystal/vite`) writes the site's `sw.js` from this file,
 // the build's file list, the push marks and the site's optional extension. It reads its configuration
-// from `self.krystalWorkerConfig`, which the plugin writes ahead of it, and `self.krystalNotifications`
-// (`sw/notifications.js`), which it writes ahead of that.
+// from `self.krystalWorkerConfig`, which the plugin writes first, and `self.krystalNotifications`
+// (`sw/notifications.js`), which it writes between the two.
 //
 // It satisfies the browser's installability criteria with a functional `fetch` handler and holds the
 // whole build, so the installed app opens and gets around with no connection:

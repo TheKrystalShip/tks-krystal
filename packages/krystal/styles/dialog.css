@@ -7,9 +7,8 @@
 
 @layer krystal.components {
 
-/* Above the dock and its handle (55-63), the shell's rail tips and the chat's history menu (70), so a
-   dialog opened from a docked chat stands over the dock; below menus and popovers (80), which a dialog's
-   own fields open, and toasts (90). */
+/* Above the dock and its handle, the tab dock's sheet and the shell's rail tips, so a dialog opened from a
+   docked chat stands over the dock; below menus and popovers, which a dialog's own fields open, and toasts. */
 .k-backdrop {
   position: fixed;
   inset: 0;
