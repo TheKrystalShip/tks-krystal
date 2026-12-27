@@ -1,5 +1,10 @@
 # Changelog
 
+## [32.0.2]
+
+### Changed
+- The button of the agent's mode on the composer has no border, as the buttons beside it.
+
 ## [32.0.1]
 
 ### Fixed
