@@ -426,7 +426,6 @@ export {};
  * @property {string} createdAt
  * @property {string} lastActivityAt
  * @property {number} turnCount
- * @property {boolean} think
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of; absent on a conversation that is not a branch
  * @property {SubagentInfo} [subagent] what this conversation is as a sub-agent, without its `prompt`; absent on a conversation that is not one
  * @property {number} [subagentsWorking] the sub-agents of this conversation that work or wait on the person
@@ -608,7 +607,6 @@ export {};
  * `GET /conversations/{id}`: the history oldest first, and the proposals still waiting.
  * @typedef {object} ConversationDetail
  * @property {string} id
- * @property {boolean} think
  * @property {HistoryEntry[]} entries
  * @property {CommandProposedFrame[]} [pending]
  * @property {BranchedFrom} [branchedFrom] the conversation this one is a branch of
@@ -1537,7 +1535,6 @@ export {};
  * @property {number} [created] epoch ms
  * @property {number} [lastActivity] epoch ms
  * @property {number} [turns]
- * @property {boolean} [think]
  * @property {string} [hostId] the assistant that holds it
  * @property {boolean} [remote]
  * @property {boolean} [loaded] whether the transcript has been fetched
@@ -1663,12 +1660,6 @@ export {};
 /**
  * An opening suggestion: its words, or `{ text, icon }` with a Lucide icon name.
  * @typedef {string | { text: string, icon?: string }} Suggestion
- */
-
-/**
- * What a conversation's switches say in each state.
- * @typedef {{ on: string, off: string }} ToggleCopyPair
- * @typedef {{ thinking: ToggleCopyPair }} ToggleCopy
  */
 
 /**

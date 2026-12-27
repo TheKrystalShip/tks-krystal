@@ -1,6 +1,6 @@
 // The chat's client of an agent, in place of the assistant's: the calls of `AssistantClient` (krystal-chat's
 // `chat/types.js`) answered over the Agent Client Protocol, version 2, on the protocol's own library. A call the protocol
-// has nothing for is left out, and the chat offers nothing of it. A site's own assistant has `lib/acpAssistantClient`.
+// has nothing for is left out, and the chat offers nothing of it. A site's own assistant has `lib/assistantClient`.
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
 import { Session, failure, settingsOf } from "./acpSession.js";

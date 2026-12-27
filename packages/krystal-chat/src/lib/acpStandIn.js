@@ -1,4 +1,4 @@
-// The assistant's end of a site's connection, for a site's own tests: `createAcpAssistantClient` speaks to it as to the
+// The assistant's end of a site's connection, for a site's own tests: `createAssistantClient` speaks to it as to the
 // assistant. A test tells a turn in the chat's own frames, and what the page is sent is what the assistant would send.
 //
 //   const standIn = createAcpStandIn({ onMessage: (message) => "t1" });      // the turn it begins, or null for one that waits
@@ -46,8 +46,11 @@ function updateOf(turnId, { type, seq: _, conversationId: __, ...frame }) {
  * @param {(message: import("../chat/types.js").TurnRequest) => string | null} options.onMessage what a message begins: a turn, by its id, or nothing yet for one that waits
  * @param {(turnId: string) => void} [options.onStop]
  * @param {(requestId: string, answer: { reply: string, message?: string }) => void} [options.onReply]
+ * @param {(conversationId: string, title: string) => void} [options.onRename]
+ * @param {(conversationId: string) => void} [options.onDelete]
+ * @param {(conversationId: string, commandId: string) => void} [options.onStopCommand]
  */
-export function createAcpStandIn({ onMessage, onStop, onReply }) {
+export function createAcpStandIn({ onMessage, onStop, onReply, onRename, onDelete, onStopCommand }) {
   // The turns, each with all it told, and the pages with the conversations they have open.
   const turns = new Map();
   const pages = new Set();
@@ -103,6 +106,9 @@ export function createAcpStandIn({ onMessage, onStop, onReply }) {
             answer({ messageId: params.idempotencyKey, ...saying(turnId === null ? { held: true } : { turnId }) });
             break;
           }
+          case "session/set_title": onRename?.(params.sessionId, params.title); answer({ title: params.title }); break;
+          case "session/delete": onDelete?.(params.sessionId); answer({}); break;
+          case "terminal/cancel": onStopCommand?.(params.sessionId, params.terminalId); answer({}); break;
           case "session/cancel": onStop?.(beside(params, "turnId")); break;
           case undefined:
             if (String(id).startsWith("ask-") && result?.outcome.outcome === "selected") onReply?.(id.slice("ask-".length), { reply: result.outcome.optionId, message: beside(result, "words") });

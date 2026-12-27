@@ -26,8 +26,6 @@ const CALLS = {
   "a read": (c) => c.conversations(),
   "a write": (c) => c.writeMemory("diet", { summary: "Vegetarian" }),
   "a delete": (c) => c.deleteMemory("diet"),
-  "a turn": (c) => c.turn({ prompt: "hi" }),
-  "following a turn": (c) => c.follow("t1"),
   "the event stream": (c) => c.events(),
   "a confirmation": (c) => c.confirm({ token: "h" }),
   "a transcription": (c) => c.transcribe(new Uint8Array(4)),
@@ -45,13 +43,11 @@ describe("assistant client: another origin", () => {
   for (const [name, call] of Object.entries(CALLS)) {
     it(name + " goes to the assistant's origin with the site's bearer and no cookie", async () => {
       fetchMock.mockImplementation(() => Promise.resolve(
-        name === "a turn" || name === "following a turn"
-          ? sse([{ type: "turn.admitted", turnId: "t1", seq: 1 }, { type: "turn.final", text: "ok", seq: 2 }])
-          : name === "the event stream"
-            ? sse([{ type: "log.gap", firstSeq: 1 }])
-            : name === "a confirmation"
-              ? sse([{ type: "result", ok: true }])
-              : json(200, {})));
+        name === "the event stream"
+          ? sse([{ type: "log.gap", firstSeq: 1 }])
+          : name === "a confirmation"
+            ? sse([{ type: "result", ok: true }])
+            : json(200, {})));
       const client = createAssistantClient({ baseUrl: ORIGIN + "/", session: session() });
       await call(client).catch(() => {});
       expect(fetchMock).toHaveBeenCalled();

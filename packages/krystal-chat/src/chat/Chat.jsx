@@ -5,7 +5,7 @@ import { Button, IconButton, Pill } from "@thekrystalship/krystal";
 import { ConfirmDialog, Notice, toast } from "@thekrystalship/krystal";
 import { EmptyState, useFollowTail } from "@thekrystalship/krystal";
 import { Spinner } from "@thekrystalship/krystal";
-import { Meter, RadioGroup, Toggle } from "@thekrystalship/krystal";
+import { Meter, RadioGroup } from "@thekrystalship/krystal";
 import { createNotificationInbox, createNotificationsClient, createStore, useStore } from "@thekrystalship/krystal";
 import { usePortalPopover } from "@thekrystalship/krystal";
 import { ChatVoiceBar } from "./ChatVoiceBar.jsx";
@@ -53,7 +53,7 @@ import { AssistantPermissions } from "../assistant/AssistantPermissions.jsx";
 import { AssistantMonitors } from "../assistant/AssistantMonitors.jsx";
 import { monitorNotes } from "./monitors.js";
 import { useAgentWork } from "./useAgentWork.js";
-import { modeOf } from "./settings.js";
+import { isThinking, modeOf } from "./settings.js";
 import { MenuBack, SettingButton, SettingChoices, SettingFailed, SettingRow, useSetting } from "./ChatSettings.jsx";
 import { ChatSignIn } from "./ChatSignIn.jsx";
 import { RenameButton, RenameField } from "./RenameField.jsx";
@@ -149,18 +149,6 @@ const DEFAULT_PROFILE = {
   verdict: (msg, targetName, resp) => (resp && resp.success
     ? { ok: true, headline: resp.text || "Done.", lines: [] }
     : { ok: false, headline: (resp && resp.text) || "That didn’t work.", lines: [] }),
-};
-
-// What each of a conversation's switches means in the state it stands at: the composer's tooltip on
-// that switch, and what the transcript says when it moves.
-/**
- * @type {import("./types.js").ToggleCopy}
- */
-const DEFAULT_TOGGLE_COPY = {
-  thinking: {
-    on:  "Thinking on — replies may take a little longer but tend to be more thorough and accurate.",
-    off: "Thinking off — the assistant answers directly, for quicker replies.",
-  },
 };
 
 // Greetings for the empty-chat screen. One is drawn at random per conversation so opening a new chat
@@ -430,7 +418,6 @@ function connectionOf(standing, labels) {
  * @param {boolean} [props.talkOnOpen] opens the session where both talk by itself, once, as the assistant answers: for a window the person opened in order to talk, whose browser lets a page play and listen with no press. Where the browser refuses, Talk stands in the composer.
  * @param {string} [props.assistantName] What the thread calls the assistant on its turns.
  * @param {import("./types.js").Profile} [props.profile] what a product shows of its own: cards, and how a proposed action reads
- * @param {import("./types.js").ToggleCopy} [props.toggleCopy] what each switch means in the state it stands at
  * @param {import("./types.js").Suggestion[]} [props.suggestions] the empty screen's opening suggestions
  * @param {string} [props.noAssistant] what the empty screen says when there is no assistant to talk to
  * @param {string} [props.awayNotice] what the composer says while the assistant does not answer, for a site that knows why: that the person is offline
@@ -494,7 +481,6 @@ function Chat({
   // ---- what the product says and draws ----
   assistantName = "Assistant",
   profile = DEFAULT_PROFILE,
-  toggleCopy = DEFAULT_TOGGLE_COPY,
   // The empty screen's opening suggestions.
   suggestions = [],
   // What the empty screen says when there is no assistant to talk to.
@@ -589,10 +575,7 @@ function Chat({
   }, [asPage]);
 
 
-  // Thinking is the CONVERSATION's, held by the assistant and read by the turn, so this is a mirror of
-  // what the assistant last told us, never the value the turn runs on.
   const active = convos.find(c => c.id === activeId) || null;
-  const thinkOn = !!(active && active.think);
   // Whether the open conversation's transcript is known to be behind — set when the assistant says its log
   // grew somewhere else. Read as a scalar so the detail effect can depend on it without depending on
   // the whole conversation list.
@@ -600,20 +583,6 @@ function Chat({
   // Whether the list holds the open conversation: one opened by its id may be in no list this browser has read yet, and
   // is read when it is.
   const activeListed = !!active;
-
-  // Reflect what the assistant answered, and say so in the transcript. The assistant's `state` is what lands —
-  // a toggle asked for is not a toggle granted, and showing the asked-for value would report a
-  // change that may not have happened.
-  const applySwitch = React.useCallback((convId, toggle, on) => {
-    const label = toggleCopy[toggle][on ? "on" : "off"];
-    setConvos(prev => prev.map(c => c.id !== convId ? c : {
-      ...c,
-      think: on,
-      messages: c.messages.length > 0
-        ? [...c.messages, { role: "toggle", toggle, on, label, at: Date.now() }]
-        : c.messages,
-    }));
-  }, [toggleCopy]);
 
   // What this person may type at THIS assistant, in its own words. Already filtered to what they hold,
   // so nothing here is a policy decision made in the browser — a command they cannot run never
@@ -1125,28 +1094,6 @@ function Chat({
       return;
     }
 
-    if (evt.type === "conversation.switches") {
-      // Say it in the transcript too, not only on the toggle. A switch moved elsewhere changes what
-      // the NEXT turn on this conversation does, and a toggle sliding over on its own reads as a
-      // glitch — the same line the surface that moved it wrote is what makes it an event that
-      // happened. The frame states where the switch now stands, so a client applying it lands where a
-      // listing would.
-      setConvos(prev => prev.map(c => {
-        if (c.id !== id) return c;
-        const on = !!evt.think;
-        const next = { ...c, think: on };
-        // Only a conversation whose value this surface already knew can have seen it change; the
-        // first read of a switch is not somebody moving it.
-        if (typeof c.think === "boolean" && c.think !== on && c.messages.length > 0) {
-          next.messages = [...c.messages, {
-            role: "toggle", toggle: "thinking", on, label: toggleCopy.thinking[on ? "on" : "off"], at: Date.now(),
-          }];
-        }
-        return next;
-      }));
-      return;
-    }
-
     if (evt.type === "conversation.deleted") {
       setConvos(prev => {
         const marked = pastDeletedIn(prev, id);
@@ -1171,7 +1118,7 @@ function Chat({
         ? { ...c, stale: true } : c)));
       loadServerHistoryLater();
     }
-  }, [loadServerHistory, loadServerHistoryLater, applyTurnFrame, profile, toggleCopy, noteTurnStarted, noteTurnEnded]);
+  }, [loadServerHistory, loadServerHistoryLater, applyTurnFrame, profile, noteTurnStarted, noteTurnEnded]);
 
   // Read through refs by callbacks that must see the current turn and the open turns without being rebuilt with them.
   const liveTurnRef = React.useRef(liveTurn);
@@ -1369,11 +1316,8 @@ function Chat({
   // without us.
   React.useEffect(() => { setLiveTurn(null); }, [activeId]);
 
-  // Fetch the open conversation's detail when we are missing either half of it: its transcript (a
-  // chat this browser has never seen) or its switches (which the assistant owns, so the composer cannot
-  // know them until it asks). The response carries the switches already resolved against the host's
-  // configured default, so the toggles show what the next turn will actually do rather than a guess
-  // this browser made about an unset value.
+  // Fetch the open conversation's detail when we are missing its transcript (a chat this browser has never seen) or its
+  // sub-agents.
   React.useEffect(() => {
     if (!assistantHost || !assistantAuthed) return;
     const c = convos.find(x => x.id === activeId);
@@ -1386,10 +1330,9 @@ function Chat({
     // is why `busy` is a dependency.
     const wantsHistory = (c.remote && !c.loaded && !(c.messages && c.messages.length > 0))
       || (c.stale && !busy);
-    const wantsSwitches = typeof c.think !== "boolean";
     // Its sub-agents are read with it, once, and kept by the event stream after.
-    const wantsSubagents = !!c.remote && !(c.id in subagentsByRef.current);
-    if (!wantsHistory && !wantsSwitches && !wantsSubagents) return;
+    const wantsSubagents = !(c.id in subagentsByRef.current);
+    if (!wantsHistory && !wantsSubagents) return;
 
     let cancelled = false;
     clientFor(assistantHost.id).conversation(c.id).then(
@@ -1402,7 +1345,7 @@ function Chat({
         }
         setConvos(prev => prev.map((x) => {
           if (x.id !== c.id) return x;
-          const next = { ...x, think: !!(data && data.think) };
+          const next = { ...x };
           if (data && data.branchedFrom) next.branchedFrom = data.branchedFrom;
           if (data && data.subagent) next.subagent = data.subagent;
           return wantsHistory
@@ -2298,7 +2241,6 @@ function Chat({
       const data = await actionClient.conversation(adopted.id);
       made = {
         ...adopted, loaded: true, stale: false,
-        think: !!(data && data.think),
         branchedFrom: (data && data.branchedFrom) || adopted.branchedFrom,
         messages: scaffoldConversation(data, profile),
       };
@@ -2337,9 +2279,9 @@ function Chat({
       return;
     }
 
-    // A switch answers the state it now stands at — which is what lands, not what was asked for.
+    // Thinking is a setting of the conversation's, and the command answers how it now stands.
     if (typeof result.state === "boolean" && name === "think") {
-      if (!agentEventRef.current({ type: "conversation.switches", conversationId: convId, think: result.state })) applySwitch(convId, "thinking", result.state);
+      agentEventRef.current({ type: "conversation.switches", conversationId: convId, think: result.state });
       return;
     }
 
@@ -2371,11 +2313,7 @@ function Chat({
       ? { role: "checkpoint", label: result.message, at: Date.now() }
       : { role: "assistant", content: result.message || "", ts: Date.now(), commandReply: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only assistantHost.id is used (and in deps); the object is re-derived each render
-  }, [assistantHost && assistantHost.id, applySwitch]);
-
-  // The composer's switch is the same command the popover offers, so a click and a typed
-  // `/think on` travel one path and cannot disagree about what the conversation is set to.
-  const toggleThinking = () => runCommand("think", thinkOn ? "off" : "on", activeId);
+  }, [assistantHost && assistantHost.id]);
 
   const compactActive = React.useCallback(async () => {
     if (!assistantHost || !activeId) return { compacted: false };
@@ -3097,13 +3035,12 @@ function Chat({
   const offersCompact = !!hostClient && typeof hostClient.compact === "function";
   const compactHere = (assistantUsable && offersCompact && active && active.messages.length > 0) ? compactActive : null;
   const optsCompact = useCompact(compactHere, () => setOptsOpen(false));
-  // What each switch does in the state it stands at, said where it is pointed at.
-  // An agent that names its settings names thinking among them: the mode stands on the composer, the others in this menu,
+  // The settings the agent names, thinking among them: the mode stands on the composer, the others in this menu,
   // which shows one page at a time (a list's values, or the context's figures).
   const { settings: named, shell } = agentWork;
   const mode = named ? modeOf(named) : undefined;
   const others = named ? named.filter(s => s !== mode) : [];
-  const thinks = named ? others.some(s => s.category === "thought_level" && s.value === true) : thinkOn;
+  const thinks = others.some(s => isThinking(s) && s.value === true);
   const settingChange = useSetting(agentWork.setSetting);
   const [optsPage, setOptsPage] = React.useState(/** @type {string | null} */ (null));
   const { clear: clearRefusal } = settingChange;
@@ -3115,7 +3052,6 @@ function Chat({
   // Who talks is no choice where the assistant said it neither hears nor speaks.
   const mayTalk = !hostSpeech || !!hostSpeech.hear || !!hostSpeech.speak;
   const cost = costWords(latestUsage(active && active.messages));
-  const thinkTip = toggleCopy.thinking[thinkOn ? "on" : "off"];
 
   const [railOpen, setRailOpen] = React.useState(false);
   const railWrapRef = React.useRef(null);
@@ -3715,11 +3651,6 @@ function Chat({
               </>
             ) : <>
             {others.map((s) => <SettingRow key={s.id} setting={s} change={settingChange} onOpen={() => { clearRefusal(); setOptsPage(s.id); }} />)}
-            {!named && <div className="k-chat-menu__row" title={thinkTip}>
-              <Icon name="lightbulb" size={14} className="k-chat-menu__icon" />
-              <span className="k-chat-menu__label">Thinking</span>
-              <Toggle on={thinkOn} label="Thinking" onChange={toggleThinking} />
-            </div>}
             {mayTalk && <div className="k-chat-menu__head" id="k-chat-who-talks">Who talks</div>}
             {mayTalk && <div className="k-chat-menu__choice">
               <RadioGroup orientation="vertical" size="sm" label="Who talks" value={who} onChange={chooseWho}
@@ -3733,7 +3664,7 @@ function Chat({
                 conversation to compact; a reply that reported no usage leaves the measure out. */}
             {(ctxUsage || compactHere || cost) && (
               <>
-                {(!named || others.length > 0 || mayTalk) && <div className="k-chat-menu__sep" role="separator" />}
+                {(others.length > 0 || mayTalk) && <div className="k-chat-menu__sep" role="separator" />}
                 <div className={"k-chat-menu__row" + (ctxUsage && ctxUsage.warn ? " k-chat-menu__row--ctxwarn" : "")}>
                   {(() => {
                     const mark = ctxUsage
@@ -3770,4 +3701,4 @@ function Chat({
   );
 }
 
-export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY };
+export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE };

@@ -77,9 +77,10 @@ export function useAgentWork({ client, clientKey, conversationId, version, setCo
       return true;
     }
     if (evt.type === "conversation.settings") { settingsNow(id, evt.settings || []); return true; }
-    // Thinking moved, on any surface. Where the client names it among the settings it stands there, and nowhere else.
-    if (evt.type === "conversation.switches" && settingsRef.current[id]?.some(isThinking)) {
-      settingsNow(id, settingsRef.current[id].map((s) => (isThinking(s) ? { ...s, value: !!evt.think } : s)));
+    // Thinking moved, on any surface. A conversation whose settings were not read yet says it when they are.
+    if (evt.type === "conversation.switches") {
+      const known = settingsRef.current[id];
+      if (known) settingsNow(id, known.map((s) => (isThinking(s) ? { ...s, value: !!evt.think } : s)));
       return true;
     }
     if (evt.type === "agent.word") { say(id, [wordMessage(evt, Date.now())]); return true; }

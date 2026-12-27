@@ -1,5 +1,5 @@
 // @thekrystalship/krystal-chat — the assistant chat, the assistant's settings pages and the client of
-// the assistant wire contract. It builds on @thekrystalship/krystal, which a site installs beside it.
+// an assistant. It builds on @thekrystalship/krystal, which a site installs beside it.
 // The styles are separate: import "@thekrystalship/krystal-chat/styles.css" once, or the individual
 // sheets under "@thekrystalship/krystal-chat/styles/" to place them in a cascade of your own.
 
@@ -8,7 +8,7 @@ export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { AssistantProfile } from "./assistant/AssistantProfile.jsx";
 export { AssistantMonitors } from "./assistant/AssistantMonitors.jsx";
 export { AssistantPast } from "./assistant/AssistantPast.jsx";
-export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE, DEFAULT_TOGGLE_COPY as CHAT_TOGGLE_COPY } from "./chat/Chat.jsx";
+export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE } from "./chat/Chat.jsx";
 export { ChatEvidence } from "./chat/ChatFrame.jsx";
 export { ChatActivity } from "./chat/ChatActivity.jsx";
 export {

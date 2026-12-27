@@ -79,10 +79,9 @@ const said = (c, outcome) => {
 };
 
 describe("Chat's options for who talks", () => {
-  it("hold Thinking and one choice of four, and nothing else about voice", async () => {
+  it("hold one choice of four, and nothing else about voice", async () => {
     draw(client());
     await openOptions();
-    expect(screen.getByRole("switch", { name: "Thinking" })).toBeTruthy();
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["We both type", "I type, you talk", "I talk, you type", "We both talk"]);
     expect(screen.getByRole("radio", { name: "We both type" }).getAttribute("aria-checked")).toBe("true");
     for (const name of ["Read aloud", "Hands-free", "Voice session"]) expect(screen.queryByRole("switch", { name })).toBeNull();

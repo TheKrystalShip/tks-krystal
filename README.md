@@ -1045,7 +1045,7 @@ const spatial = useSpatialFocus({ onBack: () => history.back() || true });
 ## The assistant chat
 
 `@thekrystalship/krystal-chat` holds it. `Chat` is a conversation with one assistant over the assistant wire contract
-(`kgsm-docs/reference/assistant-wire-contract.md`): turns streamed over Server-Sent Events, proposed actions
+(`kgsm-docs/reference/assistant-wire-contract.md`): turns told over the Agent Client Protocol, proposed actions
 confirmed or declined by their handle, questions the assistant asks answered as the next turn, the
 conversation list kept in step with the assistant's, pictures and text files attached to
 a message, and a read-only review of somebody else's conversation. It holds no credential and knows no product:
@@ -1193,15 +1193,14 @@ sheet. A person the product does not let draw sees no entry; a host with no daem
 `renderEntry` draws transcript roles of the product's own, and `turnExtras()` adds fields to the
 next turn. `clientFor` is called with the assistant's id, and must be stable across renders.
 
-**The client over ACP.** `createAcpAssistantClient` (`@thekrystalship/krystal-chat/lib/acpAssistantClient`) takes the same options and answers the
-same calls, with every turn told over the Agent Client Protocol: `lib/acpSocket` carries it over one websocket after another, and what the
-protocol has no word for stands in `_meta`. A conversation's settings, thinking and the model, come over it too. The history, the lists, the
-pages, the voice and the pictures are read from the assistant's routes. `lib/acpStandIn` plays the assistant's end in a site's own tests.
-`createAcpClient` (`lib/acpClient`) puts the chat in front of any agent of the protocol's version 2, and knows nothing of our own.
+`createAcpClient` (`lib/acpClient`) puts the chat in front of any agent of the Agent Client Protocol's version 2, and knows nothing of our own.
 
 **The client.** `createAssistantClient({ baseUrl, session, agent })` is the one browser
-client of the wire contract, and is also a subpath for code that runs outside a browser
-(`@thekrystalship/krystal-chat/lib/assistantClient`). `baseUrl` is the assistant's absolute origin, a
+client of an assistant, and is also a subpath (`@thekrystalship/krystal-chat/lib/assistantClient`). What happens in a conversation is on one
+connection over the Agent Client Protocol: a message, its turn, what the turn asks, Stop, the conversation's settings (thinking and the model) and rules, its name and its end, and stopping a command.
+`lib/acpSocket` carries it over one websocket after another, so a page goes on where it was after a lost network or a phone that slept, and what
+the protocol has no word for stands in `_meta`. The history, the lists, the pages, the voice and the pictures are the assistant's routes
+(`lib/assistantRoutes`). `lib/acpStandIn` plays the assistant's end in a site's own tests. `baseUrl` is the assistant's absolute origin, a
 string or a function asked on every call, so a site that resolves where each assistant is throws its own
 error when there is none. The assistant is a service at another origin than the site's: every request,
 the event stream and an upload included, is a `fetch` or `XMLHttpRequest` to that origin that names its
@@ -1209,12 +1208,11 @@ credential in an `Authorization` header and sends no cookie, so the assistant's 
 origin and that header. `session` is the site's `@thekrystalship/auth-client` session (0.2 and later; the package imports
 nothing from it and needs only `fresh({ force })`), and the client does the rest. A call that may be sent
 twice (a read, a delete, a memory write, a transcription, an attachment read) is sent with `fresh()` and,
-refused 401, renewed once with `fresh({ force: true })` and sent again; a call that must not be (a turn, a
-confirmation, a command, a stop, an upload) is sent once with `fresh()`, valid when it is spent. A session
+refused 401, renewed once with `fresh({ force: true })` and sent again; a call that must not be (a
+confirmation, a command, an upload) is sent once with `fresh()`, valid when it is spent. A session
 with no bearer is a 401 of the client's own, `Sign in to talk to the assistant.`. A session store that is
-not an auth-client session passes an object with the same `fresh`. A turn carries a message id and is
-picked up again from its last frame when the
-connection drops; the event stream reopens from its last position and the client reports each open as a
+not an auth-client session passes an object with the same `fresh`. A message carries an id, so one sent again on a new
+connection is one message to the assistant; the event stream reopens from its last position and the client reports each open as a
 `hello`, which is how a reconnecting surface knows to re-read; the lists the contract wraps come back as arrays; a
 refusal is an Error with `status`, `envCode` and `userMessage`, the sentence the refusal's body carries (empty when the
 response held none, as a gateway's error page, and the surface words the status itself). `agent` is the id of the

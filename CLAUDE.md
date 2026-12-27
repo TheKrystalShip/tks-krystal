@@ -28,11 +28,10 @@ module belongs in the chat when it exists for the assistant (the chat, the assis
 assistant client, the push calls that register with an assistant); a module a site uses without an
 assistant stays in core, `AssistantFabIcon` (the dock's launcher mark) and `lib/sse` among them.
 
-**The chat speaks a contract, and its words are that contract's.** `packages/krystal-chat/src/chat/` is a
-client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), whose frames are the
-harness's own (`../tks-assistant/docs/harness-protocol.md`, "The stream"), so the frame and field names the harness
-writes — `tool.confirmation`, `question`, `turn.final`, a stepping tool's `tool.progress` — are what it reads, and the
-chat moves with the harness's protocol. What a product makes of them is the product's: its cards, its verbs and their
+**The chat speaks a contract, and its words are that contract's.** `packages/krystal-chat` is a
+client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), which holds a conversation over the
+Agent Client Protocol. `lib/assistantClient` makes the chat's frames of the protocol's messages and of what stands beside them in
+`_meta` (`../kgsm-docs/systems/assistant/acp.md`), under the names the harness and its history have for the same things. What a product makes of them is the product's: its cards, its verbs and their
 verdicts arrive through `profile` and the render slots, never as a branch here.
 
 ## Styles

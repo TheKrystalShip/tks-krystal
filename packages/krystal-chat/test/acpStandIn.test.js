@@ -1,7 +1,7 @@
 // The stand-in a site's tests put in the assistant's place: the site's own client is told by it what a test tells it.
 import { afterEach, expect, it, vi } from "vitest";
 
-import { createAcpAssistantClient } from "../src/lib/acpAssistantClient.js";
+import { createAssistantClient } from "../src/lib/assistantClient.js";
 import { createAcpStandIn } from "../src/lib/acpStandIn.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -30,7 +30,7 @@ it("tells the client a turn as the test tells it", async () => {
     send(data) { this.receive(data); }
     close() { this.readyState = 3; }
   });
-  const client = createAcpAssistantClient({ baseUrl: "https://assistant.example", session: { fresh: async () => "b" } });
+  const client = createAssistantClient({ baseUrl: "https://assistant.example", session: { fresh: async () => "b" } });
   const heard = [];
   await client.turn({ conversationId: "c1", prompt: "Go", messageId: "m1", attachments: ["f 1"], speak: true }, { onEvent: (frame) => {
     heard.push(frame);

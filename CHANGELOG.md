@@ -1,5 +1,22 @@
 # Changelog
 
+## [31.0.0]
+
+**A site imports `createAssistantClient` in place of `createAcpAssistantClient`, and passes `Chat` no `toggleCopy`.** Nothing
+else changes for it. The assistant's front is at 5.0.0.
+
+### Changed
+- **`createAssistantClient` is the one client of an assistant,** and holds its conversations over the Agent Client Protocol. It is what `createAcpAssistantClient` was.
+- **A conversation is named and deleted, a command is stopped, and what is allowed in a conversation is set over the protocol,** which has a message for each.
+- The calls that are a request each are `lib/assistantRoutes`, which the client is built on.
+- `lib/acpStandIn` takes `onRename`, `onDelete` and `onStopCommand`.
+
+### Removed
+- `createAcpAssistantClient` and `lib/acpAssistantClient`.
+- **The assistant's turn route:** nothing in the chat asks for `/turn` or `/turns/{turnId}`, and a front needs neither.
+- **The chat's own Thinking switch**, with `toggleCopy` and `CHAT_TOGGLE_COPY`: thinking is one of the settings the assistant
+  names, so an assistant that names none shows no switch.
+
 ## [30.20.0]
 
 **Nothing changes on a site that does not ask for it.** On a site that uses `lib/acpAssistantClient`, Chat options has the model under Thinking, once the assistant's front is at 4.10.0.

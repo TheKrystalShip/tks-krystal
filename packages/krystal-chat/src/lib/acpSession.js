@@ -361,10 +361,7 @@ export class Session {
   }
 
   /** What the agent may do here without asking, where it says so: settings of the category `_allow`, as `tks-acp` names them. */
-  get rules() {
-    return this.options.filter((o) => o.type === "boolean" && o.category === "_allow")
-      .map((o) => ({ permission: o.configId.replace(/^allow:/, ""), title: o.description ?? "", allowed: o.currentValue }));
-  }
+  get rules() { return rulesOf(this.options); }
 
   configured(options) {
     this.options = options ?? [];
@@ -577,5 +574,9 @@ export const settingsOf = (options) => options.filter((o) => o.category !== "_al
   id: o.configId, name: o.name, description: o.description ?? undefined, category: o.category ?? undefined, type: o.type, value: o.currentValue,
   ...(o.type === "select" ? { options: choicesOf(o.options) } : {}),
 }));
+
+/** What may be done in the conversation without asking, as the chat's rules. */
+export const rulesOf = (options) => options.filter((o) => o.type === "boolean" && o.category === "_allow")
+  .map((o) => ({ permission: o.configId.replace(/^allow:/, ""), title: o.description ?? "", allowed: o.currentValue }));
 
 const argumentsOf = (tool) => (tool.rawInput && typeof tool.rawInput === "object" ? tool.rawInput : undefined);

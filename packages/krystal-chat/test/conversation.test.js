@@ -376,17 +376,17 @@ describe("the conversation list", () => {
 
   it("adopts an unknown conversation with its transcript not yet loaded", () => {
     expect(adoptServerConversation({
-      id: "a", title: "T", createdAt: "2026-10-14T09:00:00Z", lastActivityAt: "2026-10-14T10:00:00Z", turnCount: 3, think: true,
-    }, "walter")).toMatchObject({ id: "a", title: "T", turns: 3, think: true, hostId: "walter", remote: true, loaded: false, messages: [] });
+      id: "a", title: "T", createdAt: "2026-10-14T09:00:00Z", lastActivityAt: "2026-10-14T10:00:00Z", turnCount: 3,
+    }, "walter")).toMatchObject({ id: "a", title: "T", turns: 3, hostId: "walter", remote: true, loaded: false, messages: [] });
   });
 
-  it("lets the assistant's name, time, switch and count overwrite, and marks a grown conversation stale", () => {
-    const local = [{ id: "a", title: "mine", messages: [{ role: "user" }], lastActivity: 1, turns: 2, think: false, loaded: true }];
+  it("lets the assistant's name, time and count overwrite, and marks a grown conversation stale", () => {
+    const local = [{ id: "a", title: "mine", messages: [{ role: "user" }], lastActivity: 1, turns: 2, loaded: true }];
     const out = mergeServerConversations(local, [
-      { id: "a", title: "theirs", lastActivityAt: "2026-10-14T10:00:00Z", turnCount: 4, think: true },
+      { id: "a", title: "theirs", lastActivityAt: "2026-10-14T10:00:00Z", turnCount: 4 },
     ], "walter");
     expect(out[0]).toMatchObject({
-      title: "theirs", lastActivity: Date.parse("2026-10-14T10:00:00Z"), turns: 4, think: true, stale: true, hostId: "walter", loaded: true,
+      title: "theirs", lastActivity: Date.parse("2026-10-14T10:00:00Z"), turns: 4, stale: true, hostId: "walter", loaded: true,
     });
     expect(out[0].messages).toHaveLength(1);
   });
