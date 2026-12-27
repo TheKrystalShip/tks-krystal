@@ -1850,7 +1850,7 @@ export {};
  * @property {(conversationId: string, imageId: string) => Promise<null>} [keepImage]
  * @property {(conversationId: string, imageId: string) => Promise<null>} [discardImage]
  * @property {(opts?: CallOptions) => Promise<OpenTurn[]>} turns
- * @property {(turnId: string, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal, after?: number }) => Promise<void>} follow reads a turn another surface opened
+ * @property {(turnId: string, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal, after?: number, conversationId?: string }) => Promise<void>} follow reads a turn another surface opened; `conversationId` is the turn's, for a surface that reads no event stream and so has not been told of it
  * @property {(turnId: string) => Promise<null>} stopTurn sent once
  * @property {(body: TurnRequest, opts?: { onEvent?: (frame: Frame) => void, signal?: AbortSignal }) => Promise<void>} turn streams frames until the terminal `turn.final` or `turn.error`
  * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once

@@ -2,15 +2,13 @@
 // It is `createAssistantClient` with what happens in a conversation on one connection: a message, its turn, what the turn asks,
 // and Stop. The history, the lists, the pages, the voice and the pictures are read from the assistant's routes. What the
 // assistant says where the protocol has no word stands in `_meta` (`kgsm-docs/systems/assistant/acp.md`, "A site's page"),
-// and becomes the chat's own frames here.
-import * as acp from "@agentclientprotocol/sdk/experimental/v2";
-
+// and becomes the chat's own frames here. The protocol's library is loaded with the first connection, so a page that opens no
+// conversation does without it.
 import { FrameLog } from "./acpFrames.js";
 import { createAcpSocket } from "./acpSocket.js";
 import { createAssistantClient } from "./assistantClient.js";
 
 const VERSION = 2;
-const { session: calls } = acp.methods.agent;
 const OURS = "thekrystalship.com/";
 // How long a turn or an ask that the event stream told of may take to be told of here.
 const TOLD_WITHIN_MS = 10000;
@@ -166,12 +164,24 @@ export function createAcpAssistantClient(options) {
   const conversationOf = new Map();
   const keep = (turn) => conversationOf.set(turn.turnId, turn.conversationId);
 
-  /** @type {Promise<{ agent: any, open: Map<string, Conversation>, gone: boolean }> | null} */
+  /** @type {Promise<{ agent: any, calls: any, open: Map<string, Conversation>, gone: boolean }> | null} */
   let connection = null;
 
   const connect = () => {
     if (connection) return connection;
-    const link = { agent: null, open: new Map(), gone: false };
+    const link = { agent: null, calls: null, open: new Map(), gone: false };
+    const made = begin(link, () => {
+      link.gone = true;
+      if (connection === made) connection = null;
+      for (const conversation of link.open.values()) conversation.lose(lost());
+    });
+    connection = made;
+    made.catch(() => { if (connection === made) connection = null; });
+    return made;
+  };
+
+  const begin = async (link, end) => {
+    const acp = await import("@agentclientprotocol/sdk/experimental/v2").catch(() => { throw failure("Can't reach the assistant.", { code: "ECONNREFUSED" }); });
     let refusal = null;
     const wire = acp.client({ name: "krystal-chat" })
       .onNotification(acp.methods.client.session.update, ({ params }) => link.open.get(params.sessionId)?.update(params.update))
@@ -182,17 +192,11 @@ export function createAcpAssistantClient(options) {
         address: (ticket) => `${origin().replace(/^http/, "ws")}/acp?ticket=${encodeURIComponent(ticket)}`,
       }));
     link.agent = wire.agent;
-    const made = wire.agent.request(acp.methods.agent.initialize, { protocolVersion: VERSION, info: { name: "krystal-chat", version: "2" }, capabilities: {} })
-      .then(() => link, () => { wire.close(); throw refusal ?? failure("Can't reach the assistant.", { code: "ECONNREFUSED" }); });
-    const end = () => {
-      link.gone = true;
-      if (connection === made) connection = null;
-      for (const conversation of link.open.values()) conversation.lose(lost());
-    };
-    connection = made;
-    made.catch(end);
+    link.calls = acp.methods.agent.session;
     wire.closed.then(end, end);
-    return made;
+    await wire.agent.request(acp.methods.agent.initialize, { protocolVersion: VERSION, info: { name: "krystal-chat", version: "2" }, capabilities: {} })
+      .catch(() => { wire.close(); throw refusal ?? failure("Can't reach the assistant.", { code: "ECONNREFUSED" }); });
+    return link;
   };
 
   // A refusal reads as one of the routes does.
@@ -217,7 +221,7 @@ export function createAcpAssistantClient(options) {
     if (id === undefined) throw failure("That work is not known any more.");
     const link = await connect();
     const conversation = held(link, id);
-    if (!conversation.turns.known.has(turnId)) await asked(link, calls.resume, { sessionId: id, cwd: "/", ...saying("turnId", turnId) });
+    if (!conversation.turns.known.has(turnId)) await asked(link, link.calls.resume, { sessionId: id, cwd: "/", ...saying("turnId", turnId) });
     return conversation;
   };
 
@@ -227,7 +231,7 @@ export function createAcpAssistantClient(options) {
       const link = await connect();
       const conversation = held(link, message.sessionId);
       try {
-        return { conversation, answer: await asked(link, calls.prompt, message) };
+        return { conversation, answer: await asked(link, link.calls.prompt, message) };
       } catch (error) {
         if (again || !link.gone) throw error;
       }
@@ -259,12 +263,13 @@ export function createAcpAssistantClient(options) {
       if (turn.code === "cancelled") throw stopped();
     },
     /** @type {import("../chat/types.js").AssistantClient["follow"]} */
-    follow: async (turnId, { onEvent = () => {}, signal, after } = {}) => {
+    follow: async (turnId, { onEvent = () => {}, signal, after, conversationId } = {}) => {
+      if (conversationId !== undefined) keep({ turnId, conversationId });
       const conversation = await unless(signal, open(turnId));
       await watch(await unless(signal, conversation.turns.of(turnId, lost)), onEvent, { signal, after });
     },
     stopTurn: async (turnId) => {
-      const { agent } = await connect();
+      const { agent, calls } = await connect();
       await agent.notify(calls.cancel, { sessionId: conversationOf.get(turnId) ?? "", ...saying("turnId", turnId) });
       return null;
     },

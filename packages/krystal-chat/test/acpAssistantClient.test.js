@@ -160,6 +160,13 @@ it("follows a turn begun elsewhere, by its name, once it is told of", async () =
   expect(at.asked).toEqual([["resume", { sessionId: "c1", cwd: "/", ...ours({ turnId: "t9" }) }]]);
 });
 
+it("follows a turn it was not told of in the conversation it is given", async () => {
+  at.resume = async (tell) => { await tell(state("idle", "t5", { recordId: 1 })); };
+  const frames = [];
+  await client().follow("t5", { conversationId: "c1", onEvent: (f) => frames.push(f.type) });
+  expect(frames).toEqual(["turn.admitted", "turn.final"]);
+});
+
 it("stops one turn alone", async () => {
   const it = client();
   await it.turns();

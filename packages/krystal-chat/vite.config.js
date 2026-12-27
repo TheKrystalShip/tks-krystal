@@ -43,7 +43,7 @@ export default defineConfig({
     minify: false,
     sourcemap: true,
     lib: {
-      entry: { index: "src/index.js", "lib/acpAssistantClient": "src/lib/acpAssistantClient.js", "lib/acpClient": "src/lib/acpClient.js" },
+      entry: { index: "src/index.js", "lib/acpAssistantClient": "src/lib/acpAssistantClient.js", "lib/acpClient": "src/lib/acpClient.js", "lib/acpStandIn": "src/lib/acpStandIn.js" },
       formats: ["es"],
     },
     rollupOptions: {

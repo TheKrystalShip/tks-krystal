@@ -1248,7 +1248,7 @@ function Chat({
         { role: "assistant", content: "", live: true, startedAt: began }], want),
     })));
     client.follow(want.turnId, {
-      signal: ctrl.signal,
+      signal: ctrl.signal, conversationId: convId,
       onEvent: (ev) => {
         // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap. Its start says
         // whether nobody started it, which its answer says too.
