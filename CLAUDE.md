@@ -8,6 +8,19 @@ relative path. `README.md` covers using them. What the repository owns and who c
 `../kgsm-docs/components/tks-krystal.md`; the system: `../kgsm-docs/systems/design-system/README.md` and
 `../kgsm-docs/decisions/0046-design-system-is-a-versioned-package.md`.
 
+## The other CLAUDE.md files
+
+Each is read when a file in its folder is opened. Read it yourself before a change you plan from outside that folder.
+
+- `packages/krystal/CLAUDE.md`: core's Node half, the theme contract, and the steps for a token or a palette.
+- `packages/krystal/src/CLAUDE.md`: what is public, panels and dialogs, phones and televisions.
+- `packages/krystal/styles/CLAUDE.md`: a new sheet, what stands over what, focus rings, motion.
+- `packages/krystal-chat/CLAUDE.md`: the contract the chat speaks, clients that leave calls out, the build.
+- `packages/krystal-chat/src/chat/CLAUDE.md`: the transcript, and what the browser keeps of it.
+- `packages/krystal-chat/src/lib/CLAUDE.md`: the clients, their errors, and what is sent twice.
+- `packages/krystal-chat/styles/CLAUDE.md`: classes with rules in two sheets, and the composer's two layers.
+- `playground/CLAUDE.md`: how examples reach the documentation and the browser suites.
+
 ## What belongs here
 
 A component belongs in core when it describes **how something looks and behaves**, and nothing about
@@ -28,19 +41,12 @@ module belongs in the chat when it exists for the assistant (the chat, the assis
 assistant client, the push calls that register with an assistant); a module a site uses without an
 assistant stays in core, `AssistantFabIcon` (the dock's launcher mark) and `lib/sse` among them.
 
-**The chat speaks a contract, and its words are that contract's.** `packages/krystal-chat` is a
-client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), which holds a conversation over the
-Agent Client Protocol. A turn has no format of the chat's own: `chat/turn.js` folds the protocol's messages into the transcript as they are,
-from the assistant and from any other agent, live and out of the history, and `lib/acpRead.js` alone reads what stands beside them in
-`_meta` (`../kgsm-docs/systems/assistant/acp.md`). What a product makes of them is the product's: its cards, its verbs and their
-verdicts arrive through `profile` and the render slots, never as a branch here.
-
 ## Styles
 
 Plain CSS, no preprocessor. `packages/krystal/styles/tokens.css` is the source of truth for every token and every
 theme; each other sheet in a package's `styles/` belongs to one component family and uses only tokens. The
 rules of that file and of colour use (no literal colours, `--on-*` ink on a semantic fill, borders
-through `--edge*`, radius through `--r-*`) are the ones `kgsm-web/src/styles/CLAUDE.md` sets out,
+through `--edge*`, radius through `--r-*`) are the ones `../kgsm-web/src/styles/CLAUDE.md` sets out,
 because that is where the tokens were first measured.
 
 **The theme is the authority.** Every value a palette defines (colour, radius, border and edge,
@@ -56,7 +62,7 @@ a variant (`.k-rail--catalog .k-rail__track`) or places a component in its own l
 Renaming one is a breaking change.
 
 Every class carries one prefix, `k-`: a family is `k-<family>` with BEM elements and modifiers
-(`k-rail__track`, `k-rail--catalog`), the chat's are `k-chat-*`, and a component's state is a
+(`k-rail__track`, `k-rail--catalog`), the chat's are `k-chat-*` and its assistant pages' `k-assistant-*`, and a component's state is a
 `k-is-*` class set beside its component class. No bare name (`hero`, `is-on`) is defined or emitted,
 because a site's own classes share the document.
 
@@ -74,20 +80,11 @@ Each package's `styles.css` imports its sheets in the order they assume. A site 
 imports `styles/<sheet>.css` individually at the position its rules need. `check:tokens` and
 `check:contrast` read the sheets through the layer blocks.
 
-## Lint configs and the theme contract
-
-Core ships `lint/eslint.js` and `lint/stylelint.js` (exported as `./eslint` and `./stylelint`, with
-`eslint` and `stylelint` as optional peers), `theme-contract.json` and the `krystal-check-theme` bin
-(`bin/`), which shares its palette reading and contrast measurement with `scripts/check-contrast.mjs`
-through `tools/theme-css.js`. The contract's lists partition the base tokens of `tokens.css`: a token
-added there is placed in one of them, and `check:contract` fails until it is. The lint configs are not
-applied to this repository's own sources, where the raw elements are wrapped.
-
 ## Build and release
 
 ```bash
 npm install       # at the root: links both packages into the workspace
-npm run lint      # no-undef and Rules of Hooks are errors; everything else warns
+npm run lint      # ESLint's recommended rules and Rules of Hooks are errors; unused names, hook dependencies and empty blocks warn
 npm run check:markdown   # the composer's highlighter emits every character exactly once
 npm run check:themes     # native controls take the light scheme on exactly the light palettes
 npm run check:tokens     # every var() resolves; no literal colour or radius outside tokens.css
@@ -140,6 +137,6 @@ everything else a site does not use.
 - **Strict semver.** A breaking change (a removed or renamed export, prop, class or public token, or
   a changed default a site can see) is a major; an addition is a minor; a fix is a patch. The consumers
   are the workspace's own sites, so a major removes outright, with no deprecation step, and every
-  consumer moves to the new form in the same pass (`kgsm-docs/systems/design-system/README.md`).
+  consumer moves to the new form in the same pass (`../kgsm-docs/systems/design-system/README.md`).
 - Iterate with prerelease versions (`-dev.N`). Shipping a change is: bump → push `main` and the tag (no asking) → publish → bump each
   consumer's pin.
