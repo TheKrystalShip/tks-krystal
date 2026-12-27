@@ -160,6 +160,18 @@ describe("useVoiceSession", () => {
     expect(r.result.current.session).toBeNull();
   });
 
+  it("finds out by a refresh that the assistant has its session no more, and keeps one that stands", async () => {
+    const r = rig();
+    await act(async () => { await r.result.current.open({ speak: true }); });
+    r.client.voice.mockResolvedValue(r.result.current.session);
+    await act(async () => { r.result.current.refresh(); });
+    expect(r.result.current.mine).toBe(true);
+    r.client.voice.mockResolvedValue(null);
+    await act(async () => { r.result.current.refresh(); });
+    expect(r.result.current.mine).toBe(false);
+    expect(r.result.current.session).toBeNull();
+  });
+
   it("moves the session to the conversation the page shows next", async () => {
     const r = rig();
     await act(async () => { await r.result.current.open({ opener: "button", speak: true }); });

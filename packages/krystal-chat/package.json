@@ -1,6 +1,6 @@
 {
   "name": "@thekrystalship/krystal-chat",
-  "version": "32.0.2",
+  "version": "32.0.3",
   "description": "The Krystal assistant chat, the assistant's settings pages and the client of an assistant.",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -46,7 +46,7 @@
   },
   "peerDependencies": {
     "@thekrystalship/auth-client": ">=0.2.0",
-    "@thekrystalship/krystal": "32.0.2",
+    "@thekrystalship/krystal": "32.0.3",
     "lucide-react": ">=0.460.0",
     "react": "^18.3.1 || ^19.0.0",
     "react-dom": "^18.3.1 || ^19.0.0"

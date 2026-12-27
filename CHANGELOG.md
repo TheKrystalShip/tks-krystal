@@ -1,5 +1,11 @@
 # Changelog
 
+## [32.0.3]
+
+### Fixed
+- After the assistant was started again, a page that held the voice session went on listening to a session that was gone, for up to 25 seconds, and what was said meanwhile was lost. `useVoiceSession`'s
+  `refresh`, which the chat calls when its event stream is back, finds that out at once.
+
 ## [32.0.2]
 
 ### Changed

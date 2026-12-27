@@ -223,16 +223,20 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     if (client && typeof client.closeVoice === "function") client.closeVoice().catch(() => {});
   }, [client, end]);
 
-  // Reads the session that stands, for one a surface of the person's opened before this one looked.
+  // Reads the session that stands: for one a surface of the person's opened before this one looked, and, after the page lost touch
+  // with the assistant, whether its own is still there. An assistant that started again has none.
   const refresh = React.useCallback(() => {
     if (!offered || typeof client.voice !== "function") return;
+    const own = ownId.current;
     client.voice().then(
       (session) => {
-        if (heldRef.current.mine) return;
+        // One opened while this was asked is newer than the answer.
+        if (heldRef.current.mine && (!own || own !== ownId.current || (session && session.sessionId === own))) return;
+        if (own) end();
         setHeld(session && session.sessionId ? { session, mine: false } : { session: null, mine: false });
       },
       () => {});
-  }, [client, offered]);
+  }, [client, offered, end]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
   /** Takes an event of the stream; true when it was a voice event. */
