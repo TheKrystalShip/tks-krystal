@@ -141,5 +141,5 @@ everything else a site does not use.
   a changed default a site can see) is a major; an addition is a minor; a fix is a patch. The consumers
   are the workspace's own sites, so a major removes outright, with no deprecation step, and every
   consumer moves to the new form in the same pass (`kgsm-docs/systems/design-system/README.md`).
-- Iterate with prerelease versions (`-dev.N`). Shipping a change is: bump → publish → bump each
+- Iterate with prerelease versions (`-dev.N`). Shipping a change is: bump → push `main` and the tag (no asking) → publish → bump each
   consumer's pin.
