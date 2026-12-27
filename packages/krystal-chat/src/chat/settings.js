@@ -22,7 +22,12 @@ function settingsMoved(before, now) {
   return now.filter((s) => (before || []).some((b) => b.id === s.id && b.value !== s.value));
 }
 
-/** A change as an entry of the transcript. @param {AgentSetting} s @returns {import("./types.js").Message} */
-const settingLine = (s) => ({ role: "setting", icon: settingIcon(s), label: s.name + " \u00b7 " + settingValue(s), at: Date.now() });
+/** Whether the setting is the one that turns thinking on and off. @param {AgentSetting} s */
+const isThinking = (s) => s.category === "thought_level" && s.type === "boolean";
 
-export { modeOf, settingIcon, settingLine, settingValue, settingsMoved };
+/** A change as an entry of the transcript. @param {AgentSetting} s @returns {import("./types.js").Message} */
+const settingLine = (s) => (isThinking(s)
+  ? { role: "toggle", toggle: "thinking", on: s.value === true, at: Date.now() }
+  : { role: "setting", icon: settingIcon(s), label: s.name + " \u00b7 " + settingValue(s), at: Date.now() });
+
+export { isThinking, modeOf, settingIcon, settingLine, settingValue, settingsMoved };

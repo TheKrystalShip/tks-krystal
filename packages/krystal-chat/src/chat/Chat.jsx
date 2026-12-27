@@ -2339,7 +2339,7 @@ function Chat({
 
     // A switch answers the state it now stands at — which is what lands, not what was asked for.
     if (typeof result.state === "boolean" && name === "think") {
-      applySwitch(convId, "thinking", result.state);
+      if (!agentEventRef.current({ type: "conversation.switches", conversationId: convId, think: result.state })) applySwitch(convId, "thinking", result.state);
       return;
     }
 

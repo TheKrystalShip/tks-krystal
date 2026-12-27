@@ -1195,7 +1195,8 @@ next turn. `clientFor` is called with the assistant's id, and must be stable acr
 
 **The client over ACP.** `createAcpAssistantClient` (`@thekrystalship/krystal-chat/lib/acpAssistantClient`) takes the same options and answers the
 same calls, with every turn told over the Agent Client Protocol: `lib/acpSocket` carries it over one websocket after another, and what the
-protocol has no word for stands in `_meta`. The history, the lists, the pages, the voice and the pictures are read from the assistant's routes.
+protocol has no word for stands in `_meta`. A conversation's settings, thinking and the model, come over it too. The history, the lists, the
+pages, the voice and the pictures are read from the assistant's routes. `lib/acpStandIn` plays the assistant's end in a site's own tests.
 `createAcpClient` (`lib/acpClient`) puts the chat in front of any agent of the protocol's version 2, and knows nothing of our own.
 
 **The client.** `createAssistantClient({ baseUrl, session, agent })` is the one browser

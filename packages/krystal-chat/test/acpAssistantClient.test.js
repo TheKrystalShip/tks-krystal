@@ -14,6 +14,11 @@ const call = (facts, more) => ({ sessionUpdate: "tool_call_update", toolCallId: 
 const END = state("idle", "t1", { recordId: 7, outcome: "ok" }, { stopReason: "end_turn" });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+const SETTINGS = [
+  { type: "boolean", configId: "think", name: "Thinking", currentValue: false, category: "thought_level" },
+  { type: "select", configId: "model", name: "Model", currentValue: "gemma4:12b", options: [{ value: "gemma4:12b", name: "Gemma 4 12B" }], category: "model" },
+];
+
 let at;
 beforeEach(() => {
   // `prompt` answers a message, `resume` tells what runs in a conversation that is opened.
@@ -29,6 +34,12 @@ beforeEach(() => {
       at.asked.push(["prompt", params]);
       const answer = await at.prompt((update) => client.notify(acp.methods.client.session.update, { sessionId: params.sessionId, update }), client);
       return { messageId: params.idempotencyKey, ...answer };
+    })
+    .onRequest(session.options, ({ params }) => { at.asked.push(["options", params]); return { configOptions: SETTINGS }; })
+    .onRequest(session.setConfigOption, ({ params }) => {
+      at.asked.push(["set", params]);
+      if (params.value === "other") throw new acp.RequestError(-32602, "There is no model other.");
+      return { configOptions: SETTINGS };
     })
     .onNotification(session.cancel, ({ params }) => { at.asked.push(["cancel", params]); });
 
@@ -215,4 +226,18 @@ it("says that the connection went, not that the turn did, and sends again a mess
   };
   expect((await asking(it, { prompt: "y", messageId: "m9" })).at(-1).type).toBe("turn.final");
   expect(at.asked.map(([, p]) => p.idempotencyKey)).toEqual(["m9", "m9"]);
+});
+
+it("has the settings the assistant names, for a conversation and for one not begun, and says why one was not changed", async () => {
+  const it = client();
+  const [thinking, model] = await it.settings("");
+  expect(thinking).toMatchObject({ id: "think", name: "Thinking", category: "thought_level", type: "boolean", value: false });
+  expect(model).toMatchObject({ id: "model", name: "Model", category: "model", type: "select", value: "gemma4:12b", options: [{ value: "gemma4:12b", name: "Gemma 4 12B" }] });
+  await it.settings("c1");
+  await it.setSetting("c1", "think", true);
+  await expect(it.setSetting("c1", "model", "other")).rejects.toMatchObject({ userMessage: "There is no model other." });
+  expect(at.asked).toEqual([
+    ["options", { cwd: "/" }], ["options", { cwd: "/", sessionId: "c1" }],
+    ["set", { sessionId: "c1", configId: "think", type: "boolean", value: true }], ["set", { sessionId: "c1", configId: "model", type: "id", value: "other" }],
+  ]);
 });

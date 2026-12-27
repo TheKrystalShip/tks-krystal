@@ -1,5 +1,19 @@
 # Changelog
 
+## [30.20.0]
+
+**Nothing changes on a site that does not ask for it.** On a site that uses `lib/acpAssistantClient`, Chat options has the model under Thinking, once the assistant's front is at 4.10.0.
+With an earlier front the menu is as it was.
+
+### Added
+- **The model of a conversation in Chat options** (`lib/acpAssistantClient`): the client has `settings` and `setSetting`, and the assistant names thinking and the model.
+- **The assistant's end of the connection for a site's own tests** (`lib/acpStandIn`), told a turn in the chat's frames.
+- **`follow` takes the turn's `conversationId`,** for a page that reads no event stream.
+
+### Changed
+- **The protocol's library is loaded with the first connection,** so a site imports the client as it does the other.
+- **Thinking turned on or off reads the same in the conversation** whether the client names it among its settings or not, and a change made on another surface moves the setting.
+
 ## [30.19.0]
 
 **Nothing changes on a site that does not ask for it.** A site that uses `lib/acpAssistantClient` needs the assistant's front at 4.9.0.

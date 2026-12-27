@@ -52,6 +52,10 @@ export function createAcpStandIn({ onMessage, onStop, onReply }) {
   const turns = new Map();
   const pages = new Set();
   let links = 0;
+  let settings = [
+    { type: "boolean", configId: "think", name: "Thinking", category: "thought_level", currentValue: false },
+    { type: "select", configId: "model", name: "Model", category: "model", currentValue: "stand-in", options: [{ value: "stand-in", name: "Stand-in" }] },
+  ];
   const messageOf = (conversationId, turnId, frame) => (frame.type === "permission.asked"
     ? {
       id: `ask-${frame.request.requestId}`, method: "session/request_permission", params: {
@@ -78,12 +82,17 @@ export function createAcpStandIn({ onMessage, onStop, onReply }) {
         const answer = (value) => page.send({ id, result: value });
         switch (method) {
           case "initialize": answer({ protocolVersion: 2, info: { name: "stand-in", version: "1" }, capabilities: { session: {} } }); break;
+          case "session/options": answer({ configOptions: settings }); break;
+          case "session/set_config_option":
+            settings = settings.map((setting) => (setting.configId === params.configId ? { ...setting, currentValue: params.value } : setting));
+            answer({ configOptions: settings });
+            break;
           case "session/resume": {
             const named = beside(params, "turnId");
             const first = !page.open.has(params.sessionId);
             page.open.add(params.sessionId);
             for (const [turnId, turn] of turns) if (turn.conversationId === params.sessionId && (turnId === named || (first && !turn.over))) show(turnId);
-            answer({ configOptions: [] });
+            answer({ configOptions: settings });
             break;
           }
           case "session/prompt": {

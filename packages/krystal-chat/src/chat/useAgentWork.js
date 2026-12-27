@@ -5,7 +5,7 @@
 import React from "react";
 
 import { commandRuns, mergeCommands } from "./shell.js";
-import { settingLine, settingsMoved } from "./settings.js";
+import { isThinking, settingLine, settingsMoved } from "./settings.js";
 import { wordMessage } from "./conversation.js";
 
 /** @typedef {import("./types.js").AgentSetting} AgentSetting */
@@ -77,6 +77,11 @@ export function useAgentWork({ client, clientKey, conversationId, version, setCo
       return true;
     }
     if (evt.type === "conversation.settings") { settingsNow(id, evt.settings || []); return true; }
+    // Thinking moved, on any surface. Where the client names it among the settings it stands there, and nowhere else.
+    if (evt.type === "conversation.switches" && settingsRef.current[id]?.some(isThinking)) {
+      settingsNow(id, settingsRef.current[id].map((s) => (isThinking(s) ? { ...s, value: !!evt.think } : s)));
+      return true;
+    }
     if (evt.type === "agent.word") { say(id, [wordMessage(evt, Date.now())]); return true; }
     return false;
   }, [say, settingsNow]);

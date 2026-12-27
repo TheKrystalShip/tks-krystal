@@ -1,10 +1,11 @@
 // createAcpAssistantClient — the client of a site's assistant whose conversations are held over the Agent Client Protocol.
 // It is `createAssistantClient` with what happens in a conversation on one connection: a message, its turn, what the turn asks,
-// and Stop. The history, the lists, the pages, the voice and the pictures are read from the assistant's routes. What the
-// assistant says where the protocol has no word stands in `_meta` (`kgsm-docs/systems/assistant/acp.md`, "A site's page"),
-// and becomes the chat's own frames here. The protocol's library is loaded with the first connection, so a page that opens no
-// conversation does without it.
+// Stop, and the settings the conversation has. The history, the lists, the pages, the voice and the pictures are read from the
+// assistant's routes. What the assistant says where the protocol has no word stands in `_meta`
+// (`kgsm-docs/systems/assistant/acp.md`, "A site's page"), and becomes the chat's own frames here. The protocol's library is
+// loaded with the first connection, so a page whose chat is not opened does without it.
 import { FrameLog } from "./acpFrames.js";
+import { settingsOf } from "./acpSession.js";
 import { createAcpSocket } from "./acpSocket.js";
 import { createAssistantClient } from "./assistantClient.js";
 
@@ -267,6 +268,14 @@ export function createAcpAssistantClient(options) {
       if (conversationId !== undefined) keep({ turnId, conversationId });
       const conversation = await unless(signal, open(turnId));
       await watch(await unless(signal, conversation.turns.of(turnId, lost)), onEvent, { signal, after });
+    },
+    settings: async (id) => {
+      const link = await connect();
+      return settingsOf((await asked(link, link.calls.options, { cwd: "/", ...(id ? { sessionId: id } : {}) })).configOptions);
+    },
+    setSetting: async (id, configId, value) => {
+      const link = await connect();
+      return settingsOf((await asked(link, link.calls.setConfigOption, { sessionId: id, configId, type: typeof value === "boolean" ? "boolean" : "id", value })).configOptions);
     },
     stopTurn: async (turnId) => {
       const { agent, calls } = await connect();
