@@ -1,11 +1,12 @@
 // createAcpAssistantClient — the client of a site's assistant whose conversations are held over the Agent Client Protocol.
 // It is `createAssistantClient` with what happens in a conversation on one connection: a message, its turn, what the turn asks,
-// and Stop. The history, the lists, the pages, the voice and the pictures are read from the assistant's routes. What the
-// assistant says where the protocol has no word stands in `_meta` (`kgsm-docs/systems/assistant/acp.md`, "A site's page"),
-// and becomes the chat's own frames here.
+// Stop, and the settings the conversation has. The history, the lists, the pages, the voice and the pictures are read from the
+// assistant's routes. What the assistant says where the protocol has no word stands in `_meta`
+// (`kgsm-docs/systems/assistant/acp.md`, "A site's page"), and becomes the chat's own frames here.
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
 import { FrameLog } from "./acpFrames.js";
+import { settingsOf } from "./acpSession.js";
 import { createAcpSocket } from "./acpSocket.js";
 import { createAssistantClient } from "./assistantClient.js";
 
@@ -263,6 +264,10 @@ export function createAcpAssistantClient(options) {
       const conversation = await unless(signal, open(turnId));
       await watch(await unless(signal, conversation.turns.of(turnId, lost)), onEvent, { signal, after });
     },
+    settings: async (id) => settingsOf((await asked(await connect(), calls.options, { cwd: "/", ...(id ? { sessionId: id } : {}) })).configOptions),
+    setSetting: async (id, configId, value) => settingsOf((await asked(await connect(), calls.setConfigOption, {
+      sessionId: id, configId, type: typeof value === "boolean" ? "boolean" : "id", value,
+    })).configOptions),
     stopTurn: async (turnId) => {
       const { agent } = await connect();
       await agent.notify(calls.cancel, { sessionId: conversationOf.get(turnId) ?? "", ...saying("turnId", turnId) });
