@@ -12,7 +12,7 @@ import { wordMessage } from "./entries.js";
 
 /** The messages with entries put in where the transcript stands: ahead of the answer being drawn. */
 const withLines = (messages, lines) => {
-  const live = messages.findIndex((m) => m.live);
+  const live = messages.findIndex((m) => m.live && m.role === "assistant");
   return live < 0 ? [...messages, ...lines] : [...messages.slice(0, live), ...lines, ...messages.slice(live)];
 };
 

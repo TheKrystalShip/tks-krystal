@@ -55,6 +55,20 @@ describe("the settings an agent names", () => {
     expect(screen.getByText("Mode · Plan only")).toBeTruthy();
   });
 
+  it("says a change made during an answer between the message and the answer", async () => {
+    const { c } = withSettings();
+    c.turn = vi.fn(() => new Promise(() => {}));
+    draw(c);
+    await screen.findByRole("button", { name: "Mode: Ask before edits" });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "and the tests" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("button", { name: "Stop the answer" });
+    fireEvent.click(screen.getByRole("button", { name: "Mode: Ask before edits" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Plan only" }));
+    const line = await screen.findByText("Mode · Plan only");
+    expect(screen.getByText("and the tests").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("has the others in Chat options, and says why one was not changed", async () => {
     const { c } = withSettings();
     draw(c);

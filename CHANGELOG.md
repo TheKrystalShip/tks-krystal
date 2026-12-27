@@ -1,5 +1,11 @@
 # Changelog
 
+## [32.0.1]
+
+### Fixed
+- The button of the agent's mode on the composer is as high as the buttons beside it.
+- A setting changed while an answer is being written is told between the message and that answer, not above the message.
+
 ## [32.0.0]
 
 **A site that gives `Chat` a `profile` drops `proposalLabel`, `proposal` and `verdict` from it, and names its changes with `change`

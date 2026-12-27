@@ -135,7 +135,7 @@ const SettingButton = React.forwardRef(/**
 function SettingButton({ setting, open, onClick }, ref) {
   const value = settingValue(setting);
   return (
-    <Button ref={ref} variant="outline" size="xs" icon={settingIcon(setting)} iconRight="chevron-down" className="k-chat-composer__mode"
+    <Button ref={ref} variant="outline" size="sm" icon={settingIcon(setting)} iconRight="chevron-down" className="k-chat-composer__mode"
       aria-haspopup="menu" aria-expanded={open} aria-label={setting.name + ": " + value} title={setting.description || setting.name} onClick={onClick}>
       {value}
     </Button>
