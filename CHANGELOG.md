@@ -1,5 +1,13 @@
 # Changelog
 
+## [31.0.1]
+
+**Nothing changes on a site.**
+
+### Fixed
+- **A turn's end carries the whole reply** (`turn.final`'s `text`), for a page that follows a turn to say its answer again. It was empty unless the assistant had
+  corrected what was written.
+
 ## [31.0.0]
 
 **A site imports `createAssistantClient` in place of `createAcpAssistantClient`, and passes `Chat` no `toggleCopy`.** Nothing

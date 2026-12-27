@@ -268,3 +268,16 @@ it("names and deletes a conversation and stops a command on the connection, and 
   expect(at.asked).toEqual([["title", { sessionId: "c1", title: "Date parser" }], ["stop", { sessionId: "c1", terminalId: "x1" }], ["delete", { sessionId: "c1" }]]);
   await expect(it.deleteConversation("kept")).rejects.toMatchObject({ status: 503, envCode: "assistant-unavailable" });
 });
+
+it("ends a turn with the whole reply, the attempt that was taken back left out", async () => {
+  at.prompt = async (tell) => {
+    await tell(state("running", "t1"));
+    await tell(chunk(text("A first try.")));
+    await tell({ sessionUpdate: "agent_message", messageId: "t1/reply", content: [] });
+    await tell(chunk(text("The ")));
+    await tell(chunk(text("answer.")));
+    await tell(END);
+    return ours({ turnId: "t1" });
+  };
+  expect((await asking(client(), { prompt: "x" })).at(-1)).toMatchObject({ type: "turn.final", text: "The answer.", recordId: 7 });
+});

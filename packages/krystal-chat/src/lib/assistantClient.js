@@ -65,7 +65,7 @@ class Conversation {
     this.id = id;
     this.turns = new Told();
     this.asks = new Told();
-    /** @type {FrameLog & { turnId?: string, code?: string } | null} */
+    /** @type {FrameLog & { turnId?: string, code?: string, written?: string } | null} */
     this.turn = null;
   }
 
@@ -79,7 +79,7 @@ class Conversation {
   at(turnId, { unattended, source } = /** @type {any} */ ({})) {
     if (this.turn?.turnId === turnId) return this.turn;
     for (const [id, turn] of this.turns.known) if (turn !== this.turn) this.turns.known.delete(id);
-    this.turn = Object.assign(new FrameLog(), { turnId });
+    this.turn = Object.assign(new FrameLog(), { turnId, written: "" });
     this.turn.emit({ type: "turn.admitted", turnId, conversationId: this.id, unattended, source });
     this.turns.tell(turnId, this.turn);
     return this.turn;
@@ -92,9 +92,9 @@ class Conversation {
       case "state_update": this.state(update); break;
       case "agent_message_chunk":
         if (update.content.type === "audio") turn?.pass({ type: "audio.delta", mime: update.content.mimeType, data: update.content.data });
-        else turn?.emit({ type: "text.delta", text: update.content.text });
+        else if (turn) { turn.written += update.content.text; turn.emit({ type: "text.delta", text: update.content.text }); }
         break;
-      case "agent_message": turn?.emit({ type: "text.reset", hook: beside(update, "hook") }); break;
+      case "agent_message": if (turn) { turn.written = ""; turn.emit({ type: "text.reset", hook: beside(update, "hook") }); } break;
       case "agent_thought_chunk": turn?.emit({ type: "thinking.delta", text: update.content.text }); break;
       case "user_message":
         turn?.emit({ type: "input.delivered", inputId: beside(update, "inputId"), messageId: update.messageId, text: textOf(update.content) });
@@ -123,7 +123,8 @@ class Conversation {
     if (update.state !== "idle") return;
     turn.code = facts.code;
     if (facts.code) turn.emit({ type: "turn.error", code: facts.code, message: update.error?.message ?? "", hook: facts.hook });
-    else turn.emit({ type: "turn.final", text: facts.text ?? "", outcome: facts.outcome, recordId: facts.recordId, usage: facts.usage, past: facts.past });
+    // The assistant says the reply again only where it is not what was written.
+    else turn.emit({ type: "turn.final", text: facts.text ?? turn.written, outcome: facts.outcome, recordId: facts.recordId, usage: facts.usage, past: facts.past });
   }
 
   call(turn, update, { callId, class: kind, progress, card, outcome, refused, allowedHere, durationMs, hook, confirmation, questions, reply }) {
