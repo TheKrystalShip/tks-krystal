@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KEEP_ALIVE_MS, useVoiceSession } from "../src/chat/useVoiceSession.js";
+import { useVoiceSession } from "../src/chat/useVoiceSession.js";
 
 const session = (extra = {}) => ({
   sessionId: "s1", conversationId: "c1", opener: "button", openedAt: "2026-12-15T10:00:00Z",
@@ -12,7 +12,6 @@ function rig(clientExtra = {}, extraOptions = {}) {
   const client = {
     openVoice: vi.fn((body) => Promise.resolve(session({ conversationId: body.conversationId, opener: body.opener }))),
     closeVoice: vi.fn(() => Promise.resolve(null)),
-    voiceAlive: vi.fn(() => Promise.resolve(null)),
     voice: vi.fn(() => Promise.resolve(null)),
     utterance: vi.fn(() => Promise.resolve({ utteranceId: "u1", heard: "hello", became: "turn", turnId: "t1" })),
     ...clientExtra,
@@ -138,28 +137,6 @@ describe("useVoiceSession", () => {
     expect(r.options.onFailed).toHaveBeenCalledWith(refusal);
   });
 
-  it("tells the assistant the page is there inside every 30 s while open, and stops once closed", async () => {
-    expect(KEEP_ALIVE_MS).toBeLessThan(30000);
-    const r = rig();
-    await act(async () => { await r.result.current.open({ opener: "button" }); });
-    expect(r.client.voiceAlive).not.toHaveBeenCalled();
-    await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_ALIVE_MS); });
-    expect(r.client.voiceAlive).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_ALIVE_MS * 2); });
-    expect(r.client.voiceAlive).toHaveBeenCalledTimes(3);
-    act(() => { r.result.current.close(); });
-    expect(r.client.closeVoice).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_ALIVE_MS * 3); });
-    expect(r.client.voiceAlive).toHaveBeenCalledTimes(3);
-  });
-
-  it("shows the session closed when a keep-alive finds it gone", async () => {
-    const r = rig({ voiceAlive: vi.fn(() => Promise.reject(closed())) });
-    await act(async () => { await r.result.current.open({ opener: "button" }); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_ALIVE_MS); });
-    expect(r.result.current.session).toBeNull();
-  });
-
   it("finds out by a refresh that the assistant has its session no more, and keeps one that stands", async () => {
     const r = rig();
     await act(async () => { await r.result.current.open({ speak: true }); });
@@ -190,15 +167,13 @@ describe("useVoiceSession", () => {
   });
 
   describe("another surface of the person's", () => {
-    it("is shown when it opens a session, never listened to, never kept alive from here", async () => {
+    it("is shown when it opens a session, and never listened to", async () => {
       const r = rig();
       await settle();
       act(() => { r.result.current.handleEvent({ type: "voice.opened", ...session({ sessionId: "other" }) }); });
       expect(r.result.current.session.sessionId).toBe("other");
       expect(r.result.current.mine).toBe(false);
       expect(r.result.current.mic.open).toBe(false);
-      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_ALIVE_MS * 2); });
-      expect(r.client.voiceAlive).not.toHaveBeenCalled();
     });
 
     it("is read when this page starts after it", async () => {

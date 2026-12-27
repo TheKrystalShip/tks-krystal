@@ -6,10 +6,6 @@ import { createAssistantClient } from "@thekrystalship/krystal-chat/lib/assistan
 
 const ORIGIN = "https://assistant.example";
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const sse = (frames) => new Response(
-  frames.map((f) => "event: " + f.type + "\nid: " + (f.seq ?? 0) + "\ndata: " + JSON.stringify(f) + "\n\n").join(""),
-  { status: 200, headers: { "Content-Type": "text/event-stream" } },
-);
 
 let fetchMock;
 beforeEach(() => {
@@ -26,8 +22,6 @@ const CALLS = {
   "a read": (c) => c.conversations(),
   "a write": (c) => c.writeMemory("diet", { summary: "Vegetarian" }),
   "a delete": (c) => c.deleteMemory("diet"),
-  "the event stream": (c) => c.events(),
-  "a confirmation": (c) => c.confirm({ token: "h" }),
   "a transcription": (c) => c.transcribe(new Uint8Array(4)),
   "saying a line": (c) => c.say("hello"),
   "an attachment read": (c) => c.attachment("c1", "a1"),
@@ -42,12 +36,7 @@ const CALLS = {
 describe("assistant client: another origin", () => {
   for (const [name, call] of Object.entries(CALLS)) {
     it(name + " goes to the assistant's origin with the site's bearer and no cookie", async () => {
-      fetchMock.mockImplementation(() => Promise.resolve(
-        name === "the event stream"
-          ? sse([{ type: "log.gap", firstSeq: 1 }])
-          : name === "a confirmation"
-            ? sse([{ type: "result", ok: true }])
-            : json(200, {})));
+      fetchMock.mockImplementation(() => Promise.resolve(json(200, {})));
       const client = createAssistantClient({ baseUrl: ORIGIN + "/", session: session() });
       await call(client).catch(() => {});
       expect(fetchMock).toHaveBeenCalled();
@@ -85,18 +74,6 @@ describe("assistant client: another origin", () => {
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual([ORIGIN + "/conversations", "https://other.example/conversations"]);
   });
 
-  it("opens the event stream by fetch, with the bearer a fresh session gives and no EventSource", async () => {
-    vi.stubGlobal("EventSource", vi.fn(() => { throw new Error("EventSource cannot send a header"); }));
-    const fresh = vi.fn().mockResolvedValueOnce("first").mockResolvedValueOnce("second");
-    fetchMock.mockImplementation(() => Promise.resolve(sse([{ type: "turn.started", seq: 7, turnId: "t", conversationId: "c" }])));
-    const client = createAssistantClient({ baseUrl: ORIGIN, session: { fresh } });
-    const seen = [];
-    await client.events({ onEvent: (e) => seen.push(e.type) });
-    await client.events({ onEvent: () => {} });
-    expect(seen).toEqual(["hello", "turn.started"]);
-    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer first", "Bearer second"]);
-    expect(String(fetchMock.mock.calls[1][0])).toBe(ORIGIN + "/events?after=7");
-  });
 });
 
 describe("assistant client: the person's profile", () => {

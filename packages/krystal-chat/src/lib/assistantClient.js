@@ -1,18 +1,21 @@
 // createAssistantClient — the browser client of one assistant. What happens in a conversation is on one connection, over the
 // Agent Client Protocol: a message, its turn, what the turn asks, Stop, the conversation's settings and rules, its name and its end. The history, the
-// lists, the pages, the voice and the pictures are the assistant's routes (`lib/assistantRoutes`). What a turn says is passed on in the
-// protocol's own messages, which the chat reads (`chat/turn.js`). The protocol's library is loaded with the first connection, so a
+// lists, the pages, the speech and the pictures are the assistant's routes (`lib/assistantRoutes`). What a turn says is passed on in the
+// protocol's own messages, which the chat reads (`chat/turn.js`). What happens to the person elsewhere, their hands-free session and what
+// they decide of a change are methods of our own on it (`lib/acpPerson`). The protocol's library is loaded with the first connection, so a
 // page whose chat is not opened does without it.
 //
 //   const client = createAssistantClient({ baseUrl: "https://assistant.example", session });
+import { encoded } from "./acpBytes.js";
 import { TurnLog } from "./acpLog.js";
+import { OURS, Person } from "./acpPerson.js";
 import { beside, saying, soundOf } from "./acpRead.js";
 import { rulesOf, settingsOf } from "./acpSession.js";
 import { createAcpSocket } from "./acpSocket.js";
 import { createAssistantRoutes } from "./assistantRoutes.js";
 
 const VERSION = 2;
-// How long a turn or an ask that the event stream told of may take to be told of here.
+// How long a turn or an ask that the person's events told of may take to be told of in its conversation.
 const TOLD_WITHIN_MS = 10000;
 // How a message is to be taken, as `TurnRequest` names it.
 const TERMS = ["resume", "continue", "answers", "delivery", "rewindThrough", "speak", "speechFormat", "style"];
@@ -115,14 +118,18 @@ export function createAssistantClient(options) {
   const conversationOf = new Map();
   const keep = (turn) => conversationOf.set(turn.turnId, turn.conversationId);
 
-  /** @type {Promise<{ agent: any, calls: any, open: Map<string, Conversation>, gone: boolean }> | null} */
+  /** @type {Promise<{ agent: any, calls: any, open: Map<string, Conversation>, person: Person, following: Promise<void> | null, gone: boolean, over: Promise<void> }> | null} */
   let connection = null;
 
   const connect = () => {
     if (connection) return connection;
-    const link = { agent: null, calls: null, open: new Map(), gone: false };
+    let ended = () => {};
+    const over = /** @type {Promise<void>} */ (new Promise((resolve) => { ended = resolve; }));
+    const link = { agent: null, calls: null, open: new Map(), person: new Person(), following: null, gone: false, over };
+    link.person.listen((event) => { if (event.type === "turn.started") keep(event); });
     const made = begin(link, () => {
       link.gone = true;
+      ended();
       if (connection === made) connection = null;
       for (const conversation of link.open.values()) conversation.lose(lost());
     });
@@ -135,7 +142,14 @@ export function createAssistantClient(options) {
     const acp = await import("@agentclientprotocol/sdk/experimental/v2").catch(() => { throw failure("Can't reach the assistant.", { code: "ECONNREFUSED" }); });
     let refusal = null;
     const wire = acp.client({ name: "krystal-chat" })
-      .onNotification(acp.methods.client.session.update, ({ params }) => link.open.get(params.sessionId)?.update(params))
+      .onNotification(acp.methods.client.session.update, ({ params }) => {
+        if (params.update.sessionUpdate !== "config_option_update") { link.open.get(params.sessionId)?.update(params); return; }
+        // The settings and the rules of a conversation stand otherwise, whoever changed them and wherever.
+        const { configOptions } = params.update;
+        link.person.tell({ type: "conversation.settings", conversationId: params.sessionId, settings: settingsOf(configOptions) });
+        link.person.tell({ type: "conversation.rules", conversationId: params.sessionId, rules: rulesOf(configOptions) });
+      })
+      .onNotification(OURS.happened, (params) => /** @type {any} */ (params), ({ params }) => link.person.tell(params.event))
       .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
         link.open.get(params.sessionId)?.ask(params, signal) ?? { outcome: { outcome: "cancelled" } })
       .connect(createAcpSocket({
@@ -176,8 +190,24 @@ export function createAssistantClient(options) {
     return conversation;
   };
 
-  const requested = async (call, params) => { const link = await connect(); return asked(link, link.calls[call], params); };
-  const optionsOf = async (id) => (await requested("options", { cwd: "/", ...(id ? { sessionId: id } : {}) })).configOptions;
+  const requested = async (call, params) => { const link = await connect(); return asked(link, link.calls[call] ?? OURS[call], params); };
+  // A conversation is opened as its settings are read, so what changes them later is told of. Both its settings and its rules are read of one answer.
+  const reading = new Map();
+  const optionsOf = (id) => {
+    if (!id) return requested("options", { cwd: "/" }).then((answer) => answer.configOptions);
+    if (!reading.has(id)) {
+      reading.set(id, connect().then((link) => { held(link, id); return asked(link, link.calls.resume, { sessionId: id, cwd: "/" }); })
+        .then((answer) => answer.configOptions).finally(() => reading.delete(id)));
+    }
+    return reading.get(id);
+  };
+  /** The connection, once it tells what happens to the person. */
+  const followed = async () => {
+    const link = await connect();
+    link.following ??= asked(link, OURS.follow, {}).then((standing) => { standing.turns?.forEach(keep); link.person.begin(standing); });
+    await link.following;
+    return link;
+  };
   const configured = async (id, configId, value) =>
     (await requested("setConfigOption", { sessionId: id, configId, type: typeof value === "boolean" ? "boolean" : "id", value })).configOptions;
 
@@ -196,8 +226,28 @@ export function createAssistantClient(options) {
 
   return {
     ...routes,
-    events: (opts) => routes.events({ ...opts, onEvent: (event) => { if (event.type === "turn.started") keep(event); opts?.onEvent?.(event); } }),
-    turns: async (opts) => { const turns = await routes.turns(opts); turns.forEach(keep); return turns; },
+    /** @type {import("../chat/types.js").AssistantClient["events"]} */
+    events: async ({ onEvent = () => {}, signal } = {}) => {
+      const link = await unless(signal, followed());
+      onEvent({ type: "hello" });
+      link.person.asks.forEach((ask) => onEvent(ask));
+      const leave = link.person.listen(onEvent);
+      try { await unless(signal, link.over); } finally { leave(); }
+    },
+    turns: async () => [...(await followed()).person.turns.values()],
+    voice: async () => (await followed()).person.voice,
+    openVoice: (body) => requested("openVoice", body),
+    closeVoice: async () => { await requested("closeVoice", {}); return null; },
+    /** @type {import("../chat/types.js").AssistantClient["utterance"]} */
+    utterance: (input, { continues, muted } = {}) => {
+      const audio = ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : input instanceof ArrayBuffer ? new Uint8Array(input) : null;
+      return requested("hear", {
+        ...(audio ? { audio: { type: "audio", data: encoded(audio), mimeType: "audio/L16; rate=16000" } } : input),
+        ...(continues ? { continues } : {}), ...(muted ? { muted: true } : {}),
+      });
+    },
+    /** @type {import("../chat/types.js").AssistantClient["confirm"]} */
+    confirm: ({ token, decision, conversationId }) => requested("decide", { conversationId, handle: token, decision }),
     /** @type {import("../chat/types.js").AssistantClient["turn"]} */
     turn: async (request, { onTaken = () => {}, onMessage = () => {}, signal } = {}) => {
       const { conversationId = "default", prompt, attachments = [], messageId = crypto.randomUUID() } = request;

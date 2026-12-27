@@ -158,8 +158,6 @@ export {};
 /** @typedef {{ type: "image.ready", seq?: number, imageId: string, conversationId: string, image: ImageInfo }} ImageReadyEvent */
 /** @typedef {{ type: "image.failed", seq?: number, imageId: string, conversationId: string, reason: string, message: string }} ImageFailedEvent */
 /** @typedef {{ type: "image.kept" | "image.discarded", seq?: number, imageId: string, conversationId: string }} ImageDecidedEvent */
-/** @typedef {{ type: "log.gap", seq?: number, firstSeq: number }} LogGapEvent */
-
 /** @typedef {{ inputId: string, delivery: "steer" | "queue", text: string, messageId: string, attachments: number, createdAt: string, source?: TurnSource }} PendingInput A message a conversation's inbox holds, not yet delivered; `source` names a wake that waits as one. */
 /** @typedef {{ kind: "working" | "asks" | "form" | "waiting" | "new" | "bad" | "done" | "partial", words: string }} ConversationStatus What a conversation is doing, as a list of them says it; `partial` is a sub-agent a limit ended before its work was done. */
 /** @typedef {{ type: "inbox.updated", conversationId: string, inputs: PendingInput[] }} InboxUpdatedEvent What a conversation's inbox holds changed; it carries the whole inbox. */
@@ -204,9 +202,9 @@ export {};
  * @property {number} [rewindThrough] takes the conversation back before the turn is admitted: the record id of the last turn it keeps, or `0` to keep none; a cut that names no shown turn is refused with `400` and the code `rewind-unknown`; a rewind is not combined with `resume`, `continue` or an inbox message
  */
 
-// ---------- the event stream ----------
+// ---------- the person's events ----------
 
-/** @typedef {{ type: "hello" }} HelloEvent The client's own report that the stream opened. */
+/** @typedef {{ type: "hello" }} HelloEvent The client's own word that it is told what happens from now on. */
 /** @typedef {{ type: "turn.started", seq?: number, turnId: string, conversationId: string, prompt?: string, startedBy?: string | null, startedAt?: string | null, queuedBehind?: string | null, unattended?: boolean, source?: TurnSource }} EventTurnStarted `unattended` marks a turn nobody started and `source` what started it; absent reads as a turn a person started. */
 /** @typedef {{ type: "monitors.updated", seq?: number, conversationId: string, monitors: MonitorInfo[] }} EventMonitors A conversation's monitors changed, looked, fired or ended; it carries the conversation's whole list, ended ones included. */
 /**
@@ -369,7 +367,6 @@ export {};
 /** @typedef {{ type: "turn.ended", seq?: number, turnId: string, conversationId?: string, outcome?: "ok" | "error" | "cancelled" | "interrupted", silent?: boolean, notifyAfter?: string }} EventTurnEnded `silent` marks an unattended turn that replied `[SILENT]`; `notifyAfter` is when its notification is held until, for the person's quiet hours. */
 /** @typedef {{ type: "conversation.started" | "conversation.updated" | "conversation.deleted", seq?: number, conversationId: string, change?: "turn" | "compacted" | "feedback" | "reviewed" | "rewound", branchedFrom?: BranchedFrom }} EventConversation */
 /** @typedef {{ type: "commands.updated" }} EventCommands What `commands()` answers changed. */
-/** @typedef {{ type: "conversation.switches", seq?: number, conversationId: string, think: boolean }} EventSwitches */
 /** @typedef {{ type: "conversation.rules", seq?: number, conversationId: string, rules: ConversationRule[] }} EventRules A conversation's own rules changed on some surface; it carries the whole list. */
 /**
  * One of a conversation's own rules: a permission the product asks about by default, allowed in this conversation or
@@ -385,11 +382,11 @@ export {};
 /** @typedef {{ type: "confirmation.resolved", seq?: number, conversationId: string, handle: string, resolution: Resolution }} EventConfirmationResolved */
 
 /**
- * Every event `GET /events` delivers: what happens in the person's conversations, whichever is on the screen.
- * @typedef {HelloEvent | EventCommands | EventTurnStarted | EventTurnEnded | EventConversation | EventSwitches | EventRules | FormAskedEvent | FormRepliedEvent
+ * What happens in the person's conversations, whichever is on the screen.
+ * @typedef {HelloEvent | EventCommands | EventTurnStarted | EventTurnEnded | EventConversation | EventRules | FormAskedEvent | FormRepliedEvent
  *   | ShellUpdatedEvent | ConversationSettingsEvent | AgentWordEvent | EventMonitors | EventSubagents | InboxUpdatedEvent | PermissionAskedEvent | PermissionRepliedEvent
  *   | ImageQueuedEvent | ImageProgressEvent | ImageReadyEvent | ImageFailedEvent | ImageDecidedEvent
- *   | EventConfirmationPending | EventConfirmationRunning | EventConfirmationResolved | LogGapEvent} AssistantEvent
+ *   | EventConfirmationPending | EventConfirmationRunning | EventConfirmationResolved} AssistantEvent
  */
 
 // ---------- conversations on the wire ----------
@@ -1154,7 +1151,7 @@ export {};
  * @typedef {{ name: string, phrases: string[] }} VoiceCommandInfo
  */
 /**
- * An open hands-free session (`PUT /voice`, `voice.opened`).
+ * An open hands-free session.
  * @typedef {object} VoiceSession
  * @property {string} sessionId
  * @property {string} conversationId the conversation every utterance of the session is spoken into
@@ -1166,7 +1163,7 @@ export {};
  * @property {{ stopMs: number, fallbackMs: number }} [endpointing] present when the assistant judges where a turn ends: the page sends segments cut after `stopMs` of silence, and a settle after `fallbackMs` of quiet
  */
 /**
- * What one utterance became (`POST /voice/utterances`, `voice.heard`); `say` is only in the answer to the call.
+ * What one utterance became; `say` is only in the answer to the call.
  * @typedef {object} VoiceOutcome
  * @property {string} utteranceId
  * @property {string} heard the transcript, or the text as sent
@@ -1184,8 +1181,7 @@ export {};
 /**
  * What a surface hands `client.confirm`: the change's handle (as `token` or `handle`) and the decision.
  * @typedef {object} ConfirmRequest
- * @property {string} [token]
- * @property {string} [handle]
+ * @property {string} token the change's handle
  * @property {"keep" | "undo"} decision
  * @property {string | null} [conversationId] the conversation it was made in, by which it is found
  */
@@ -1193,16 +1189,10 @@ export {};
 /**
  * What came of the decision.
  * @typedef {object} ConfirmResult
- * @property {"result"} [type]
- * @property {string} handle
- * @property {"keep" | "undo"} decision
  * @property {"failed" | "kept" | "undone"} status
- * @property {boolean} success
- * @property {string} text the outcome in words
- * @property {any} [card]
+ * @property {string} [result] the outcome in words
+ * @property {string} [at]
  */
-
-/** @typedef {{ type: "progress", label?: string, status?: string }} ConfirmProgress What an undo does meanwhile. */
 
 // ---------- the transcript ----------
 
@@ -1676,7 +1666,6 @@ export {};
  * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", endpointing?: "harness" }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
  * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is
  * @property {() => Promise<null>} [closeVoice] closes the session
- * @property {() => Promise<null>} [voiceAlive] says the page is still there; sent at least every 30 s while a session is open
  * @property {(input: ArrayBuffer | ArrayBufferView | { text?: string, language?: string, continues?: string, muted?: boolean }, opts?: CallOptions & { continues?: string, muted?: boolean }) => Promise<VoiceOutcome>} [utterance] what the person said, as 16 kHz mono signed 16-bit PCM or as text; answers what it became. `continues` names the utterance a recording or text carries on (`opts.continues` for a recording); `{ continues }` alone is a settle. `muted` (`opts.muted` for a recording) says it was heard while the session is muted by voice. An error with `envCode` `voice-closed` says the session is gone
  * @property {(opts?: CallOptions) => Promise<ConversationInfo[]>} conversations
  * @property {(id: string, opts?: CallOptions) => Promise<ConversationDetail>} conversation
@@ -1752,7 +1741,7 @@ export {};
  * @property {(conversationId: string, imageId: string) => Promise<null>} [keepImage]
  * @property {(conversationId: string, imageId: string) => Promise<null>} [discardImage]
  * @property {(opts?: CallOptions) => Promise<OpenTurn[]>} turns
- * @property {(turnId: string, opts?: { onMessage?: (message: AcpMessage) => void, signal?: AbortSignal, conversationId?: string }) => Promise<void>} follow reads a turn another surface opened; `conversationId` is the turn's, for a surface that reads no event stream and so has not been told of it
+ * @property {(turnId: string, opts?: { onMessage?: (message: AcpMessage) => void, signal?: AbortSignal, conversationId?: string }) => Promise<void>} follow reads a turn another surface opened; `conversationId` is the turn's, for a surface that is not told what happens to the person
  * @property {(turnId: string) => Promise<null>} stopTurn sent once
  * @property {(body: TurnRequest, opts?: TurnListener) => Promise<void>} turn sends a message, and tells what is said of its turn until that ends; one that was stopped rejects with an `AbortError`
  * @property {(turnId: string, requestId: string, body: { reply: "once" | "always" | "reject", message?: string | null }) => Promise<null>} [reply] answers an ask a call of the turn waits on; sent once
@@ -1761,8 +1750,8 @@ export {};
  * @property {(rule: string, asks: boolean) => Promise<null>} [setAlwaysAsk] whether a kind of command that always asks still does in its project; refused for one that cannot be let go
  * @property {(opts?: CallOptions) => Promise<Holdings>} [holdings] what is kept of the person
  * @property {() => Promise<Holdings>} [deleteHoldings] deletes all of it, for good, and answers what is still there
- * @property {(body: ConfirmRequest, opts?: { onProgress?: (step: ConfirmProgress) => void, signal?: AbortSignal }) => Promise<ConfirmResult>} confirm
- * @property {(opts?: { onEvent?: (event: AssistantEvent) => void, signal?: AbortSignal }) => Promise<void>} events the caller's own conversation changes; resolves when the stream ends
+ * @property {(body: ConfirmRequest) => Promise<ConfirmResult>} confirm keeps a change or takes it back; sent once
+ * @property {(opts?: { onEvent?: (event: AssistantEvent) => void, signal?: AbortSignal }) => Promise<void>} events tells what happens to the person, beginning with `hello` once it does; resolves when the connection ends
  */
 
 // ---------- the composer's parts ----------

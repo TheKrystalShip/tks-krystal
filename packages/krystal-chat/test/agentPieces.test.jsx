@@ -88,18 +88,19 @@ describe("the settings an agent names", () => {
     expect(screen.getByRole("button", { name: "Mode: Plan only" })).toBeTruthy();
   });
 
+  const thinking = (value) => SETTINGS.map((s) => (s.category === "thought_level" ? { ...s, value } : s));
   it("has thinking among them and nowhere else, and says once that it was turned off on another surface", async () => {
     const { c, emit } = withSettings();
     draw(c);
     await screen.findByRole("button", { name: "Mode: Ask before edits" });
     fireEvent.click(screen.getByRole("button", { name: "Chat options: Thinking on" }));
     await screen.findByRole("switch", { name: "Thinking" });
-    emit({ type: "conversation.switches", conversationId: "c1", think: false });
+    emit({ type: "conversation.settings", conversationId: "c1", settings: thinking(false) });
     expect(screen.getAllByRole("switch", { name: "Thinking" }).map((s) => s.getAttribute("aria-checked"))).toEqual(["false"]);
     expect(screen.getAllByText("Thinking turned off")).toHaveLength(1);
     fireEvent.click(screen.getByRole("switch", { name: "Thinking" }));
     expect(await screen.findAllByText("Thinking turned on")).toHaveLength(1);
-    emit({ type: "conversation.switches", conversationId: "c1", think: true });
+    emit({ type: "conversation.settings", conversationId: "c1", settings: thinking(true) });
     expect(screen.getAllByText("Thinking turned on")).toHaveLength(1);
   });
 

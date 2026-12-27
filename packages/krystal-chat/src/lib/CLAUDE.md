@@ -3,12 +3,15 @@
 ## Where a call goes
 
 - `assistantClient.js` is a site's client. It holds what happens in a conversation, over the Agent Client Protocol.
-- `assistantRoutes.js` holds every call that is one request: the history, the lists, the pages, the voice, the pictures.
+- `acpPerson.js` names the methods of our own that the protocol has none for, and keeps how things stand with the person.
+- `assistantRoutes.js` holds every call that is one request: the history, the lists, the pages, the speech, the pictures.
 - `acpClient.js` is the client of any other agent. Nothing in it knows our assistant.
 - `acpRead.js` is the only module that knows the names in `_meta`.
 
-Both clients answer the type `AssistantClient` in `../chat/types.js`. What the protocol has a message for is that message, and
-only the rest is a route.
+Both clients answer the type `AssistantClient` in `../chat/types.js`. What the protocol has a message for is that message. What happens
+in a conversation or to the person, and has none, is a method of our own, whose name begins with `_`; only what is read or kept is a route.
+
+A conversation's settings are read by opening it (`session/resume`), which is also what has a later change of them told here.
 
 ## A new field of a message
 

@@ -129,8 +129,8 @@ describe("ChatChange", () => {
     rerender(<ChatChange msg={change("a", { state: "failed", outcome: "max-players changed since" })} title="Set max-players of Survival" />);
     expect(screen.getByText("Undo failed")).toBeTruthy();
     expect(screen.getByText(/max-players changed since/)).toBeTruthy();
-    rerender(<ChatChange msg={change("a", { state: "deciding", decision: "undo", progress: "Writing the old value back" })} title="Set max-players of Survival" />);
-    expect(screen.getByRole("status").textContent).toContain("Writing the old value back");
+    rerender(<ChatChange msg={change("a", { state: "deciding", decision: "undo" })} title="Set max-players of Survival" />);
+    expect(screen.getByRole("status").textContent).toContain("Undoing");
   });
 
 });
@@ -229,7 +229,7 @@ describe("Chat with changes", () => {
     const person = "p" + Math.random();
     const storageKey = conversationsKey(person, "a");
     localStorage.setItem(storageKey, JSON.stringify([{ id: "c1", title: "Survival", messages, loaded: true }]));
-    const confirm = vi.fn((body) => Promise.resolve({ handle: body.token, decision: body.decision, status: body.decision === "keep" ? "kept" : "undone", text: "" }));
+    const confirm = vi.fn((body) => Promise.resolve({ status: body.decision === "keep" ? "kept" : "undone", result: "" }));
     const impl = { confirm, health: () => Promise.resolve({ status: "ok", registered: true }) };
     const client = new Proxy(impl, {
       get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),

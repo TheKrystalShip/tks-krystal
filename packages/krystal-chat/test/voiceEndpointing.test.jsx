@@ -27,7 +27,6 @@ function rig({ answers = [], openAnswer = () => session(), detector, options = {
   const client = {
     openVoice: vi.fn((body) => Promise.resolve(openAnswer(body))),
     closeVoice: vi.fn(() => Promise.resolve(null)),
-    voiceAlive: vi.fn(() => Promise.resolve(null)),
     voice: vi.fn(() => Promise.resolve(null)),
     utterance: vi.fn(() => Promise.resolve(queue.shift())),
   };

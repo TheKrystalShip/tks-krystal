@@ -296,7 +296,7 @@ function ChangeEnded({ change, standing }) {
   return (
     <span className={"k-chat-activity__ended k-chat-activity__ended--" + standing}
       role={standing === "deciding" ? "status" : undefined}>
-      {" · " + (standing === "deciding" && change.progress ? change.progress : changeWords(change, standing).toLowerCase())}
+      {" · " + (changeWords(change, standing).toLowerCase())}
     </span>
   );
 }

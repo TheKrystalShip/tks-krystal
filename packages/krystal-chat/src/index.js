@@ -64,10 +64,10 @@ export { armAudio, createSpokenReply } from "./chat/spokenReply.js";
 export { chatAudio } from "./chat/chatAudio.js";
 export { TALK_OVER_RESTORE_MS, createTalkOver, useTalkOver } from "./chat/talkOver.js";
 export { ChatPresence } from "./chat/ChatPresence.jsx";
-export { useConversationStream } from "./chat/useConversationStream.js";
+export { usePersonEvents } from "./chat/usePersonEvents.js";
 export { SEGMENT_LIMITS, createSegmentListener } from "./lib/segmentListener.js";
 export { loadVoiceActivity, voiceActivitySupported } from "./lib/voiceActivity.js";
-export { KEEP_ALIVE_MS, useVoiceSession } from "./chat/useVoiceSession.js";
+export { useVoiceSession } from "./chat/useVoiceSession.js";
 export {
   NEW_CHAT_TITLE, conversationTitle, scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations, groupConversations, branchCut, rewindCut, askedBy,

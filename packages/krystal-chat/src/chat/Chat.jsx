@@ -70,7 +70,7 @@ import { ChatImageForm } from "./ChatImageForm.jsx";
 import { courseOf, advanceTranscript, jobOfArguments, pendingPicture, picturesIn } from "./pictures.js";
 import { sortedPictures, useConversationPictures } from "./usePictures.js";
 import { prepareAttachment, textOverLimit } from "./attachments.js";
-import { useConversationStream } from "./useConversationStream.js";
+import { usePersonEvents } from "./usePersonEvents.js";
 
 // Chat renders a conversation with ONE assistant, over the assistant wire contract. Everything that
 // is true of the surface around it rather than of the conversation arrives as a prop, because the
@@ -839,7 +839,7 @@ function Chat({
       // And let go of a turn POST that was open when this surface was backgrounded. A frozen page's
       // fetch is dead whether or not its promise ever settles, and while this code believes it is open
       // three things stay wrong at once: `busy` never clears, the transcript refetch is gated off
-      // behind it, and the event stream's frames keep being skipped as this surface's own. The result
+      // behind it, and the person's events' frames keep being skipped as this surface's own. The result
       // is a permanent "the assistant is typing" over a turn that finished minutes ago — which is
       // exactly the state somebody returns to after acting on a push notification.
       //
@@ -873,7 +873,7 @@ function Chat({
   // The id of the turn this surface is streaming over its own POST, which is drawn by that request and never followed.
   const ownTurnRef = React.useRef(null);
   // The conversation this surface last sent a turn on, and when that turn ended (null while it runs).
-  // The changes a turn announces on the event stream are not stamped with who caused them, so this is
+  // The changes a turn announces among the person's events are not stamped with who caused them, so this is
   // how a surface tells its own turn from somebody else's.
   const ownActivityRef = React.useRef({ convId: null, endedAt: 0 });
   // The id of the turn this surface's own request opened, which stays after `ownTurnRef` is released so
@@ -898,10 +898,10 @@ function Chat({
   const [monitorsSeen, setMonitorsSeen] = React.useState(0);
   // What the conversation list says of each conversation besides whether a turn runs there or its inbox holds
   // anything: the asks waiting on the person (request ids, by conversation), an answer that finished while the
-  // conversation was not open, and how the last turn ended when it did not end well. Kept from the event stream.
+  // conversation was not open, and how the last turn ended when it did not end well. Kept from the person's events.
   const [asking, setAsking] = React.useState(/** @type {Record<string, string[]>} */ ({}));
   const [forming, setForming] = React.useState(/** @type {Record<string, string[]>} */ ({}));
-  // Each conversation's sub-agents by conversation id, read with the conversation and kept by the event stream, which
+  // Each conversation's sub-agents by conversation id, read with the conversation and kept by the person's events, which
   // tells where they all stand on every change.
   const [subagentsBy, setSubagentsBy] = React.useState(/** @type {Record<string, import("./types.js").SubagentInfo[]>} */ ({}));
   const subagentsByRef = React.useRef(subagentsBy);
@@ -910,7 +910,7 @@ function Chat({
   const [endedBadly, setEndedBadly] = React.useState(/** @type {Record<string, string>} */ ({}));
   const activeIdRef = React.useRef(activeId);
   activeIdRef.current = activeId;
-  // The voice session is held further down, where what it acts with is in scope; the event stream and the followed turn
+  // The voice session is held further down, where what it acts with is in scope; the person's events and the followed turn
   // reach it through these.
   const agentEventRef = React.useRef(/** @type {(evt: any) => boolean} */ (() => false));
   const voiceEventRef = React.useRef(/** @type {(evt: any) => boolean} */ (() => false));
@@ -1051,9 +1051,6 @@ function Chat({
     if (evt.type === "form.asked") { applyTo(id, m => withEntry(m, formMessage(evt.request))); return; }
     if (evt.type === "form.replied") { applyTo(id, m => settleForm(m, evt.requestId, evt.action === "cancel" ? "ended" : evt.action, evt.content)); return; }
 
-    // The stream no longer holds what this surface missed, so the listing is the only account left.
-    if (evt.type === "log.gap") { loadServerHistory(); return; }
-
     if (typeof id !== "string") return;
 
     // A change somebody else's surface is deciding, or decided: the card follows it. One that is not
@@ -1110,13 +1107,13 @@ function Chat({
   const openTurnsRef = React.useRef(openTurns);
   openTurnsRef.current = openTurns;
 
-  // A reconnected stream knows nothing about the gap it was down for, so the listing is re-read: it
+  // A connection that began anew knows nothing of the gap before it, so the listing is re-read: it
   // restates every conversation's switches, and its turn counts are what say whether a transcript
   // actually moved on. Marking the open one behind unconditionally would refetch it on every
   // reconnect — a proxy timeout is ordinary — and each refetch would drop the rows only this browser
   // holds, so the merge decides that from the counts instead.
-  // The turns that have not ended, read whole: on arrival, and wherever the event stream may have missed
-  // a start or an end. An assistant with no list of them is one whose turns are mirrored on its stream.
+  // The turns that have not ended, read whole: on arrival, and wherever a start or an end
+  // may have gone untold.
   const loadTurns = React.useCallback(() => {
     if (!assistantHost || !assistantUsable || !assistantAuthed) return;
     const client = clientFor(assistantHost.id);
@@ -1200,7 +1197,7 @@ function Chat({
   }, [openTurns, activeId, followed, assistantHost && assistantHost.id, assistantUsable, assistantAuthed]);
   React.useEffect(() => () => { if (followRef.current) followRef.current.ctrl.abort(); }, []);
 
-  // The open conversation's inbox, read when it opens and whenever the stream may have missed a change to it.
+  // The open conversation's inbox, read when it opens and whenever a change to it may have gone untold.
   const [inboxRead, setInboxRead] = React.useState(0);
   React.useEffect(() => {
     if (!activeId || !assistantHost || !assistantUsable || !assistantAuthed) return undefined;
@@ -1216,7 +1213,7 @@ function Chat({
 
   // The client of the assistant this surface addresses, while it answers and the person is signed in to it.
   const liveClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
-  // The open conversation's own rules, read when it opens and whenever the stream may have missed a change to them. A
+  // The open conversation's own rules, read when it opens and whenever a change to them may have gone untold. A
   // client without the routes offers no rules.
   const offersRules = !!(liveClient && typeof liveClient.conversationRules === "function"
     && typeof liveClient.setConversationRule === "function");
@@ -1230,7 +1227,7 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is the host's, read when the conversation opens
   }, [activeId, inboxRead, offersRules, assistantHost && assistantHost.id]);
 
-  // The open conversation's monitors, read when it opens and whenever the stream may have missed a change to them. A
+  // The open conversation's monitors, read when it opens and whenever a change to them may have gone untold. A
   // client without the monitor calls offers no monitors.
   const offersMonitors = !!(liveClient && typeof liveClient.conversationMonitors === "function" && typeof liveClient.stopMonitor === "function");
   const readMonitors = React.useCallback((convId, signal) => {
@@ -1277,7 +1274,7 @@ function Chat({
   }, [loadServerHistory, loadTurns]);
   resyncRef.current = resyncAfterGap;
 
-  useConversationStream({
+  usePersonEvents({
     client: assistantHost ? clientFor(assistantHost.id) : null,
     clientKey: assistantHost && assistantHost.id,
     enabled: !!(assistantHost && assistantUsable && assistantAuthed),
@@ -1303,7 +1300,7 @@ function Chat({
     // is why `busy` is a dependency.
     const wantsHistory = (c.remote && !c.loaded && !(c.messages && c.messages.length > 0))
       || (c.stale && !busy);
-    // Its sub-agents are read with it, once, and kept by the event stream after.
+    // Its sub-agents are read with it, once, and kept by the person's events after.
     const wantsSubagents = !(c.id in subagentsByRef.current);
     if (!wantsHistory && !wantsSubagents) return;
 
@@ -1575,7 +1572,7 @@ function Chat({
     if (spokenRef.current) spokenRef.current.stop();
     spokenRef.current = speakRef.current ? createSpokenReply({ onIdle: () => setSaying(false) }) : null;
 
-    // What this turn says is drawn here directly: the event stream names the turn's conversation and nothing more,
+    // What this turn says is drawn here directly: the person's events names the turn's conversation and nothing more,
     // so the surface that asked for the turn draws it from its own request alone.
     const onTaken = ({ turnId }) => {
       // Another turn goes first: one that a message sent elsewhere opened, which takes this one as a steer, or the one that
@@ -1635,7 +1632,7 @@ function Chat({
         return;
       }
       // The connection dropped after the turn began: the turn is the conversation's and runs on without this
-      // window, so the conversation is read again and the running turn followed from the event stream, as when the
+      // window, so the conversation is read again and the running turn followed from the person's events, as when the
       // window comes back to it.
       if (!aborted && !(e && e.code) && turnBegan) {
         setConvos(prev => prev.map(c => c.id !== convId ? c : { ...c, stale: true }));
@@ -1677,19 +1674,19 @@ function Chat({
       const waiting = turnSettledRef.current;
       turnSettledRef.current = [];
       waiting.forEach((resolve) => resolve());
-      // The turn this request opened has ended for this surface; the event stream's word may follow, or
+      // The turn this request opened has ended for this surface; the person's events' word may follow, or
       // may not have been heard, and the composer must not wait on it.
       if (ownTurnIdRef.current) { noteTurnEnded(ownTurnIdRef.current); ownTurnIdRef.current = null; }
       // The queue outlives the request by design — the last sentences arrive with the turn's end —
       // so this releases the player rather than stopping it. Stopping is what `stop` and the next turn
       // do, because those are the moments somebody decided not to listen.
       spokenRef.current = null;
-      // Stop skipping the event stream's copy: from here the stream is this surface's only source, and
+      // Stop skipping the person's events' copy: from here the stream is this surface's only source, and
       // the next attach on this conversation is what re-establishes it.
       ownTurnRef.current = null;
       // What this surface just watched is already in its transcript, so the turn is counted here and
       // the changes that announce it are not read as news from elsewhere. A held message opened no turn: the one it waits
-      // for is followed from the event stream, which may have told of its start while this request was still open.
+      // for is followed from the person's events, which may have told of its start while this request was still open.
       ownActivityRef.current = held ? { convId: null, endedAt: 0 } : { convId, endedAt: Date.now() };
       if (held) setFollowed(n => n + 1);
       setConvos(prev => prev.map(c => c.id !== convId ? c : {
@@ -1702,7 +1699,7 @@ function Chat({
   };
 
   // The form's job, sent to the assistant. The person's message is put up at once as the prompt with its
-  // picture waiting; the course of the job comes back on the event stream and the assistant records the
+  // picture waiting; the course of the job is told as it happens and the assistant records the
   // finished picture as a turn, which the conversation's next read restates.
   const submitImage = async (job) => {
     if (!hostClient || typeof hostClient.submitImage !== "function") throw new Error("no pictures");
@@ -1807,7 +1804,7 @@ function Chat({
   };
 
   // Sends a message to a conversation a turn runs on. The inbox takes it, and what it holds then
-  // arrives on the event stream; a turn that ended meanwhile takes it as a turn of its own, and the conversation is read
+  // is told as it happens; a turn that ended meanwhile takes it as a turn of its own, and the conversation is read
   // again to show it.
   const sendInput = async (convId, text, attachmentIds, delivery) => {
     const extras = turnExtras ? turnExtras() : null;
@@ -1835,7 +1832,7 @@ function Chat({
 
   // The voice session. Opened by choosing a talking mode or by Talk; every utterance in it goes to the assistant, which
   // says what it became, and the page does what is its own to do: stop what it plays, read the last answer again, say a
-  // line, hand a command to the product. A turn the session opens is followed from the event stream like any turn.
+  // line, hand a command to the product. A turn the session opens is followed from the person's events like any turn.
   const activeMessagesRef = React.useRef(/** @type {any[]} */ ([]));
   activeMessagesRef.current = active ? active.messages : [];
   const voiceClient = React.useMemo(
@@ -2319,7 +2316,7 @@ function Chat({
   // Keep or undo a change or an edit: the decision goes back with its handle and the conversation that
   // holds it (an entry a branch inherits is held by the original), by
   // which the assistant finds it however long ago it was made, and the entry says how it ended,
-  // `failed` with the reason included. An undo streams its steps under the spinner. A refusal leaves
+  // `failed` with the reason included. A refusal leaves
   // it undecided with the reason. Each patch lands on the conversation the entry is in, whichever is
   // open when the answer comes. Resolves to where it stands after.
   const decideChange = (card, decision) => {
@@ -2330,17 +2327,16 @@ function Chat({
       messages: c.messages.map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, ...fields } : m)),
     }));
     if (!hostId || !card.token) { patch({ error: "This can’t be decided here." }); return Promise.resolve("proposed"); }
-    patch({ state: "deciding", decision, progress: null, error: null });
-    const onProgress = (evt) => patch({ progress: (evt && evt.label) || null });
-    return clientFor(hostId).confirm({ token: card.token, decision, conversationId: card.conversationId || convId }, { onProgress }).then(
+    patch({ state: "deciding", decision, error: null });
+    return clientFor(hostId).confirm({ token: card.token, decision, conversationId: card.conversationId || convId }).then(
       resp => {
         const status = resp && resp.status;
         const state = status === "kept" || status === "undone" || status === "failed" ? status : "failed";
-        patch({ state, outcome: (resp && resp.text) || null, progress: null, error: null, at: Date.now() });
+        patch({ state, outcome: (resp && resp.result) || null, error: null, at: Date.now() });
         return state;
       },
       err => {
-        patch({ state: "proposed", progress: null, error: (err && err.userMessage) || "That didn’t go through." });
+        patch({ state: "proposed", error: (err && err.userMessage) || "That didn’t go through." });
         // Decided on another surface, or no longer held: the conversation's record says how it ended, so it is read
         // again and the card is drawn as decided, with the assistant's sentence on it until then.
         if (settledElsewhere(err && err.envCode)) markBehind(convId);
@@ -2841,7 +2837,7 @@ function Chat({
   const parentTitle = childOf ? childOf.parentTitle || (parentOfChild ? conversationTitle(parentOfChild) : undefined) : undefined;
   const subClient = assistantHost && assistantUsable && assistantAuthed ? clientFor(assistantHost.id) : null;
   // The ask a sub-agent waits on is answered where any ask is, on the turn it waits in; the card then drops it without
-  // waiting for the stream to say so.
+  // waiting to be told so.
   const replySubagentAsk = (msg, reply, message) => {
     const convId = activeId;
     return Promise.resolve(replyAsk(msg, reply, message)).then(() => {

@@ -1,5 +1,25 @@
 # Changelog
 
+## [33.0.0]
+
+**The chat speaks to the assistant over one connection alone.** It needs an assistant whose front is 6.0.0 or later.
+
+### Changed
+- What happens to the person elsewhere, the hands-free session and keeping or undoing a change are messages of the connection the
+  conversations are on. The client asks no `/events`, `/turns`, `/voice` or `/confirm`, and the connection is open for as long as a chat is.
+- `useConversationStream` is `usePersonEvents`. It is told on that connection, which outlives a phone that slept, so a page that comes back
+  to the screen reads its lists again only when the connection had ended.
+- `confirm` answers `{ status, result, at }`, what the assistant keeps of the decision, and takes no `onProgress`.
+- A site's stand-in (`lib/acpStandIn`) answers for the person, a session and a change: `happened`, `standing`, `voice`, `onDecide`.
+
+### Removed
+- `KEEP_ALIVE_MS`, and `voiceAlive` of the client: a session lasts while its page is there.
+- The events `conversation.switches` and `log.gap`. A setting changed elsewhere is told as `conversation.settings`.
+- `progress` of a change that is being undone, which no assistant sent.
+
+### Fixed
+- A setting or a rule changed on another device is told in a conversation that was only read here, as in one that was spoken in.
+
 ## [32.0.4]
 
 **Nothing changes for a site.**

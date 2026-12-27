@@ -112,7 +112,6 @@ describe("assistant routes: a call that may be sent twice", () => {
 describe("assistant routes: a call that must not be sent twice", () => {
   const once = {
     "runCommand": (c) => c.runCommand("think", { argument: "on" }),
-    "confirm": (c) => c.confirm({ token: "h".repeat(32) }),
   };
 
   for (const [name, run] of Object.entries(once)) {
@@ -169,34 +168,6 @@ describe("assistant routes: its agent's info", () => {
   });
 });
 
-describe("assistant routes: confirm", () => {
-  it("posts the handle as a decision and returns the terminal result, passing progress along", async () => {
-    const client = createAssistantRoutes({ baseUrl: "/a", session: held() });
-    fetchMock.mockResolvedValue(sse([
-      { type: "progress", label: "Working" },
-      { type: "result", status: "confirmed", success: true, text: "Done." },
-    ]));
-    const progress = [];
-    const result = await client.confirm({ token: "ab".repeat(16), decision: "undo", conversationId: "c1" }, { onProgress: (p) => progress.push(p.label) });
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ handle: "ab".repeat(16), decision: "undo", conversationId: "c1" });
-    expect(progress).toEqual(["Working"]);
-    expect(result).toMatchObject({ status: "confirmed", success: true });
-  });
-
-  it("fails with the stream's own message, and when the stream ends with no result", async () => {
-    const client = createAssistantRoutes({ baseUrl: "/a", session: held() });
-    fetchMock.mockResolvedValueOnce(sse([{ type: "error", message: "Refused." }]));
-    await expect(client.confirm({ token: "x" })).rejects.toMatchObject({ userMessage: "Refused." });
-    fetchMock.mockResolvedValueOnce(sse([]));
-    await expect(client.confirm({ token: "x" })).rejects.toMatchObject({ userMessage: expect.stringContaining("without a result") });
-  });
-
-  it("surfaces a handle's refusal codes", async () => {
-    const client = createAssistantRoutes({ baseUrl: "/a", session: held() });
-    fetchMock.mockResolvedValue(json(410, { error: "That lapsed.", code: "confirmation-expired" }));
-    await expect(client.confirm({ token: "x" })).rejects.toMatchObject({ status: 410, envCode: "confirmation-expired" });
-  });
-});
 
 describe("assistant routes: speech", () => {
   it("says a line and answers the audio, or refuses with the assistant's words", async () => {

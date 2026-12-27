@@ -57,7 +57,7 @@ const STATES = [
   ["Kept", { ...ARGS, cmdId: "kept", state: "kept" }],
   ["Undone", { ...ARGS, cmdId: "undone", state: "undone", outcome: "executable_arguments is empty again" }],
   ["Undo failed", { ...LEVEL, cmdId: "failed", state: "failed", outcome: "level_name was changed again since; it was left as it is" }],
-  ["Undoing", { ...ARGS, cmdId: "undoing", state: "deciding", decision: "undo", progress: "Writing the old value back" }],
+  ["Undoing", { ...ARGS, cmdId: "undoing", state: "deciding", decision: "undo" }],
   ["An edit, applied (press it for the diff)", { ...FILE, cmdId: "applied", state: "kept" }],
   ["An edit, discarded", { ...FILE, cmdId: "discarded", state: "undone" }],
   ["An edit whose apply failed", { ...FILE, cmdId: "apply-failed", state: "failed", decision: "keep", outcome: "server.properties changed since the edit was written; nothing was applied" }],

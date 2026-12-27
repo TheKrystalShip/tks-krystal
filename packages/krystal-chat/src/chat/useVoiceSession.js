@@ -3,12 +3,12 @@ import { HAPTIC, buzz } from "@thekrystalship/krystal";
 import { loadVoiceActivity, voiceActivitySupported } from "../lib/voiceActivity.js";
 
 // useVoiceSession — the hands-free session as the chat holds it: one session per person, on one conversation, open
-// until the person closes it (`kgsm-docs/reference/assistant-wire-contract.md`, "The voice session").
+// until the person closes it (`kgsm-docs/systems/assistant/speech.md`).
 //
 // The assistant decides what an utterance means; this holds what the page does around that: it opens the session,
-// sends each utterance the listener cuts, hands what each became to `onOutcome`, tells
-// the assistant at least every 30 s that the page is still there (it ends a session 90 s without contact), and keeps
-// what the person's other surfaces do with the session (`voice.opened`, `voice.closed`, `voice.heard`) in step.
+// sends each utterance the listener cuts, hands what each became to `onOutcome`, and keeps what the person's other surfaces do with the
+// session (`voice.opened`, `voice.closed`, `voice.heard`) in step. The session lasts as long as the page's connection does: the
+// assistant ends it once the page has been gone for a while.
 //
 // Where the assistant judges the end of a turn (the session answers `endpointing`), the microphone hands over segments,
 // each at a short pause, and one utterance may be several: an utterance is open only while the last outcome says
@@ -20,14 +20,11 @@ import { loadVoiceActivity, voiceActivitySupported } from "../lib/voiceActivity.
 // again; a press while muted by voice opens it. The assistant holds none of this, so a session that moves or is opened again
 // stays as muted as it was: a page that wants the next one open says `mute(false)`.
 //
-// A session is MINE when this surface opened it: only it holds the microphone and sends the keep-alive. One a
+// A session is MINE when this surface opened it: only it holds the microphone. One a
 // different surface opened is shown, and the exchange in it, but never listened to from here, so two microphones
 // are never open on one person's room.
 
-/** How often a keep-alive is sent, in milliseconds: inside the 30 s the assistant asks for. */
-export const KEEP_ALIVE_MS = 25000;
-
-// How many heard utterances are remembered, so one reported by the call that sent it and by the event stream is shown once.
+// How many heard utterances are remembered, so one that both its answer and the person's events tell of is shown once.
 const SEEN = 200;
 
 // The voice detector a session judging its own speech listens with: whether this browser can run it, and the loading of it.
@@ -239,7 +236,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   }, [client, offered, end]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
-  /** Takes an event of the stream; true when it was a voice event. */
+  /** Takes something that happened to the person; true when it was about their session. */
   const handleEvent = React.useCallback((evt) => {
     if (!evt || typeof evt.type !== "string" || !evt.type.startsWith("voice.")) return false;
     if (evt.type === "voice.opened") {
@@ -259,16 +256,6 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     }
     return true;
   }, [end, heard]);
-
-  // The page is still there: any call says so, and a session that is open and quiet would otherwise end as gone.
-  const aliveFor = held.mine && held.session ? held.session.sessionId : null;
-  React.useEffect(() => {
-    if (!aliveFor || !client || typeof client.voiceAlive !== "function") return undefined;
-    const timer = setInterval(() => {
-      client.voiceAlive().catch((e) => { if (closedBy(e)) end(); });
-    }, KEEP_ALIVE_MS);
-    return () => clearInterval(timer);
-  }, [aliveFor, client, end]);
 
   // The session follows the conversation on screen: showing another one moves it there.
   const movedFrom = held.mine && held.session && conversationId && conversationId !== held.session.conversationId

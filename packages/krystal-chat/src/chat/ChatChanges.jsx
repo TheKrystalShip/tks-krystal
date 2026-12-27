@@ -118,7 +118,7 @@ function ChangeEnd({ msg, standing }) {
     return (
       <div className="k-chat-change__end k-chat-change__end--deciding" role="status">
         <Spinner size={12} />
-        <span className="k-chat-change__note">{msg.progress || changeWords(msg, standing)}</span>
+        <span className="k-chat-change__note">{changeWords(msg, standing)}</span>
       </div>
     );
   }
@@ -992,7 +992,7 @@ function ChangesDockPanel({ items, undecided, onKeep, onUndo, open, onOpenChange
                     {c.standing === "deciding" ? (
                       <span className="k-chat-changes__note" role="status">
                         <Spinner size={12} />
-                        {c.msg.progress || changeWords(c.msg, c.standing)}
+                        {changeWords(c.msg, c.standing)}
                       </span>
                     ) : (
                       <>

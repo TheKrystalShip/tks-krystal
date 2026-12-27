@@ -35,7 +35,6 @@ function client(extra = {}) {
     turn: vi.fn(() => Promise.resolve()),
     openVoice: vi.fn((body) => Promise.resolve(session({ conversationId: body.conversationId, opener: body.opener, speak: body.speak }))),
     closeVoice: vi.fn(() => Promise.resolve(null)),
-    voiceAlive: vi.fn(() => Promise.resolve(null)),
     follow: vi.fn(() => new Promise(() => {})),
     voice: vi.fn(() => Promise.resolve(null)),
     utterance: vi.fn(() => Promise.resolve({ utteranceId: "u1", heard: "hello", became: "turn", turnId: "t1" })),

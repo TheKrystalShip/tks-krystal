@@ -1,7 +1,7 @@
 // createAssistantRoutes — the calls of an assistant that are a request each, over the routes of the assistant wire contract
-// (`kgsm-docs/reference/assistant-wire-contract.md`): the conversation event stream, conversations and their feedback, the
+// (`kgsm-docs/reference/assistant-wire-contract.md`): conversations and their feedback, the
 // commands and the tools, memory, the agent's knowledge, the person's profile, notifications, speech, review across people,
-// deciding a change, the files a person attaches to a message and the pictures the assistant draws. A conversation is held
+// the files a person attaches to a message and the pictures the assistant draws. A conversation is held
 // by the client over them (`lib/assistantClient`).
 //
 // `agent`, optional, is the id of the agent the site's assistant is; `health()` then asks about that agent
@@ -10,7 +10,7 @@
 // `baseUrl` is the assistant's address, or a function answering it, asked on every call: a site that
 // resolves the address as it goes throws its own error from it when there is none. It is an absolute
 // origin: the assistant is a service of its own, at another origin than the site's, and every request
-// (the event stream, an upload, a picture's bytes included) is a `fetch` or `XMLHttpRequest` to it that
+// (an upload, a picture's bytes included) is a `fetch` or `XMLHttpRequest` to it that
 // names its credential in an `Authorization` header and sends no cookie. The assistant's CORS admits the
 // site's origin and that header. Nothing is built from a path the page serves.
 //
@@ -23,8 +23,7 @@
 //  - a call that may be sent twice (a read, a soft delete, a compact, a feedback vote, a memory write,
 //    a transcription, an attachment read) is sent with `fresh()` and, refused 401, renewed once with
 //    `fresh({ force: true })` and sent again.
-//  - a call that must not be (a confirmation, whose handle is single-use; a command, which may toggle; an
-//    upload) is never sent again; its bearer is `fresh()`, valid when it is spent.
+//  - a call that must not be (a command, which may toggle; an upload) is never sent again; its bearer is `fresh()`, valid when it is spent.
 //  - a session that cannot answer a bearer is reported as a 401 with `userMessage` "Sign in to talk to
 //    the assistant.", for the site to send somebody to sign in.
 //
@@ -40,11 +39,6 @@
 // lists the contract wraps
 // (`{ conversations }`, `{ commands }`, `{ tools }`, `{ memories }`, `{ turns }`) are handed over as
 // arrays.
-
-import { parseSseEvent, readSseStream } from "@thekrystalship/krystal/lib/sse";
-
-// A confirm stream may sit silent through a long action; well over the assistant's 15s heartbeat.
-const IDLE_MS = 60000;
 
 /**
  * @param {number} status
@@ -95,15 +89,11 @@ function timeZone() {
  * One assistant's routes.
  *
  * @param {import("../chat/types.js").AssistantClientOptions} options
- * @returns {Omit<import("../chat/types.js").AssistantClient, "turn" | "follow" | "stopTurn" | "reply" | "settings" | "setSetting" | "stopShell"
+ * @returns {Omit<import("../chat/types.js").AssistantClient, "turn" | "turns" | "follow" | "stopTurn" | "reply" | "events" | "confirm" | "voice" | "openVoice" | "closeVoice" | "utterance" | "settings" | "setSetting" | "stopShell"
  *   | "conversationRules" | "setConversationRule" | "renameConversation" | "deleteConversation">}
  */
 function createAssistantRoutes({ baseUrl, session, agent }) {
   const baseOf = () => String((typeof baseUrl === "function" ? baseUrl() : baseUrl) || "").replace(/\/$/, "");
-
-  // The position of the last event the stream delivered, so a stream that reopens asks for what it
-  // missed rather than for everything.
-  let eventSeq = 0;
 
   // The bearer to spend now. A session that cannot answer one is a 401 of the client's own.
   /** @param {{ force?: boolean }} [options] */
@@ -180,113 +170,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     return payload;
   };
 
-  // GET /events — the caller's own conversation changes, as they happen. The assistant sends nothing
-  // when it opens, so the client reports the open itself as a `hello` event: that is what tells a
-  // reconnecting surface to re-read what it missed. The bearer is taken fresh, because a stream is
-  // long-lived and there is no 401 to heal once its body is flowing. Ending is normal and is the
-  // caller's to retry (useConversationStream does). A reopened stream asks for the events after the
-  // last one delivered; when the assistant no longer holds them it says so with `log.gap`, and the
-  // position becomes the gap's.
-  const events = async (opts) => {
-    const { onEvent, signal } = opts || {};
-    const base = baseOf();
-    const token = await bearerForOnce();
-    let res;
-    try {
-      res = await fetch(base + "/events" + (eventSeq ? "?after=" + eventSeq : ""), {
-        headers: headersOf(token, { Accept: "text/event-stream" }),
-        signal,
-      });
-    } catch (e) {
-      if (e && e.name === "AbortError") throw e;
-      throw unreachable();
-    }
-    if (!res.ok) throw failure(res.status, await payloadOf(res));
-
-    if (onEvent) onEvent({ type: "hello" });
-    await readSseStream(res, (evt) => {
-      if (evt.type === "log.gap" && typeof evt.firstSeq === "number") eventSeq = Math.max(0, evt.firstSeq - 1);
-      else if (typeof evt.seq === "number") eventSeq = evt.seq;
-      if (onEvent) onEvent(evt);
-    }, signal);
-  };
-
-  // POST /confirm — keeping or undoing a change. `body.token` is its handle, `body.decision` `keep` or `undo`,
-  // and `body.conversationId` the conversation it was made in, by which it is found. `progress`
-  // events drive a live sub-label, and a terminal `result` carries the outcome. A watchdog resets on
-  // every byte, keepalives included, so a stream that goes quiet past IDLE_MS is a failure the person
-  // can retry rather than an endless spinner. The handle is single-use, so this is never sent twice.
-  const confirm = async (body, opts) => {
-    const { onProgress, signal } = opts || {};
-    const base = baseOf();
-    const token = await bearerForOnce();
-
-    const ctrl = new AbortController();
-    let idle = null;
-    const arm = () => {
-      if (idle) clearTimeout(idle);
-      idle = setTimeout(() => ctrl.abort(new DOMException("confirm idle timeout", "TimeoutError")), IDLE_MS);
-    };
-    const onAbort = () => ctrl.abort(signal.reason);
-    if (signal) { if (signal.aborted) ctrl.abort(signal.reason); else signal.addEventListener("abort", onAbort); }
-    const release = () => {
-      if (idle) clearTimeout(idle);
-      if (signal) signal.removeEventListener("abort", onAbort);
-    };
-
-    let res;
-    try {
-      res = await fetch(base + "/confirm", {
-        method: "POST",
-        headers: headersOf(token, { "Content-Type": "application/json", Accept: "text/event-stream" }),
-        body: JSON.stringify({ handle: body.token || body.handle, decision: body.decision, conversationId: body.conversationId || null }),
-        signal: ctrl.signal,
-      });
-    } catch (e) {
-      release();
-      if (signal && signal.aborted) throw e;
-      throw unreachable();
-    }
-    if (!res.ok) {
-      release();
-      throw failure(res.status, await payloadOf(res));
-    }
-
-    let result = null, streamErr = null;
-    try {
-      arm();
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const chunk = await reader.read();
-        arm();
-        if (chunk.done) break;
-        buf += decoder.decode(chunk.value, { stream: true });
-        let at;
-        while ((at = buf.indexOf("\n\n")) !== -1) {
-          const evt = parseSseEvent(buf.slice(0, at));
-          buf = buf.slice(at + 2);
-          if (!evt) continue;
-          if (evt.type === "result") result = evt;
-          else if (evt.type === "progress" && onProgress) onProgress(evt);
-          else if (evt.type === "error") streamErr = evt.message || "The action failed.";
-        }
-      }
-    } catch (e) {
-      if (e && e.name === "TimeoutError") {
-        throw failure(0, { error: { message: "The action's stream went quiet — it may still be running. Try again in a moment." } });
-      }
-      if (signal && signal.aborted) throw e;
-      throw unreachable();
-    } finally {
-      release();
-    }
-    if (streamErr) throw failure(0, { error: { message: streamErr } });
-    if (!result) throw failure(0, { error: { message: "The action ended without a result — it may still be running. Try again in a moment." } });
-    return result;
-  };
-
   // POST /speech/transcribe — 16kHz mono signed 16-bit PCM, answered with the words in it. The same
   // audio twice is the same words, so a refused bearer is renewed and the recording sent again.
   const transcribe = async (pcm, opts) => {
@@ -311,33 +194,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     });
     if (!res.ok) throw failure(res.status, await payloadOf(res));
     return res.blob();
-  };
-
-  // The voice session's routes (`/voice`; authority: `kgsm-docs/reference/assistant-wire-contract.md`, "The voice session").
-  // The assistant's refusal carries a `code`, which is what a caller acts on: `voice-closed` says the session is not open,
-  // as `envCode` on the error. Nothing else is read from a status or a message.
-  const voiceCall = (method, path, body) => json(method, path, body);
-
-  // POST /voice/utterances — what the person said in an open session, as the recording (16 kHz mono signed 16-bit PCM,
-  // an ArrayBuffer) or as text already read (`{ text, language?, continues? }`); answered with what it became. A recording
-  // that carries on an utterance names it in `opts.continues` (`X-Voice-Continues`), and one heard while the session is muted by voice says so with
-  // `opts.muted` (`X-Voice-Muted`); a settle is `{ continues }` with no
-  // text. A refused bearer is renewed and the utterance sent again: a refused call was never heard.
-  const utterance = async (input, opts) => {
-    const audio = input instanceof ArrayBuffer || ArrayBuffer.isView(input);
-    const res = await call("POST", "/voice/utterances", {
-      headers: {
-        "Content-Type": audio ? "audio/L16; rate=16000" : "application/json",
-        Accept: "application/json",
-        ...(audio && opts && opts.continues ? { "X-Voice-Continues": opts.continues } : {}),
-        ...(audio && opts && opts.muted ? { "X-Voice-Muted": "1" } : {}),
-      },
-      body: /** @type {BodyInit} */ (audio ? input : JSON.stringify(input)),
-      signal: opts && opts.signal,
-    });
-    const payload = await payloadOf(res);
-    if (!res.ok) throw failure(res.status, payload);
-    return payload;
   };
 
   // POST of a file's bytes to `path`, answered with the route's JSON. Sent with XMLHttpRequest, the one browser request
@@ -435,16 +291,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     wakeSpeech: (opts) => json("POST", "/speech/wake", null, opts),
     transcribe,
     say,
-    // The hands-free session: opened on a conversation (moving the one that stood), read, kept alive (send at least every
-    // 30 s: the assistant ends a session 90 s without contact), closed, and spoken into.
-    openVoice: (body) => voiceCall("PUT", "/voice", body),
-    voice: (opts) => json("GET", "/voice", null, opts).catch((e) => {
-      if (e && (e.envCode === "voice-closed" || e.status === 404)) return null;
-      throw e;
-    }),
-    closeVoice: () => voiceCall("DELETE", "/voice"),
-    voiceAlive: () => voiceCall("POST", "/voice/alive"),
-    utterance,
     conversations: (opts) => json("GET", "/conversations", null, opts).then(listOf("conversations")),
     conversation: (id, opts) => json("GET", "/conversations/" + enc(id), null, opts),
     // The commands that run in a conversation and those of its background that ended lately, and what one printed from a
@@ -558,7 +404,7 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     // Pictures (`wire-contract.md`, Pictures). The presets and the limits a form is built from: a person the
     // product does not let draw is refused 403, a host with no daemon answers `available: false`.
     imagePresets: (opts) => json("GET", "/images/presets", null, opts),
-    // A job the person submitted with the form; answered `{ imageId }` and reported on the event stream.
+    // A job the person submitted with the form; answered `{ imageId }`; how it goes is told as it happens to the person.
     // Sent once: a second send is a second picture.
     submitImage: (body) => jsonOnce("POST", "/images", body),
     // Withdraws a job that has not drawn its picture.
@@ -575,9 +421,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
       json("POST", "/conversations/" + enc(conversationId) + "/images/" + enc(imageId) + "/keep"),
     discardImage: (conversationId, imageId) =>
       json("POST", "/conversations/" + enc(conversationId) + "/images/" + enc(imageId) + "/discard"),
-    // The caller's turns that have not ended, on whichever surface opened them, oldest first:
-    // `[{ turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }]`.
-    turns: (opts) => json("GET", "/turns", null, opts).then(listOf("turns")),
     // The rules the person's turns run under: `{ rules: [{ permission, pattern, action }], approvals:
     // [{ id, permission, pattern, title, createdAt }] }`, the approvals being what their Always allow saved.
     permissions: (opts) => json("GET", "/permissions", null, opts),
@@ -589,8 +432,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     // left, so it may be sent twice.
     holdings: (opts) => json("GET", "/holdings", null, opts),
     deleteHoldings: () => json("DELETE", "/holdings"),
-    confirm,
-    events,
   };
 }
 

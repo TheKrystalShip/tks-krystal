@@ -126,9 +126,9 @@ describe("a chat that comes back after its tab slept", () => {
     expect(menu.getByText("Games").closest(".k-chat-hist__row").querySelector(".k-chat-status--new")).toBeTruthy();
   });
 
-  it("shows the same when the event stream drops and reopens", async () => {
+  it("shows the same when the connection ends and begins anew", async () => {
     const srv = server();
-    // The first stream says hello and ends; the second opens after the reconnect delay.
+    // The first says hello and ends; the second begins after the delay.
     const dropped = ({ onEvent }) => { onEvent({ type: "hello" }); return Promise.resolve(); };
     const c = client(srv, [dropped, open]);
     draw(c, srv);
@@ -141,7 +141,7 @@ describe("a chat that comes back after its tab slept", () => {
     await waitFor(() => expect(menu.getAllByRole("img", { name: "New answer" })).toHaveLength(1));
   });
 
-  it("shows it when the stream could not open at first and opens later", async () => {
+  it("shows it when the assistant could not be reached at first", async () => {
     const srv = server();
     const refused = () => Promise.reject(new Error("down"));
     const c = client(srv, [refused, open]);
@@ -151,24 +151,5 @@ describe("a chat that comes back after its tab slept", () => {
     srv.finish("c1", "and valheim?", "Valheim is down.");
 
     expect(await screen.findByText("Valheim is down.", {}, { timeout: 4000 })).toBeTruthy();
-  });
-
-  it("reopens a stream that stayed silent while the tab was hidden, and reads what it missed", async () => {
-    const srv = server();
-    const aborted = [];
-    const hung = ({ onEvent, signal }) => {
-      onEvent({ type: "hello" });
-      return new Promise((_, reject) => signal.addEventListener("abort", () => { aborted.push(1); reject(new DOMException("x", "AbortError")); }));
-    };
-    const c = client(srv, [hung, open]);
-    draw(c, srv);
-    await screen.findByText("Up.");
-
-    goHidden();
-    srv.finish("c1", "and valheim?", "Valheim is down.");
-    comeBack();
-
-    expect(await screen.findByText("Valheim is down.")).toBeTruthy();
-    expect(aborted).toHaveLength(1);
   });
 });

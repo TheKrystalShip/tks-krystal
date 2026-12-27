@@ -1,11 +1,11 @@
 // useAgentWork — what an agent tells of a conversation beside its turns: the commands that run in it, the settings it names,
-// and what it says beside its answers. Each is read when the conversation opens and whenever the stream may have missed a
-// change, and kept by the client's events; a client without the calls offers none of it.
+// and what it says beside its answers. Each is read when the conversation opens and whenever a change may have gone untold, and
+// kept by the client's events; a client without the calls offers none of it.
 
 import React from "react";
 
 import { commandRuns, mergeCommands } from "./shell.js";
-import { isThinking, settingLine, settingsMoved } from "./settings.js";
+import { settingLine, settingsMoved } from "./settings.js";
 import { wordMessage } from "./entries.js";
 
 /** @typedef {import("./types.js").AgentSetting} AgentSetting */
@@ -21,7 +21,7 @@ const withLines = (messages, lines) => {
  * @param {import("./types.js").AssistantClient | null} options.client The assistant while it can be asked.
  * @param {string | null} options.clientKey Its id.
  * @param {string | null} options.conversationId The open conversation.
- * @param {number} options.version Counts the times the stream may have missed something.
+ * @param {number} options.version Counts the times something may have gone untold.
  * @param {(change: (convos: import("./types.js").Conversation[]) => import("./types.js").Conversation[]) => void} options.setConvos
  * @param {() => string} options.begin The open conversation's id, begun when there is none.
  */
@@ -77,12 +77,6 @@ export function useAgentWork({ client, clientKey, conversationId, version, setCo
       return true;
     }
     if (evt.type === "conversation.settings") { settingsNow(id, evt.settings || []); return true; }
-    // Thinking moved, on any surface. A conversation whose settings were not read yet says it when they are.
-    if (evt.type === "conversation.switches") {
-      const known = settingsRef.current[id];
-      if (known) settingsNow(id, known.map((s) => (isThinking(s) ? { ...s, value: !!evt.think } : s)));
-      return true;
-    }
     if (evt.type === "agent.word") { say(id, [wordMessage(evt, Date.now())]); return true; }
     return false;
   }, [say, settingsNow]);

@@ -1,7 +1,7 @@
 // The pictures the assistant draws, as data: the one tool that draws them, how a picture's course and
 // its place in the conversation's list say where it stands, and what a job asks. Pure functions, no
 // React. A course is `{ state, imageId, … }`, `queued`, `progress`, `ready` or `failed`: a turn tells it on its
-// own connection, and the event stream as `image.<state>`, with `image.kept` and `image.discarded` for what was decided.
+// own connection, and the person's events as `image.<state>`, with `image.kept` and `image.discarded` for what was decided.
 // A picture is `{ id, conversationId, state, createdAt, expiresAt?, job, mimeType, size }`.
 //
 // A picture a turn draws and a picture the person's form submits are the same thing to the transcript: a
@@ -21,7 +21,7 @@ const COURSES = new Set(["image.queued", "image.progress", "image.ready", "image
 
 /** How far a picture is, from an event of the stream; null for any other event. @param {any} event @returns {import("./types.js").PictureCourse | null} */
 const courseOf = (event) => (COURSES.has(event.type) ? { ...event, state: event.type.slice("image.".length) } : null);
-/** Whether an event of the stream is about a picture: its course, or what was decided on it. @param {{ type: string }} event */
+/** Whether an event is about a picture: its course, or what was decided on it. @param {{ type: string }} event */
 const isPictureEvent = (event) => COURSES.has(event.type) || event.type === "image.kept" || event.type === "image.discarded";
 
 // The shapes a picture is drawn in when a job names an aspect and not a size.

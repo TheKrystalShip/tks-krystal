@@ -38,14 +38,14 @@ makes the rest of that turn disappear, with no error. Put it before the live ans
 
 ## A turn arrives twice
 
-What happens in a turn reaches this page from the turn itself (`onMessage`) and from the event stream, which tells every
-surface of the person's. The stream does not say who caused a change.
+What happens in a turn reaches this page from the turn itself (`onMessage`) and from the person's events, which every
+surface of theirs is told. An event does not say who caused a change.
 
 - An event that would draw again what this page has drawn asks `ownActivity` first.
 - An ask or a form is added with `withEntry` (`turn.js`), which adds it once whichever way it came.
 - What an event only names is read again from the assistant, never patched together from the event.
 - What a missed event could have changed is read again in `resyncAfterGap`. State that is kept from events and is not read
-  there stays wrong after the stream was down.
+  there stays wrong after the connection was lost.
 
 ## The chat is moved, not mounted again
 
