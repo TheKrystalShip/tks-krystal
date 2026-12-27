@@ -1,5 +1,30 @@
 # Changelog
 
+## [32.0.0]
+
+**A site that gives `Chat` a `profile` drops `proposalLabel`, `proposal` and `verdict` from it, and names its changes with `change`
+where the tool's own first line is not what it wants. A site that folds a turn itself uses `applyMessage` in place of
+`reduceTurnFrame`, and `onMessage` in place of `onEvent`.** The assistant's front stays at 5.1.0.
+
+### Changed
+- **A turn is the Agent Client Protocol's messages, all the way into the transcript.** The clients hand them on as they came and the
+  chat reads them, so our assistant and any other agent are read by one reader, live and out of the history. There is no format
+  of the chat's own between the two.
+- `turn(body, { onTaken, onMessage, signal })` says once which turn the message began, or that it waits, and then hands on what is said.
+  `follow(turnId, { onMessage, signal, conversationId })` does the same for a turn begun elsewhere. `events` is as it was.
+- `profile.change(msg)` names a change, as `{ title, names }`.
+- `ChatThread` takes `renderChange` in place of `renderCommand`.
+- `lib/acpStandIn` tells a turn through `turn(conversationId, turnId)`, whose calls each send a message.
+
+### Added
+- `applyMessage`, `soundOf`, `changeMessage`, `settleChange`, `isPictureEvent`, and `lib/acpSays`, which writes a turn's messages for a test.
+
+### Removed
+- **The card of an action waiting to be confirmed**, which no assistant sends: `ChatCommand`, `ChatVerify`, `ChatFileChange`,
+  `proposalMessage`, `waitingProposal`, `settleProposal`, the profile's `proposalLabel`, `proposal` and `verdict`, a renderer's `api.run`
+  and a client's `declines`. One kept in an old conversation shows as the line of the call that made it.
+- `reduceTurnFrame` and `IMAGE_FRAMES`.
+
 ## [31.0.1]
 
 **Nothing changes on a site.**

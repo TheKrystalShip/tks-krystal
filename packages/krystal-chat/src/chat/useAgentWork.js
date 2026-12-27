@@ -6,7 +6,7 @@ import React from "react";
 
 import { commandRuns, mergeCommands } from "./shell.js";
 import { isThinking, settingLine, settingsMoved } from "./settings.js";
-import { wordMessage } from "./conversation.js";
+import { wordMessage } from "./entries.js";
 
 /** @typedef {import("./types.js").AgentSetting} AgentSetting */
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { Button, Icon, List, ListRow, Notice, SearchField, Skeleton, Toggle } from "@thekrystalship/krystal";
-import { toolLabel } from "../chat/conversation.js";
+import { toolLabel } from "../chat/entries.js";
 import { AssistantHookEditor } from "./AssistantHookEditor.jsx";
 
 // AssistantHooks — the operators' page of the agent's hooks, drawn by the chat in the conversation's place. A hook is a moment, a

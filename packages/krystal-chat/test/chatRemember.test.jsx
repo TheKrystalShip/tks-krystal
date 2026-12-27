@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat, ChatActivity } from "@thekrystalship/krystal-chat";
-import { conversationsKey, reduceTurnFrame } from "../src/chat/conversation.js";
+import { conversationsKey } from "../src/chat/conversation.js";
 import { dayWords } from "../src/chat/memories.js";
 import { lineOf } from "../src/chat/useChatMemory.js";
 import { createAssistantClient } from "../src/lib/assistantClient.js";
 import { FRONT_AGENT } from "./frontAgent.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 // A client that answers the memory and model calls and leaves every other call pending.
 function fakeClient(over = {}) {
@@ -18,7 +22,7 @@ function fakeClient(over = {}) {
     ...over,
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 
@@ -176,14 +180,12 @@ describe("Models in the Options menu", () => {
 });
 
 describe("Used your memory", () => {
-  const bubble = { role: "assistant", content: "", live: true };
+  const bubble = { role: "assistant", content: "" };
 
-  it("is a step of the answer's Activity line, from the memory.used frame, opening the entry", () => {
-    const [msg] = reduceTurnFrame([bubble], {
-      type: "memory.used", entries: [{ key: "ticket", summary: "Cinema ticket: Dune Part Three", match: "meaning" }],
-    });
+  it("is a step of the answer's Activity line, opening the entry", () => {
+    const [msg] = play([says.recalled([{ key: "ticket", summary: "Cinema ticket: Dune Part Three", match: "meaning" }])], [bubble]);
     const onOpenMemory = vi.fn();
-    render(<ChatActivity msg={{ ...msg, live: false, content: "Row H, seat 12." }} onOpenMemory={onOpenMemory} />);
+    render(<ChatActivity msg={{ ...msg, content: "Row H, seat 12." }} onOpenMemory={onOpenMemory} />);
 
     const line = screen.getByRole("button", { name: /Used your memory/ });
     expect(line.textContent).toContain("1 entry");
@@ -194,11 +196,9 @@ describe("Used your memory", () => {
   });
 
   it("keeps a link match as its own value and words it apart from the others", () => {
-    const [msg] = reduceTurnFrame([bubble], {
-      type: "memory.used", entries: [{ key: "kn-spells", summary: "Spells: Fireball", match: "link", knowledge: true }, { key: "kn-x", summary: "X", match: "odd" }],
-    });
+    const [msg] = play([says.recalled([{ key: "kn-spells", summary: "Spells: Fireball", match: "link", knowledge: true }, { key: "kn-x", summary: "X", match: "odd" }])], [bubble]);
     expect(msg.memoryUses.map((u) => u.match)).toEqual(["link", "words"]);
-    render(<ChatActivity msg={{ ...msg, live: false, content: "x" }} />);
+    render(<ChatActivity msg={{ ...msg, content: "x" }} />);
     fireEvent.click(screen.getByRole("button", { name: /Used your memory/ }));
     expect(screen.getByText(/found by a link/)).toBeTruthy();
   });

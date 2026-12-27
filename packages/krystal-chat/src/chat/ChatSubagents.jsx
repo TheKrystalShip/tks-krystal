@@ -15,7 +15,7 @@ import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { ChatAsk } from "./ChatAsk.jsx";
 import { clockOf } from "./ChatMessageParts.jsx";
 import { renderMarkdown } from "./markdown.jsx";
-import { askMessage } from "./conversation.js";
+import { askMessage } from "./entries.js";
 import { ChatReports, ChatReportWords } from "./ChatReports.jsx";
 import { reportEnd, sourceText, subagentRuns, subagentState } from "./subagents.js";
 import { reportsOf, sourceWords } from "./wakes.js";

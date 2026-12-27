@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
-  Chat, ChatChange, ChatChangeDiff, ChatChangesDock, ChatCommand, ChatThread, numberedDiff, reduceTurnFrame, scaffoldHistory, settleProposal,
+  Chat, ChatChange, ChatChangeDiff, ChatChangesDock, ChatThread, numberedDiff, scaffoldHistory, settleChange,
 } from "@thekrystalship/krystal-chat";
 
 import { conversationsKey } from "../src/chat/conversation.js";
-const LATER = "2999-01-01T00:00:00Z";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
 const PAST = "2000-01-01T00:00:00Z";
 
 const EDIT = {
@@ -24,32 +25,25 @@ function change(cmdId, fields = {}) {
 
 const item = (msg) => ({ msg, title: msg.summary, marks: [msg.subject, msg.target] });
 
-describe("the reducer and changes", () => {
-  it("reads a change or an edit frame's kind and edits, and a frame without kind as a proposal", () => {
-    const bubble = [{ role: "assistant", content: "", live: true }];
-    const out = reduceTurnFrame(bubble, {
-      type: "tool.confirmation", confirmation: {
-        handle: "h1", verb: "set", subject: "max-players", target: "Survival",
-        summary: "Set max-players of Survival", expiresAt: LATER, kind: "change", edits: [EDIT],
-      },
-    });
-    expect(out[0]).toMatchObject({ role: "command", kind: "change", token: "h1", state: "proposed", edits: [EDIT] });
-    const edit = reduceTurnFrame(bubble, { type: "tool.confirmation", confirmation: { handle: "h3", verb: "edit", kind: "edit", edits: [EDIT] } });
-    expect(edit[0]).toMatchObject({ kind: "edit", edits: [EDIT], state: "proposed" });
-    const plain = reduceTurnFrame(bubble, { type: "tool.confirmation", confirmation: { handle: "h2", verb: "restart", expiresAt: LATER } });
-    expect(plain[0].kind).toBe("proposal");
-    expect(plain[0].edits).toBeUndefined();
+const says = assistantSays("t1");
+const bubble = () => [{ role: "assistant", content: "" }];
+
+describe("a change in the transcript", () => {
+  it("is read with its kind and edits, and one of no kind this chat knows is not drawn", () => {
+    const [entry] = play([says.changed("c7", { handle: "h1", verb: "set", subject: "max-players", target: "Survival", summary: "Set max-players of Survival", kind: "change", edits: [EDIT] })], bubble());
+    expect(entry).toMatchObject({ role: "command", kind: "change", token: "h1", toolId: "c7", state: "proposed", edits: [EDIT] });
+    expect(play([says.changed("c8", { handle: "h3", verb: "edit", kind: "edit", edits: [EDIT] })], bubble())[0]).toMatchObject({ kind: "edit", state: "proposed" });
+    expect(play([says.changed("c9", { handle: "h2", verb: "restart" })], bubble())).toHaveLength(1);
   });
 
-  it("settles a change at its own end, with the resolution's words, and adds no outcome entry", () => {
+  it("settles a change at its own end, with the resolution's words", () => {
     const msgs = [change("a"), change("b"), change("c")];
-    let out = settleProposal(msgs, "h-a", { status: "kept" });
-    out = settleProposal(out, "h-b", { status: "undone", result: "max-players is 10 again" });
-    out = settleProposal(out, "h-c", { status: "failed", result: "max-players changed since" });
+    let out = settleChange(msgs, "h-a", { status: "kept" });
+    out = settleChange(out, "h-b", { status: "undone", result: "max-players is 10 again" });
+    out = settleChange(out, "h-c", { status: "failed", result: "max-players changed since" });
     expect(out.map((m) => m.state)).toEqual(["kept", "undone", "failed"]);
     expect(out[1].outcome).toBe("max-players is 10 again");
     expect(out[2].outcome).toBe("max-players changed since");
-    expect(out.some((m) => m.role === "verify")).toBe(false);
   });
 
   it("restates a stored change or edit: resolved at its end, and undecided without a resolution however old", () => {
@@ -60,12 +54,11 @@ describe("the reducer and changes", () => {
         tool({ ...base, handle: "x", expiresAt: PAST }),
         tool({ ...base, handle: "y", resolution: { status: "undone", result: "put back" } }),
         tool({ ...base, kind: "edit", handle: "z" }),
-        tool({ verb: "restart", handle: "p", expiresAt: PAST }),
       ] } },
     ]);
     const entries = out.filter((m) => m.role === "command");
     expect(entries.map((m) => [m.token, m.kind, m.state])).toEqual([
-      ["x", "change", "proposed"], ["y", "change", "undone"], ["z", "edit", "proposed"], ["p", "proposal", "expired"],
+      ["x", "change", "proposed"], ["y", "change", "undone"], ["z", "edit", "proposed"],
     ]);
     expect(entries[1].outcome).toBe("put back");
   });
@@ -239,7 +232,7 @@ describe("Chat with changes", () => {
     const confirm = vi.fn((body) => Promise.resolve({ handle: body.token, decision: body.decision, status: body.decision === "keep" ? "kept" : "undone", text: "" }));
     const impl = { confirm, health: () => Promise.resolve({ status: "ok", registered: true }) };
     const client = new Proxy(impl, {
-      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+      get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
     });
     render(
       <Chat docked user={{ userId: person }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
@@ -262,44 +255,13 @@ describe("Chat with changes", () => {
   });
 });
 
-describe("ChatCommand's icon buttons", () => {
-  const meta = { label: "Restart", icon: "rotate-cw" };
-  const msg = { role: "command", state: "proposed", verb: "restart", summary: "Restart Survival." };
-
-  it("confirms on the second press of Confirm, and declines with Decline", () => {
-    const onRun = vi.fn();
-    const onDecline = vi.fn();
-    render(<ChatCommand msg={msg} onRun={onRun} onDecline={onDecline} meta={meta} target="Survival" />);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(onRun).not.toHaveBeenCalled();
-    const armed = screen.getByRole("button", { name: "Confirm restart" });
-    expect(armed.className).toContain("k-is-armed");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(armed);
-    expect(onRun).toHaveBeenCalledWith(msg);
-  });
-
-  it("declines with its own icon button", () => {
-    const onDecline = vi.fn();
-    render(<ChatCommand msg={msg} onRun={() => {}} onDecline={onDecline} meta={meta} target="Survival" />);
-    const decline = screen.getByRole("button", { name: "Decline" });
-    expect(decline.className).toContain("k-iconbtn");
-    fireEvent.click(decline);
-    expect(onDecline).toHaveBeenCalledWith(msg);
-  });
-});
-
 describe("a change on the row of the call that made it", () => {
   const row = (id, extra = {}) => ({ id, tool: "set_setting", label: "Set max-players of Survival", values: ["max-players", "Survival"],
     state: "done", summary: "Set it.", cls: "reversible", durationMs: 200, ...extra });
   const answer = (tools, extra = {}) => ({ role: "assistant", content: "Raised it.", startedAt: 1_000, endedAt: 15_000, tools, ...extra });
   const thread = (messages, props = {}) => render(<ChatThread messages={messages} {...props} />);
 
-  it("keeps the id of the call that made it, live and restated", () => {
-    const live = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "tool.confirmation", callId: "c7", confirmation: { handle: "h", kind: "change", edits: [EDIT] } });
-    expect(live[0].toolId).toBe("c7");
-    const plain = reduceTurnFrame([{ role: "assistant", content: "" }], { type: "tool.confirmation", callId: "c8", confirmation: { handle: "p", verb: "restart" } });
-    expect(plain[0].toolId).toBeUndefined();
+  it("keeps the id of the call that made it when it is restated", () => {
     const out = scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "done", tools: [
       { tool: "server_status", summary: "up" },
       { tool: "set_setting", summary: "", confirmation: { handle: "x", verb: "set", kind: "change", edits: [EDIT] } },
@@ -343,15 +305,15 @@ describe("a change on the row of the call that made it", () => {
   });
 
   it("finds its answer ahead of it while the turn streams", () => {
-    const renderCommand = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
+    const renderChange = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
     thread([{ role: "user", content: "raise it" }, change("a", { toolId: "c1" }), answer([row("c1", { state: "pending" })], { endedAt: undefined, content: "" })],
-      { renderCommand });
+      { renderChange });
     expect(screen.queryByText("saves/server.properties")).toBeNull();
   });
 
   it("is drawn where it stands when no row of its answer made it", () => {
-    const renderCommand = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
-    thread([answer([row("c1")]), change("a", { toolId: "c9" }), change("b")], { renderCommand });
+    const renderChange = (m, i) => <ChatChange key={i} msg={m} title={m.summary} />;
+    thread([answer([row("c1")]), change("a", { toolId: "c9" }), change("b")], { renderChange });
     expect(screen.getAllByText("saves/server.properties")).toHaveLength(2);
   });
 });

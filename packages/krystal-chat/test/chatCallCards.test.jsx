@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat, ChatCard } from "@thekrystalship/krystal-chat";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
-import { conversationsKey, isProductResult, loadConversations, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, loadConversations, scaffoldHistory } from "../src/chat/conversation.js";
+import { isProductResult } from "../src/chat/entries.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -31,11 +36,7 @@ const statusRow = () => screen.getAllByRole("listitem")[0];
 
 describe("a call's structured result", () => {
   it("stays on the call's row, live and from the record", () => {
-    const profile = { adaptCard: (r) => r, proposalLabel: (v) => v, proposal: () => ({}), verdict: () => ({}) };
-    const live = [
-      { type: "tool.started", callId: "1", tool: "server_status" },
-      { type: "tool.success", callId: "1", tool: "server_status", text: TEXT, card: STATUS },
-    ].reduce((m, f) => reduceTurnFrame(m, f, profile), [{ role: "assistant", content: "" }]);
+    const live = play([says.called("1", "server_status"), says.did("1", "server_status", TEXT, { card: STATUS })], [{ role: "assistant", content: "" }], { adaptCard: (r) => r });
     expect(live[0].tools[0].card).toEqual(STATUS);
 
     const recorded = scaffoldHistory([{
@@ -148,7 +149,7 @@ describe("the chat's call cards", () => {
       streamId: () => null,
     };
     return new Proxy(impl, {
-      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+      get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
     });
   }
 
@@ -167,6 +168,6 @@ describe("the chat's call cards", () => {
     await act(async () => { openList(); });
     fireEvent.click(screen.getByRole("button", { name: "Show the card" }));
     expect(screen.getByText("Status · Bellwright")).toBeTruthy();
-    expect(renderCallCard).toHaveBeenCalledWith({ kind: "status", server: "Bellwright" }, expect.objectContaining({ run: expect.any(Function) }));
+    expect(renderCallCard).toHaveBeenCalledWith({ kind: "status", server: "Bellwright" }, expect.objectContaining({ setMessages: expect.any(Function) }));
   });
 });

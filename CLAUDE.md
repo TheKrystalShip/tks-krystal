@@ -30,8 +30,9 @@ assistant stays in core, `AssistantFabIcon` (the dock's launcher mark) and `lib/
 
 **The chat speaks a contract, and its words are that contract's.** `packages/krystal-chat` is a
 client of the assistant wire contract (`../kgsm-docs/reference/assistant-wire-contract.md`), which holds a conversation over the
-Agent Client Protocol. `lib/assistantClient` makes the chat's frames of the protocol's messages and of what stands beside them in
-`_meta` (`../kgsm-docs/systems/assistant/acp.md`), under the names the harness and its history have for the same things. What a product makes of them is the product's: its cards, its verbs and their
+Agent Client Protocol. A turn has no format of the chat's own: `chat/turn.js` folds the protocol's messages into the transcript as they are,
+from the assistant and from any other agent, live and out of the history, and `lib/acpRead.js` alone reads what stands beside them in
+`_meta` (`../kgsm-docs/systems/assistant/acp.md`). What a product makes of them is the product's: its cards, its verbs and their
 verdicts arrive through `profile` and the render slots, never as a branch here.
 
 ## Styles

@@ -6,7 +6,7 @@ import React from "react";
 //
 // The list is the authority on whether a drawn picture is still there and whether it was kept; a picture's
 // course while it draws is the transcript's (pictures.js). It is read when a conversation opens and again
-// when the caller says the conversation changed (`reload`), and the frames of the event stream keep it
+// when the caller says the conversation changed (`reload`), and the events of the stream keep it
 // current between: `image.ready` adds a picture, `image.kept` marks it, `image.discarded` removes it.
 //
 // Keeping and discarding are the person's acts and are shown as they are made: the picture's state moves

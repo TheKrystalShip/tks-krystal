@@ -14,7 +14,7 @@ function client() {
     context: vi.fn(() => Promise.resolve(REPORT)),
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 

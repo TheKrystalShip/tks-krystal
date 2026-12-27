@@ -5,6 +5,7 @@ import { test } from "vitest";
 
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
+import { scaffoldConversation } from "../src/chat/conversation.js";
 import { createAcpClient } from "../src/lib/acpClient.js";
 import { fieldsOf } from "../src/lib/acpForm.js";
 import { Session, settingsOf } from "../src/lib/acpSession.js";
@@ -23,6 +24,10 @@ function session(replaying) {
   const made = new Session("c1", (event) => events.push(event), replaying);
   return { made, events, say: (...updates) => updates.forEach((u) => made.update(u)), last: (type) => events.findLast((e) => e.type === type) };
 }
+
+/** The conversation as the chat draws it. */
+const drawn = (made) => scaffoldConversation({ entries: made.entries() });
+const answerOf = (made) => drawn(made).find((m) => m.role === "assistant");
 
 // ---- forms ----
 
@@ -60,7 +65,7 @@ test("a form waits in its turn until it is answered, and history says how", asyn
   assert.deepEqual(await answered, { action: "accept", content: { name: "blue" } });
   assert.throws(() => made.answerForm(request.requestId, { action: "decline" }), /no longer asked/);
   say(idle());
-  assert.deepEqual(made.entries()[0].turn.forms.map((f) => [f.state, f.content]), [["accept", { name: "blue" }]]);
+  assert.deepEqual(drawn(made).filter((m) => m.role === "form").map((f) => [f.state, f.given]), [["accept", { name: "blue" }]]);
 });
 
 test("a page is accepted as it is opened, and done when the agent says so", async () => {
@@ -84,7 +89,7 @@ test("a form that is withdrawn, or that its turn leaves behind, has ended", asyn
   assert.deepEqual(await answered, { action: "cancel" });
   made.form({ mode: "url", message: "Two", elicitationId: "e1", url: "https://example.com" }, never);
   say(idle());
-  assert.deepEqual(made.entries()[0].turn.forms.map((f) => f.state), ["ended", "ended"]);
+  assert.deepEqual(drawn(made).filter((m) => m.role === "form").map((f) => f.state), ["ended", "ended"]);
 });
 
 // ---- commands ----
@@ -126,7 +131,7 @@ test("a call that lasts is watched from its turn's end to its own", () => {
   say(asked("m1", "watch the build"), running, call("t1", { title: "Build finished", status: "in_progress", capabilities: { cancel: {} } }),
     idle([{ type: "tool_call", toolCallId: "t1" }]));
   assert.deepEqual(last("monitors.updated").monitors.map((m) => [m.description, m.source, m.endedAt]), [["Build finished", "work", undefined]]);
-  assert.equal(made.turns[0].frames.at(-2).type, "tool.success");
+  assert.deepEqual(answerOf(made).tools.map((t) => [t.state, t.outcome]), [["done", "Goes on"]]);
   say(call("t1", { status: "completed" }), { sessionUpdate: "state_update", state: "running", background: [] });
   assert.equal(last("monitors.updated").monitors[0].endedBecause, "over");
 });
@@ -139,8 +144,6 @@ test("a sub-agent is a card of its call, with its own turns, asks and end", asyn
   const { made, say, last } = session();
   say(asked("m1", "look everywhere"), running, child({ title: "Look elsewhere", description: "Find the same mistake", capabilities: { cancel: {} }, state: { state: "running" } }),
     call("t1", { name: "Task", title: "Task", status: "in_progress", content: [{ type: "session", sessionId: "k1" }] }));
-  const started = made.turns[0].frames.at(-1);
-  assert.deepEqual([started.tool, started.arguments], ["subagent", { description: "Look elsewhere", prompt: "Find the same mistake" }]);
   const { session: own } = made.children.get("k1");
   own.update(asked("k-m1", "Find the same mistake"));
   own.update(wrote("k-a1", text("Two places.")));
@@ -156,8 +159,8 @@ test("a sub-agent is a card of its call, with its own turns, asks and end", asyn
 
   say(child({ state: { state: "idle", stopReason: "end_turn" } }), call("t1", { status: "completed" }), idle([]));
   assert.equal(last("subagents.updated").subagents[0].state, "reported");
-  assert.equal(own.entries()[0].turn.final, "Two places.");
-  assert.equal(made.entries()[0].turn.tools[0].card.id, "k1");
+  assert.equal(answerOf(own).content, "Two places.");
+  assert.deepEqual(answerOf(made).subagents.map((c) => [c.id, c.description, c.state]), [["k1", "Look elsewhere", "reported"]]);
 });
 
 // ---- what is said and shown ----
@@ -173,8 +176,8 @@ test("a picture leaves the answer's words and is kept with where it stood", () =
   const { made, say } = session();
   say(asked("m1", "draw"), running, wrote("a1", text("Here: "), { type: "image", mimeType: "image/png", data: "AQID", uri: "file:///w/after.png" }));
   say(wrote("a1", text("Here: "), { type: "image", mimeType: "image/png", data: "AQID", uri: "file:///w/after.png" }), idle());
-  const { final, shown } = made.entries()[0].turn;
-  assert.equal(final, "Here: ");
+  const { content, shown } = answerOf(made);
+  assert.equal(content, "Here: ");
   assert.deepEqual(shown.map((p) => [p.name, p.data]), [["after.png", undefined]]);
   assert.equal(made.file(shown[0].id).data, "AQID");
 });
@@ -183,15 +186,16 @@ test("a plan that is a text is a page of its turn, written again in its place an
   const { made, say } = session();
   const plan = (content) => ({ sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p", content } });
   say(asked("m1", "plan"), running, plan("# One"), plan("# Two"));
-  assert.equal(made.turns[0].plan.text, "# Two");
+  say(idle());
+  assert.equal(answerOf(made).plan.text, "# Two");
   say({ sessionUpdate: "plan_removed", planId: "p" });
-  assert.equal(made.turns[0].plan, null);
+  assert.equal(answerOf(made).plan ?? null, null);
 });
 
 test("what a session costs stays with its use", () => {
   const { made, say } = session();
   say(asked("m1", "go"), { sessionUpdate: "usage_update", used: 10, size: 100, cost: { amount: 0.4, currency: "USD" } }, { sessionUpdate: "usage_update", used: 20, size: 100 }, idle());
-  assert.deepEqual(made.entries()[0].turn.usage, { usedTokens: 20, contextWindow: 100, cost: { amount: 0.4, currency: "USD" } });
+  assert.deepEqual(answerOf(made).usage, { usedTokens: 20, contextWindow: 100, cost: { amount: 0.4, currency: "USD" } });
 });
 
 test("settings are the agent's own, its groups named on their values and its rules left out", () => {

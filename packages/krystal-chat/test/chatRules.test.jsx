@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play, running } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -31,7 +35,7 @@ function client(rules, extra = {}) {
     ...extra,
   };
   const proxy = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
     has: (target, prop) => prop in target,
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
@@ -117,16 +121,11 @@ describe("a conversation's own rules", () => {
 });
 
 describe("what ran without asking, and what nobody started", () => {
-  const run = (frames) => frames.reduce((m, f) => reduceTurnFrame(m, f),
-    [{ role: "user", content: "update every server" }, { role: "assistant", content: "", live: true }]);
-
   it("says a step the conversation's rules allowed was allowed here", () => {
-    const msgs = run([
-      { type: "turn.admitted", turnId: "t1", conversationId: "c1" },
-      { type: "tool.started", callId: "k1", tool: "update_server", title: "Updated terraria" },
-      { type: "tool.success", callId: "k1", tool: "update_server", text: "done", outcome: "1.4.4.9", allowedHere: true },
-      { type: "turn.final", text: "Updated.", outcome: "ok" },
-    ]).map((m) => ({ ...m, live: false }));
+    const msgs = play([
+      says.began(), says.called("k1", "update_server", { title: "Updated terraria" }),
+      says.did("k1", "update_server", "done", { outcome: "1.4.4.9", allowedHere: true }), says.wrote("Updated."), says.ended(),
+    ]);
     render(<ChatThread messages={msgs} />);
     fireEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByRole("listitem").textContent).toContain("Updated terraria · 1.4.4.9 · allowed here");
@@ -184,10 +183,7 @@ describe("what ran without asking, and what nobody started", () => {
   });
 
   it("tags an answer nobody started once, at its head", () => {
-    const msgs = run([
-      { type: "turn.admitted", turnId: "t1", conversationId: "c1", unattended: true },
-      { type: "text.delta", text: "Updating." },
-    ]);
+    const msgs = play([says.began({ unattended: true }), says.wrote("Updating.")], running());
     expect(msgs[1].unattended).toBe(true);
     render(<ChatThread messages={msgs} />);
     expect(screen.getAllByText("On its own")).toHaveLength(1);

@@ -4,6 +4,7 @@ import { test } from "vitest";
 
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
+import { scaffoldConversation } from "../src/chat/conversation.js";
 import { createAcpClient } from "../src/lib/acpClient.js";
 
 const { session } = acp.methods.agent;
@@ -62,6 +63,13 @@ test("a message carries its files, which are read back from the conversation", a
   await assert.rejects(client.attachment("c1", turn.attachments[1].id), /only the name/);
 });
 
+test("a message says which turn it began, and what is said of that comes as the protocol has it", async () => {
+  const { client } = pair({ reply: () => [{ sessionUpdate: "agent_message_chunk", messageId: "a", content: { type: "text", text: "Hi" } }] });
+  const heard = [];
+  await client.turn({ conversationId: "c1", prompt: "Hello" }, { onTaken: (taken) => heard.push(taken), onMessage: ({ params }) => heard.push(params.update.sessionUpdate) });
+  assert.deepEqual(heard, [{ turnId: "m1" }, "agent_message_chunk", "state_update"]);
+});
+
 test("an agent that takes no files offers none", async () => {
   assert.equal(await pair().client.attachmentLimits(), null);
 });
@@ -88,7 +96,8 @@ test("a command is a message, and the list the agent keeps is the turn's", async
   await ended;
 
   assert.deepEqual(heard[0], [{ type: "text", text: "/review the last change" }]);
-  assert.deepEqual((await entries(client))[0].todos, [{ content: "Paint", status: "completed" }]);
+  const [, answer] = scaffoldConversation(await client.conversation("c1"));
+  assert.deepEqual(answer.todos, [{ content: "Paint", status: "completed" }]);
 });
 
 test("what the agent may do without asking is the conversation's rules", async () => {

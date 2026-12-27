@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
 import { pastDay, pastLine, pastStanding, pastTurns } from "../src/chat/past.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); });
 
@@ -40,7 +44,7 @@ function client(extra = {}) {
   };
   const proxy = new Proxy(impl, {
     get: (target, prop) => (prop in target ? target[prop]
-      : ["declines", "then", "pastConversations", "agentInfo"].includes(/** @type {string} */ (prop)) ? undefined : () => new Promise(() => {})),
+      : ["then", "pastConversations", "agentInfo"].includes(/** @type {string} */ (prop)) ? undefined : () => new Promise(() => {})),
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
 }
@@ -76,12 +80,11 @@ describe("what an answer drew on", () => {
     expect(screen.queryByRole("button", { name: /Leak under the sink|Past conversation/ })).toBeNull();
   });
 
-  it("comes with the turn's end on the stream and from the history alike", () => {
-    const live = [{ role: "user", content: "x" }, { role: "assistant", content: "", live: true }];
-    const found = reduceTurnFrame(live, { type: "past.found", turns: [LEAK, { title: "names nothing" }] });
+  it("comes with the turn's end and from the history alike", () => {
+    const found = play([says.found([LEAK, { title: "names nothing" }])]);
     expect(found[1].pastFound).toEqual([LEAK]);
     expect(found[1].past).toBeUndefined();
-    expect(reduceTurnFrame(found, { type: "turn.final", text: "Marek.", recordId: 40, past: [LEAK] })[1].past).toEqual([LEAK]);
+    expect(play([says.wrote("Marek."), says.ended({ recordId: 40, past: [LEAK] })], found)[1].past).toEqual([LEAK]);
 
     const stored = scaffoldHistory([entry(40, "x", "Marek.", { pastFound: [LEAK], past: [LEAK] })])[1];
     expect([stored.pastFound, stored.past]).toEqual([[LEAK], [LEAK]]);

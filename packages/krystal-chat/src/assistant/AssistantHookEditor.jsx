@@ -1,6 +1,6 @@
 import React from "react";
 import { Button, ConfirmDialog, Dialog, Field, Input, Notice, Tab, TabList, TabPanel, Tabs, Textarea } from "@thekrystalship/krystal";
-import { toolLabel } from "../chat/conversation.js";
+import { toolLabel } from "../chat/entries.js";
 
 // AssistantHookEditor — one hook: its name, its script, and the schema of the tool it is for, as the assistant is given it. The
 // schema stands beside the script where there is room for both, and in a tab of its own where there is not. Test runs the script on

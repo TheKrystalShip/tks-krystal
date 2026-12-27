@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat, ChatPlan, ChatSignIn, ChatThread } from "@thekrystalship/krystal-chat";
-import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
@@ -23,7 +23,7 @@ function client(extra = {}) {
   };
   const c = new Proxy(impl, {
     get: (target, prop) => (prop in target ? target[prop]
-      : ["declines", "then", "settings", "setSetting", "conversationShell", "answerForm", "signIn", "renameConversation", "compact"].includes(String(prop)) ? undefined : () => new Promise(() => {})),
+      : ["then", "settings", "setSetting", "conversationShell", "answerForm", "signIn", "renameConversation", "compact"].includes(String(prop)) ? undefined : () => new Promise(() => {})),
   });
   return { c, emit: (frame) => act(() => { emit(frame); }) };
 }
@@ -119,10 +119,7 @@ describe("what an agent says beside its answers", () => {
     expect(screen.getByText("It starts again on Monday")).toBeTruthy();
   });
 
-  it("holds a plan as a page, opened on demand and replaced by a later one", () => {
-    const live = [{ role: "assistant", content: "", live: true }];
-    const first = reduceTurnFrame(live, { type: "plan.page", planId: "p1", text: "# Move it\nStep one" });
-    expect(reduceTurnFrame(first, { type: "plan.page", planId: "p1", text: "# Move it\nStep two" })[0].plan.text).toContain("Step two");
+  it("holds a plan as a page, opened on demand", () => {
     render(<ChatPlan plan={{ planId: "p1", text: "# Move the parser\nTake it out" }} />);
     expect(screen.getByText("Move the parser")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -130,17 +127,17 @@ describe("what an agent says beside its answers", () => {
   });
 
   it("puts a picture where its answer had got to", () => {
-    const live = [{ role: "assistant", content: "Before. ", live: true }];
-    const [m] = reduceTurnFrame(live, { type: "picture.shown", picture: { id: "a1", kind: "image", name: "after.png" } });
-    expect(m.shown).toEqual([{ id: "a1", kind: "image", name: "after.png", replyAt: 7 }]);
-    render(<ChatThread messages={[{ role: "assistant", content: "Before. After.", ts: 2, shown: m.shown }]} />);
+    render(<ChatThread messages={[{ role: "assistant", content: "Before. After.", ts: 2, shown: [{ id: "a1", kind: "image", name: "after.png", replyAt: 7 }] }]} />);
     expect(screen.getByText("after.png")).toBeTruthy();
   });
 
   it("comes back with the history, forms and words among the turns", () => {
     const history = scaffoldHistory([
-      { kind: "turn", createdAt: "2026-12-13T20:00:00Z", turn: { prompt: "deploy", final: "Done.", outcome: "ok", plan: { planId: "p1", text: "# Plan" },
-        forms: [{ requestId: "f1", message: "Which name?", fields: [], state: "decline" }] } },
+      { kind: "turn", createdAt: "2026-12-13T20:00:00Z", turn: { prompt: "deploy", messages: [
+        { method: "session/update", params: { update: { sessionUpdate: "plan_update", plan: { type: "markdown", planId: "p1", content: "# Plan" } } } },
+        { id: "f1", method: "elicitation/create", params: { mode: "form", message: "Which name?", requestedSchema: { properties: {} } } }, { id: "f1", result: { action: "decline" } },
+        { method: "session/update", params: { update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" } } },
+      ] } },
       { kind: "notice", createdAt: "2026-12-13T20:01:00Z", word: { severity: "info", title: "A new version is ready" } },
     ]);
     const messages = Array.isArray(history) ? history : history.messages;

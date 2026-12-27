@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+
+const says = assistantSays("t9");
 
 // A conversation whose sub-agents report while others still work: the reports wait in its inbox until the last is done, or
 // until the person writes.
@@ -35,7 +38,7 @@ function client(extra = {}) {
     ...extra,
   };
   const c = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return { c, emit: (...frames) => act(async () => { frames.forEach((f) => emit(f)); }) };
 }
@@ -139,17 +142,17 @@ describe("a message sent while reports wait", () => {
   const started = { type: "turn.started", turnId: "t8", conversationId: "c1", prompt: "<background-result>", startedAt: "2026-12-01T20:24:00Z", unattended: true, source: TOLD };
   const mine = { inputId: "in9", delivery: "queue", text: "any news?", messageId: "m9", attachments: 0, createdAt: "2026-12-01T20:24:00Z" };
 
-  // The one frame of the message, and what the event stream says beside it, in either order.
+  // What the message is answered, and what the event stream says beside it, in either order.
   for (const order of ["before", "after"]) {
     it("is answered after them: their turn is followed, and the message waits for it (its start heard " + order + " the message is held)", async () => {
       let hold;
       const holding = new Promise((resolve) => { hold = resolve; });
-      const follow = vi.fn((_id, { onEvent }) => { onEvent({ type: "text.delta", text: "valheim needs a backup." }); return new Promise(() => {}); });
+      const follow = vi.fn((_id, { onMessage }) => { onMessage(says.wrote("valheim needs a backup.")); return new Promise(() => {}); });
       const { c, emit } = client({
         follow,
-        turn: vi.fn(async (_body, { onEvent }) => {
+        turn: vi.fn(async (_body, { onTaken }) => {
           await holding;
-          onEvent({ type: "input.held", inputId: "in9", delivery: "queue", conversationId: "c1", turnId: "t8" });
+          onTaken({ turnId: null });
         }),
       });
       draw(c);

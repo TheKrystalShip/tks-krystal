@@ -64,7 +64,7 @@ screen-reader behaviour, the token reference, and the guides. The guides are `do
 
 | Kind | Exports |
 |---|---|
-| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatCommand` (a proposal's card; the profile's `proposal` may give its `body`, `sub` and `declineLabel`), `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantMonitors` (every monitor of the person's, the chat's Monitors page), `AssistantPast` (the switch of the search of past conversations, on the chat's Memory page), `ChatPastCards` (the conversations an answer drew on, under it), `ChatMonitorCard`, `ChatQuietNote`, `ChatSilentNote` and `ChatWakeSource` (a monitor's card, what happened without waking the model, unattended runs with nothing to tell, and the message of a wake), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `ChatFileChange`, `MarkdownTextarea`, `ChatVoiceBar`, …), the voice session (`useVoiceSession`, `useHandsFree`, `useWhoTalks`, `createUtteranceListener`, `openMicrophone`, …) and the conversation functions (`reduceTurnFrame`, `scaffoldHistory`, `mergeServerConversations`, …) |
+| The assistant chat | `Chat`, `createAssistantClient`, `useAssistantSurface`, `AssistantSurface`, `AssistantPageSlot`, `askAssistant` and `openConversation` (the dock, the launcher and the one chat moved between dock and page, and the hand-off from any page), `useConversationStream`, `ChatCard` (the card a product draws for a call's result, in the call's row, or under an answer; `href` makes it a link and `art` gives it a thumbnail) with `ChatCardRows`, `ChatCardRow` and `ConfidenceBadge`, the parts it is drawn from (`ChatThread`, `ChatMessage`, `ChatEvidence` (the column of cards under an answer), `ChatActivity`, `ChatAsk` (an action a running call asks the person to allow: Allow once, Always allow or Reject with feedback; the profile's `ask` may give its `title`, `sub`, `body` and `icon`), `AssistantPermissions` (what the person always allows and what the assistant asks about, the chat's Permissions page), `AssistantProfile` (what the person set about themselves, the chat's About you page), `AssistantMonitors` (every monitor of the person's, the chat's Monitors page), `AssistantPast` (the switch of the search of past conversations, on the chat's Memory page), `ChatPastCards` (the conversations an answer drew on, under it), `ChatMonitorCard`, `ChatQuietNote`, `ChatSilentNote` and `ChatWakeSource` (a monitor's card, what happened without waking the model, unattended runs with nothing to tell, and the message of a wake), `ChatChange` (a change or an edit whose call has no row in its answer, as a row of its own; one whose call has a row is drawn on it by `ChatActivity`, with its counts, how it ended and its diff), `ChatChangesDock` (the drawer, the one thing over the composer: the conversation's held messages, the todo list, the changes and pictures still undecided, with Keep all and Undo all or Discard all, and the conversation's own rules), `ConversationStatus` (what a conversation is doing, as a list says it), `ChatPictureCard`, `ChatPictureTile`, `ChatImageForm`, `ChatChangeDiff`, `ChatBranchMarker` (where a branch and its original part), `ChatEvent`, `ChatEventRow`, `ChatDaySeparator`, `MarkdownTextarea`, `ChatVoiceBar`, …), the voice session (`useVoiceSession`, `useHandsFree`, `useWhoTalks`, `createUtteranceListener`, `openMicrophone`, …) and the conversation functions (`applyMessage`, `scaffoldHistory`, `mergeServerConversations`, …) |
 | The assistant's pages | `AssistantPage` (the reading-measure column a page about the assistant stands in), `AssistantChatsPage` |
 
 Core stylesheets: `styles/tokens.css` (every colour, type, spacing, radius and motion token, every
@@ -1136,9 +1136,7 @@ given `onSignIn`, which takes the person through the site's own sign-in; without
 opening to that call's list. A consumer changes nothing: it is drawn because the tool is named `todowrite`. The
 answer's markdown covers headings, lists, tables, links, quotes and code blocks with a copy button. The answer being written fades in as it arrives (its last block, opacity only, settled text drawn
 as plain text again; reduced motion shows it at once).
-A proposed action is one card that changes in place, from proposed through the confirm step to
-verified, not verified or failed; a `write_file` proposal shows a line diff when the proposal carries
-the file's current content. An action a running call asks the person to allow (`permission.asked`) is a
+An action a running call asks the person to allow (`session/request_permission`) is a
 card beside its turn (`ChatAsk`) with its summary and the diff of what it would edit: Allow once, Always
 allow, or Reject with what the assistant should do instead, which the model reads. It settles to one line
 on the answer, and reads as ended when its turn ends unanswered. Always allow saves an approval the
@@ -1158,17 +1156,15 @@ free space) read from `client.context(id)`, kept current while a turn runs; its 
 structured result into a card. `renderCallCard(card, api)` draws that card in its call's row, the evidence of what the
 call found, and returns null for a card that is not; `renderCards(msg, api)` draws, under the answer, the cards that
 stand there (`msg.cards`, every card of the turn): what the answer names, or something the person acts on. The
-profile's `proposal(msg)` names a proposed action and says whether this surface can redeem it — with an optional `title` where its button label does not read
-ahead of the target — and `verdict(msg, name, response)` words its outcome; a verdict's `tone`
-(`"warn"` ran but its end state was not seen, `"danger"` failed) picks how a card that did not
-succeed reads.
+profile's `change(msg)` names a change the person may undo, as `{ title, names }`; without it a change is named by the first
+line of what the tool said it did.
 Fork, edit and retry: under your message sit its time, Fork, Edit and Copy; under a finished answer Fork, Retry and
 Copy, then its rating and time (a mouse finds them by hover and focus, a touch screen by a tap). Edit puts the message
 in the composer (its attachments with it, the draft that was there set aside), outlines its bubble, fades what follows
 and says on the composer's strip that sending rewinds it; Retry sends the answer's message again with no composer. Both
 send the one turn request with `rewindThrough`, the record id of the last turn the conversation keeps (`0` for none),
 hide the rewound turns until the assistant answers, and draw the sent message as Edited. A warning, "Rewind and send?"
-("Retry this answer?"), lists what after the message still holds (changes, confirmed proposals, standing
+("Retry this answer?"), lists what after the message still holds (changes, standing
 monitors, sub-agents) and the answer being written, and appears only when there is something to list. Fork
 creates a new conversation through `branchConversation` (`POST /conversations/{id}/branches`) and sends nothing: from
 a message it holds what came before it and puts the message in the fork's composer, from an answer it holds everything
@@ -1273,10 +1269,12 @@ screen has it (the dock, or the page on a phone) at that conversation, with no p
 nobody took within `HANDOFF_MS` is dropped.
 
 A site's own client is the same shape, and the chat reads its members only where they are present:
-`declines: true` gives a proposal card a Decline button, `wakeSpeech()` is called when the microphone
-opens, and `turns()` with `follow(turnId, { signal, onEvent })` reads the turns the person has open on any
-surface.
-A `question` frame is drawn as choices and a field for the person's own words, and the answers go out
+`wakeSpeech()` is called when the microphone
+opens, and `turns()` with `follow(turnId, { signal, onMessage })` reads the turns the person has open on any
+surface. What is said of a turn is the Agent Client Protocol's own messages, as they are: `turn(body, { onTaken, onMessage, signal })`
+hands them on, and `applyMessage(messages, message, profile)` folds one into a conversation. `soundOf(message)` is the
+speech in one, for a surface that plays it.
+A question is drawn as choices and a field for the person's own words, and the answers go out
 as the next turn's `answers`.
 
 **Who talks, and the voice session.** The chat's options hold *Thinking* and one choice, *Who talks*, kept in the browser
@@ -1341,7 +1339,7 @@ The pieces are exports for a surface of its own. `useHandsFree({ client, enabled
 microphone of an open session: it hands each utterance, as 16 kHz PCM, to `session.onUtterance` while `session.open` is
 true, closes the microphone when `enabled` is false (the session is untouched) and returns `{ state, level, echoCancelled }`,
 `level()` being the microphone's loudness now. `useVoiceSession({ client, conversationId, prepare, onOutcome, onHeard, onFailed })`
-holds the session (`open({ speak })`, close, keep-alive, the `voice.*` frames through `handleEvent`), gives the listener its
+holds the session (`open({ speak })`, close, keep-alive, the `voice.*` events through `handleEvent`), gives the listener its
 `mic`, and sends what the page already holds as text (a tapped reply, a typed line) through `send({ text })`.
 `createUtteranceListener` cuts a session's utterances with a loudness gate and a quiet of 600 ms, up to
 `VOICE_SESSION_LIMITS.maxUtterance`; `createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onQuiet, onOnset, onSpeechEnd })` cuts a judging

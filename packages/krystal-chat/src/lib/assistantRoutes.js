@@ -181,7 +181,7 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
   };
 
   // GET /events — the caller's own conversation changes, as they happen. The assistant sends nothing
-  // when it opens, so the client reports the open itself as a `hello` frame: that is what tells a
+  // when it opens, so the client reports the open itself as a `hello` event: that is what tells a
   // reconnecting surface to re-read what it missed. The bearer is taken fresh, because a stream is
   // long-lived and there is no 401 to heal once its body is flowing. Ending is normal and is the
   // caller's to retry (useConversationStream does). A reopened stream asks for the events after the
@@ -211,10 +211,9 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     }, signal);
   };
 
-  // POST /confirm — deciding what a turn proposed. `body.token` is the handle, `body.decision` is
-  // `confirm` (the default) or `decline` for a proposal and `keep` or `undo` for a change or an edit,
-  // and `body.conversationId` the conversation it was made in, by which a change is found. `progress`
-  // frames drive a live sub-label, and a terminal `result` carries the outcome. A watchdog resets on
+  // POST /confirm — keeping or undoing a change. `body.token` is its handle, `body.decision` `keep` or `undo`,
+  // and `body.conversationId` the conversation it was made in, by which it is found. `progress`
+  // events drive a live sub-label, and a terminal `result` carries the outcome. A watchdog resets on
   // every byte, keepalives included, so a stream that goes quiet past IDLE_MS is a failure the person
   // can retry rather than an endless spinner. The handle is single-use, so this is never sent twice.
   const confirm = async (body, opts) => {
@@ -240,7 +239,7 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
       res = await fetch(base + "/confirm", {
         method: "POST",
         headers: headersOf(token, { "Content-Type": "application/json", Accept: "text/event-stream" }),
-        body: JSON.stringify({ handle: body.token || body.handle, decision: body.decision || "confirm", conversationId: body.conversationId || null }),
+        body: JSON.stringify({ handle: body.token || body.handle, decision: body.decision, conversationId: body.conversationId || null }),
         signal: ctrl.signal,
       });
     } catch (e) {
@@ -590,8 +589,6 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     // left, so it may be sent twice.
     holdings: (opts) => json("GET", "/holdings", null, opts),
     deleteHoldings: () => json("DELETE", "/holdings"),
-    // A proposal can be declined as well as confirmed.
-    declines: true,
     confirm,
     events,
   };

@@ -1,6 +1,6 @@
 // spokenReply.js — plays an answer the assistant is reading aloud, one sentence at a time.
 //
-// The assistant emits `audio.delta` frames INTERLEAVED with the text: each sentence is synthesised the
+// The assistant sends sound INTERLEAVED with the text: each sentence is synthesised the
 // moment it is written, so the first arrives while the model is still writing the third. This queues
 // them and plays them back to back, which is the whole job — a sentence that waited for the previous
 // one to finish is a sentence that arrives on time, and one played the instant it lands talks over
@@ -8,21 +8,21 @@
 //
 // AUTOPLAY: a browser refuses audio until the page has been interacted with, and an AudioContext
 // created before that starts `suspended`. Sending a message IS an interaction, so the context is
-// created and resumed on the send that asked to be spoken — not at import, and not on the frame,
+// created and resumed on the send that asked to be spoken — not at import, and not as the sound comes,
 // which arrives seconds later with no gesture behind it.
 //
-// It decodes rather than streams. Each frame is a self-contained file, so there is no decoder state
+// It decodes rather than streams. Each part is a self-contained file, so there is no decoder state
 // between sentences and a dropped one costs exactly itself.
 
 import { chatAudio } from "./chatAudio.js";
 
 // One turn's spoken answer: the sentences still to play, and what is playing now.
 /**
- * One turn's spoken answer: queues `audio.delta` frames and plays them back to back. `onIdle` is
+ * One turn's spoken answer: queues its parts (`soundOf` a message) and plays them back to back. `onIdle` is
  * called each time the last sentence queued has been played, which is when a surface listening
  * hands-free may listen again without hearing the assistant's own voice.
  * @param {{ onIdle?: () => void }} [options]
- * @returns {{ push: (frame: { mime: string, data: string }) => void, stop: () => void, level: () => number, readonly speaking: boolean }}
+ * @returns {{ push: (sound: { mime: string, data: string }) => void, stop: () => void, level: () => number, readonly speaking: boolean }}
  */
 function createSpokenReply({ onIdle } = {}) {
   let queue = [];
@@ -49,7 +49,7 @@ function createSpokenReply({ onIdle } = {}) {
       const audio = chatAudio.context();
       if (!audio) return;
 
-      // decodeAudioData detaches the buffer it is given, so each frame is decoded from its own copy —
+      // decodeAudioData detaches the buffer it is given, so each part is decoded from its own copy —
       // a retry or a second listener would otherwise get an empty one.
       const buffer = await audio.decodeAudioData(next.slice(0));
       if (stopped) return;
@@ -75,11 +75,11 @@ function createSpokenReply({ onIdle } = {}) {
   };
 
   const reply = {
-    // Takes one `audio.delta` frame. Sentences arrive in order and are played in the order they arrive.
-    push(frame) {
-      if (stopped || !frame || !frame.data) return;
+    // Takes one part. Sentences arrive in order and are played in the order they arrive.
+    push(sound) {
+      if (stopped || !sound || !sound.data) return;
       try {
-        const binary = atob(frame.data);
+        const binary = atob(sound.data);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         queue.push(bytes.buffer);
@@ -114,7 +114,7 @@ function createSpokenReply({ onIdle } = {}) {
 }
 
 // Called on the gesture that asks for audio — the send — so the context exists and is running before
-// the first frame lands. Returns whether audio is usable at all, which is what the toggle reports.
+// the first part lands. Returns whether audio is usable at all, which is what the toggle reports.
 /**
  * Creates and resumes the audio context on the gesture that asks for audio.
  * @returns {Promise<boolean>} whether audio is usable at all

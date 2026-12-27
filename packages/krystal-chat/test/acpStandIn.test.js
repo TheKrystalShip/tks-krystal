@@ -3,22 +3,21 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { createAssistantClient } from "../src/lib/assistantClient.js";
 import { createAcpStandIn } from "../src/lib/acpStandIn.js";
+import { asking, play } from "./play.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("tells the client a turn as the test tells it", async () => {
   const asked = [];
-  const FRAMES = [
-    { type: "turn.admitted" }, { type: "memory.used", entries: [{ key: "k" }] }, { type: "text.delta", text: "Hm" },
-    { type: "tool.started", callId: "a", tool: "shell", title: "Run ls", class: "shell", arguments: { command: "ls" } },
-    { type: "permission.asked", request: { requestId: "r1", callId: "a", title: "Run ls" } },
-    { type: "tool.success", callId: "a", tool: "shell", text: "a.txt", card: { kind: "x" }, durationMs: 5 },
-    { type: "question", callId: "a", questions: [{ question: "Which?" }] },
-    { type: "turn.final", text: "Hm", recordId: 7, outcome: "ok" },
-  ];
+  let turn;
   const standIn = createAcpStandIn({
-    onMessage: (message) => { asked.push(message); setTimeout(() => FRAMES.slice(0, 5).forEach((f) => standIn.tell("c1", "t1", f)), 0); return "t1"; },
-    onReply: (...answer) => { asked.push(answer); FRAMES.slice(5).forEach((f) => standIn.tell("c1", "t1", f)); },
+    onMessage: (message) => {
+      asked.push(message);
+      turn = standIn.turn("c1", "t1");
+      setTimeout(() => { turn.wrote("Hm"); turn.called("a", "shell", { title: "Run ls" }); turn.asked({ requestId: "r1", callId: "a", title: "Run ls" }); }, 0);
+      return "t1";
+    },
+    onReply: (...answer) => { asked.push(answer); turn.did("a", "shell", "a.txt"); turn.ended({ recordId: 7 }); },
   });
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify(standIn.ticket()), { status: 200, headers: { "Content-Type": "application/json" } }));
   vi.stubGlobal("WebSocket", class {
@@ -31,11 +30,17 @@ it("tells the client a turn as the test tells it", async () => {
     close() { this.readyState = 3; }
   });
   const client = createAssistantClient({ baseUrl: "https://assistant.example", session: { fresh: async () => "b" } });
-  const heard = [];
-  await client.turn({ conversationId: "c1", prompt: "Go", messageId: "m1", attachments: ["f 1"], speak: true }, { onEvent: (frame) => {
-    heard.push(frame);
-    if (frame.type === "permission.asked") client.reply("t1", "r1", { reply: "reject", message: "No" });
-  } });
+  let messages = asking("Go");
+  const taken = [];
+  await client.turn({ conversationId: "c1", prompt: "Go", messageId: "m1", attachments: ["f 1"], speak: true }, {
+    onTaken: (began) => taken.push(began),
+    onMessage: (message) => {
+      messages = play([message], messages);
+      if (message.method === "session/request_permission") client.reply("t1", "r1", { reply: "reject", message: "No" });
+    },
+  });
+  expect(taken).toEqual([{ turnId: "t1" }]);
   expect(asked).toEqual([{ conversationId: "c1", prompt: "Go", messageId: "m1", attachments: ["f 1"], speak: true }, ["r1", { reply: "reject", message: "No" }]]);
-  expect(JSON.parse(JSON.stringify(heard))).toMatchObject(FRAMES);
+  expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "ask"]);
+  expect(messages[1]).toMatchObject({ content: "Hm", turnId: 7, tools: [{ label: "Run ls", state: "done", summary: "a.txt" }] });
 });

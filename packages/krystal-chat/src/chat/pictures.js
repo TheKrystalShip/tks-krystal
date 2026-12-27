@@ -1,8 +1,8 @@
-// The pictures the assistant draws, as data: the one tool that draws them, how a picture's frames and
+// The pictures the assistant draws, as data: the one tool that draws them, how a picture's course and
 // its place in the conversation's list say where it stands, and what a job asks. Pure functions, no
-// React. The vocabulary is the assistant wire contract's (Pictures): `image.queued`, `image.progress`,
-// `image.ready`, `image.failed`, `image.kept`, `image.discarded`, and a picture
-// `{ id, conversationId, state, createdAt, expiresAt?, job, mimeType, size }`.
+// React. A course is `{ state, imageId, … }`, `queued`, `progress`, `ready` or `failed`: a turn tells it on its
+// own connection, and the event stream as `image.<state>`, with `image.kept` and `image.discarded` for what was decided.
+// A picture is `{ id, conversationId, state, createdAt, expiresAt?, job, mimeType, size }`.
 //
 // A picture a turn draws and a picture the person's form submits are the same thing to the transcript: a
 // `picture` held by the entry that asked for it (the answer's `pictures`, the person's `picture`),
@@ -17,12 +17,12 @@
 /** The tool that draws a picture. */
 const GENERATE_IMAGE = "generate_image";
 
-/** Frames that carry a job's course. */
-const COURSE_FRAMES = new Set(["image.queued", "image.progress", "image.ready", "image.failed"]);
-/** Frames that carry a decision on a drawn picture. */
-const DECISION_FRAMES = new Set(["image.kept", "image.discarded"]);
-/** Every picture frame. */
-const IMAGE_FRAMES = new Set([...COURSE_FRAMES, ...DECISION_FRAMES]);
+const COURSES = new Set(["image.queued", "image.progress", "image.ready", "image.failed"]);
+
+/** How far a picture is, from an event of the stream; null for any other event. @param {any} event @returns {import("./types.js").PictureCourse | null} */
+const courseOf = (event) => (COURSES.has(event.type) ? { ...event, state: event.type.slice("image.".length) } : null);
+/** Whether an event of the stream is about a picture: its course, or what was decided on it. @param {{ type: string }} event */
+const isPictureEvent = (event) => COURSES.has(event.type) || event.type === "image.kept" || event.type === "image.discarded";
 
 // The shapes a picture is drawn in when a job names an aspect and not a size.
 const ASPECT_RATIOS = { square: [1, 1], landscape: [3, 2], portrait: [2, 3] };
@@ -57,7 +57,7 @@ function isImage(result) {
 }
 
 /**
- * A picture as a call or a submit begins it, before any frame has been said about it.
+ * A picture as a call or a submit begins it, before anything was said of its course.
  * @param {{ id?: string | null, callId?: string | number | null, job: import("./types.js").ImageJob }} start
  * @returns {import("./types.js").PictureRef}
  */
@@ -90,21 +90,21 @@ function failedPicture(call, callId = null) {
 }
 
 /**
- * What one frame says of a picture's course.
+ * A picture further on its course.
  * @param {import("./types.js").PictureRef} ref
- * @param {import("./types.js").ImageCourseFrame} evt
+ * @param {import("./types.js").PictureCourse} evt
  * @returns {import("./types.js").PictureRef}
  */
 function advancePicture(ref, evt) {
-  switch (evt.type) {
-    case "image.queued":
+  switch (evt.state) {
+    case "queued":
       return ref.status === "ready" || ref.status === "failed" ? ref : { ...ref, id: evt.imageId, status: "queued", place: evt.place };
-    case "image.progress":
+    case "progress":
       return ref.status === "ready" || ref.status === "failed" ? ref
         : { ...ref, id: evt.imageId, status: "drawing", step: evt.step, of: evt.of, place: undefined };
-    case "image.ready":
+    case "ready":
       return { ...ref, id: evt.imageId, status: "ready", image: evt.image, job: evt.image ? evt.image.job : ref.job, place: undefined };
-    case "image.failed":
+    case "failed":
       return { ...ref, id: evt.imageId, status: "failed", reason: evt.reason, message: evt.message, place: undefined };
     default:
       return ref;
@@ -112,8 +112,8 @@ function advancePicture(ref, evt) {
 }
 
 /**
- * A picture ref that has not been told which picture it is: the first one in `refs` no frame has named,
- * which is the call a frame reports on (a turn's calls are drawn in the order they start).
+ * A picture ref that has not been told which picture it is: the first one in `refs` nothing has named,
+ * which is the call a course is of (a turn's calls are drawn in the order they start).
  * @param {import("./types.js").PictureRef[]} refs
  * @returns {number}
  */
@@ -122,10 +122,10 @@ function unnamedAt(refs) {
 }
 
 /**
- * The pictures of an answer after one of a turn's picture frames: the one it names, else the first the
- * turn has begun and no frame has named yet.
+ * The pictures of an answer with one of them further on: the one the course names, else the first the
+ * turn has begun and nothing has named yet.
  * @param {import("./types.js").PictureRef[] | undefined} refs
- * @param {import("./types.js").ImageCourseFrame} evt
+ * @param {import("./types.js").PictureCourse} evt
  * @returns {import("./types.js").PictureRef[] | undefined}
  */
 function advancePictures(refs, evt) {
@@ -133,7 +133,7 @@ function advancePictures(refs, evt) {
   let at = list.findIndex((r) => r.id === evt.imageId);
   if (at < 0) at = unnamedAt(list);
   if (at < 0) {
-    if (evt.type === "image.ready" && evt.image) { list.push(advancePicture(drawnPicture(evt.image), evt)); return list; }
+    if (evt.state === "ready" && evt.image) { list.push(advancePicture(drawnPicture(evt.image), evt)); return list; }
     return refs;
   }
   list[at] = advancePicture(list[at], evt);
@@ -142,7 +142,7 @@ function advancePictures(refs, evt) {
 
 /**
  * The call of the picture tool settled by its result: a drawn picture is its `result`, and a call that
- * drew nothing is failed with the words the tool gave, unless a frame already said why.
+ * drew nothing is failed with the words the tool gave, unless its course already said why.
  * @param {import("./types.js").PictureRef[] | undefined} refs
  * @param {{ id?: string | number, result?: any, isError?: boolean, summary?: string }} ev the call's settled result
  * @returns {import("./types.js").PictureRef[] | undefined}
@@ -185,10 +185,10 @@ function picturesIn(messages) {
 }
 
 /**
- * What a picture frame of the event stream does to the transcript: the entry that holds the picture it
- * names is advanced. Unchanged when no entry holds it, so a frame for a picture drawn elsewhere costs no render.
+ * What a picture's course does to the transcript: the entry that holds the picture it
+ * names is advanced. Unchanged when no entry holds it, so a picture drawn elsewhere costs no render.
  * @param {import("./types.js").Message[]} messages
- * @param {import("./types.js").ImageCourseFrame} evt
+ * @param {import("./types.js").PictureCourse} evt
  * @returns {import("./types.js").Message[]}
  */
 function advanceTranscript(messages, evt) {
@@ -334,7 +334,7 @@ function jobBody(job) {
 }
 
 export {
-  GENERATE_IMAGE, COURSE_FRAMES, DECISION_FRAMES, IMAGE_FRAMES,
+  GENERATE_IMAGE, courseOf, isPictureEvent,
   jobOfArguments, isImage, pendingPicture, drawnPicture, failedPicture, advancePicture, advancePictures, settlePictures,
   picturesIn, advanceTranscript, holdsPicture, isFormJob, pictureOfStoredCall,
   pictureState, isPending, hasBytes, pictureShape, sizeWords, stepWords, jobBody,

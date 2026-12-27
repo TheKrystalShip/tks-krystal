@@ -15,7 +15,7 @@ export {
   ChatBlock, ChatGreeting, ChatSuggestionChips, useChat,
 } from "./chat/slots.jsx";
 export {
-  ChatCommand, ChatDaySeparator, ChatEvent, ChatEventRow, ChatFileChange, ChatVerify,
+  ChatDaySeparator, ChatEvent, ChatEventRow,
 } from "./chat/ChatMessageParts.jsx";
 export { ChatAsk } from "./chat/ChatAsk.jsx";
 export { ChatForm } from "./chat/ChatForm.jsx";
@@ -41,7 +41,7 @@ export {
 } from "./chat/monitors.js";
 export { useConversationPictures, sortedPictures } from "./chat/usePictures.js";
 export {
-  GENERATE_IMAGE, IMAGE_FRAMES, jobOfArguments, pictureState, pictureShape, isFormJob, jobBody,
+  GENERATE_IMAGE, isPictureEvent, jobOfArguments, pictureState, pictureShape, isFormJob, jobBody,
 } from "./chat/pictures.js";
 export { isChange, changeStanding, changeWords, numberedDiff, editTotals, holdsAfter } from "./chat/changes.js";
 export { ChatCard, ChatCardRow, ChatCardRows, ConfidenceBadge } from "./chat/ChatCard.jsx";
@@ -69,9 +69,12 @@ export { SEGMENT_LIMITS, createSegmentListener } from "./lib/segmentListener.js"
 export { loadVoiceActivity, voiceActivitySupported } from "./lib/voiceActivity.js";
 export { KEEP_ALIVE_MS, useVoiceSession } from "./chat/useVoiceSession.js";
 export {
-  NEW_CHAT_TITLE, conversationTitle, uid as chatUid, toolLabel, promotePendingCards, reduceTurnFrame,
-  proposalMessage, waitingProposal, settleProposal, questionMessage, answersText,
-  scaffoldHistory, scaffoldConversation, latestUsage,
+  NEW_CHAT_TITLE, conversationTitle, scaffoldHistory, scaffoldConversation, latestUsage,
   adoptServerConversation, mergeServerConversations, groupConversations, branchCut, rewindCut, askedBy,
   forgetConversations,
 } from "./chat/conversation.js";
+export {
+  uid as chatUid, toolLabel, promotePendingCards, changeMessage, settleChange, questionMessage, answersText,
+} from "./chat/entries.js";
+export { applyMessage } from "./chat/turn.js";
+export { soundOf } from "./lib/acpRead.js";

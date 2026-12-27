@@ -345,7 +345,6 @@ export const BEHAVIOUR = {
       "The card of a past conversation is one button named by its title, the day and what was said there; one deleted since is no control.",
       "Several reports in one message are a list, each a button (`aria-expanded`, `aria-controls`) named by how its run ended, the sub-agent and the start of what it says. A run that ended with its answer is said by its mark's name, Reported; any other also in words beside the name.",
       "The button that shows the rest of a wake's quote goes once it is pressed, and focus moves to the quote.",
-      "A proposal's Confirm, Decline and Cancel are icon buttons named by their labels; Confirm is armed by its first press and runs on its second, and focus moves to Cancel while it is armed.",
       "A change in the answer is one button: undecided, it opens the changes sheet (`aria-haspopup=\"dialog\"`); decided, it shows its diff (`aria-expanded`). How it ended follows it as text, and an undo running is a `status`.",
       "The changes row names how many changes are undecided and says whether the sheet is open (`aria-expanded`, `aria-controls`); its handle is a second way to the same press, hidden from assistive technology. Keep all and Undo all are icon buttons beside it.",
       "The sheet is a `dialog` named Changes; each change is a `group` named by its title, holding its diff (a `group` named for what it edited) and its own Keep and Undo. Opened, focus goes to the change it opened at, else the first; closed, focus returns to the row.",

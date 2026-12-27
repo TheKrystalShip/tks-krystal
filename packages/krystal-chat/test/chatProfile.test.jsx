@@ -118,7 +118,7 @@ describe("Chat's About you", () => {
     <Chat docked user={{ userId: "p" + Math.random() }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />,
   );
   const withHealth = (client) => new Proxy({ health: () => Promise.resolve({ status: "ok", registered: true }), ...client }, {
-    get: (t, prop) => (prop in t ? t[prop] : ["declines", "then", "profile"].includes(prop) ? undefined : () => new Promise(() => {})),
+    get: (t, prop) => (prop in t ? t[prop] : ["then", "profile"].includes(prop) ? undefined : () => new Promise(() => {})),
   });
 
   it("is offered beside Memory when the client reads a profile, and opens in the conversation's place", async () => {

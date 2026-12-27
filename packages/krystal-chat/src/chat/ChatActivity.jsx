@@ -53,7 +53,7 @@ import { copyText } from "@thekrystalship/krystal";
 import { TaskList } from "@thekrystalship/krystal";
 import { TODOWRITE, TODO_LABELS, todoItems, todoOutcome } from "./todos.js";
 import { SecretText } from "./SecretText.jsx";
-import { skillTitle } from "./conversation.js";
+import { skillTitle } from "./entries.js";
 import { ChangeCount, ChatChangeDiff } from "./ChatChanges.jsx";
 import { ChatCardRawContext } from "./ChatCard.jsx";
 import { changeStanding, changeWords, editTotals } from "./changes.js";
@@ -160,9 +160,6 @@ function summarize(thought, tools, changes, memories, rewrites, past, stoppedByP
 // What the turn is doing right now, or null once it is only writing (or finished). A tool's own step
 // is more specific than the call, and either is more specific than the thinking.
 function currentWork(msg, waits) {
-  if (msg.waiting) {
-    return { label: "Waiting for the turn ahead", count: msg.waiting > 1 ? msg.waiting + " ahead" : null };
-  }
   if (msg.compacting) {
     return { label: msg.compacting === "summarizing" ? "Summarizing earlier messages" : "Clearing old tool output" };
   }

@@ -5,7 +5,7 @@
 const SEARCH_CONVERSATIONS = "search_conversations";
 
 /**
- * The past turns a frame or a stored turn carries, those that name a conversation. One the conversation shows no more names no turn in it.
+ * The past turns a turn that runs or a stored one carries, those that name a conversation. One the conversation shows no more names no turn in it.
  * @param {unknown} turns
  * @returns {import("./types.js").PastTurn[]}
  */

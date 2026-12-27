@@ -2,7 +2,7 @@ import React from "react";
 import { Button, ConfirmDialog, Notice, SearchField, Toggle } from "@thekrystalship/krystal";
 import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
-import { skillTitle, toolLabel } from "../chat/conversation.js";
+import { skillTitle, toolLabel } from "../chat/entries.js";
 
 // AssistantSkills and AssistantTools — what the assistant knows how to do, and what it can use on the
 // person's behalf, drawn by the chat in the conversation's place. Both are the assistant's own lists,

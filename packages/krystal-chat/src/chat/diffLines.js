@@ -1,4 +1,4 @@
-// A line diff for showing a proposed file change against the file as it stands: the longest common
+// A line diff for showing a file change against the file as it stands: the longest common
 // subsequence of the two line lists, walked back into kept, removed and added lines.
 //
 // The common head and tail are matched first and only the middle goes through the table, because a

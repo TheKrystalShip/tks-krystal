@@ -27,7 +27,7 @@ function fakeClient() {
     ])),
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 

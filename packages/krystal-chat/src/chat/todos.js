@@ -26,7 +26,7 @@ function todosOf(result) {
 }
 
 /**
- * The conversation's list: the newest one an answer was told of (`plan.updated`) or any `todowrite` call left, or null
+ * The conversation's list: the newest one an answer was told of or any `todowrite` call left, or null
  * when there is none or the newest was cleared.
  * @param {import("./types.js").Message[]} messages
  * @returns {import("./types.js").TodoItem[] | null}

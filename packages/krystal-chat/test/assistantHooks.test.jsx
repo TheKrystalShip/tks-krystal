@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { AssistantHooks, hooksBack, hooksHead } from "../src/assistant/AssistantHooks.jsx";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
 import { ChatMessage } from "../src/chat/ChatMessage.jsx";
-import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { scaffoldHistory } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
 
 afterEach(() => cleanup());
 
@@ -140,14 +142,12 @@ describe("the hooks page", () => {
 });
 
 describe("hooks in a conversation", () => {
-  const live = [{ role: "user", content: "Remove Ketchup" }, { role: "assistant", content: "", live: true }];
+  const says = assistantSays("t1");
   const answered = { hook: "own-1", title: "Ketchup stays", point: "before-call", answer: "refused", callId: "t1" };
   const open = (msg) => { render(<ChatActivity msg={msg} />); fireEvent.click(screen.getByRole("button")); };
 
   it("names the hook that stopped a call, live and from the history", () => {
-    let msgs = reduceTurnFrame(live, { type: "tool.started", callId: "t1", tool: "remove_server" });
-    msgs = reduceTurnFrame(msgs, { type: "tool.failed", callId: "t1", tool: "remove_server", text: "Nothing was done.", hook: answered });
-    open({ ...msgs.at(-1), live: false });
+    open(play([says.called("t1", "remove_server"), says.failed("t1", "remove_server", "Nothing was done.", { hook: answered })]).at(-1));
     expect(screen.getByText(/stopped by Ketchup stays/)).toBeTruthy();
     cleanup();
 
@@ -158,8 +158,7 @@ describe("hooks in a conversation", () => {
 
   it("says that an answer was written again and which check asked, live and from the history", () => {
     const taken = { hook: "unmade-change", title: "A change that wasn't made", point: "before-end", answer: "taken-back", after: 0 };
-    const msgs = reduceTurnFrame(live, { type: "text.reset", hook: taken });
-    const msg = { ...msgs.at(-1), content: "I have not.", live: false };
+    const msg = play([says.tookBack(taken), says.wrote("I have not.")]).at(-1);
     render(<ChatActivity msg={msg} />);
     expect(screen.getByRole("button", { name: /written again: A change that wasn't made/ })).toBeTruthy();
     cleanup();
@@ -173,10 +172,10 @@ describe("hooks in a conversation", () => {
 
   it("tells an operator which hook broke and leads to it, and anyone else that a check did", () => {
     const hook = { hook: "own-1", title: "Ketchup stays", point: "before-call", tool: "remove_server" };
-    const msg = reduceTurnFrame(live, { type: "turn.error", code: "interrupted", message: "The hook broke", hook }).at(-1);
+    const msg = play([says.broke("interrupted", "The hook broke", hook)]).at(-1);
     const hooks = { onOpen: vi.fn() };
     const onContinue = vi.fn();
-    const { rerender } = render(<ChatMessage msg={{ ...msg, live: false }} onContinue={onContinue} hooks={hooks} />);
+    const { rerender } = render(<ChatMessage msg={msg} onContinue={onContinue} hooks={hooks} />);
     expect(screen.getByText("Remove server was not run")).toBeTruthy();
     expect(screen.getByText("“Ketchup stays” broke.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fix" }));
@@ -184,7 +183,7 @@ describe("hooks in a conversation", () => {
     expect(hooks.onOpen).toHaveBeenCalledWith("own-1");
     expect(onContinue).toHaveBeenCalled();
 
-    rerender(<ChatMessage msg={{ ...msg, live: false }} onContinue={onContinue} />);
+    rerender(<ChatMessage msg={msg} onContinue={onContinue} />);
     expect(screen.queryByRole("button", { name: "Fix" })).toBeNull();
     expect(screen.getByText(/A check of the assistant broke/)).toBeTruthy();
   });

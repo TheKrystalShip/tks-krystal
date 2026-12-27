@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+
+const says = assistantSays("t9");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -19,13 +22,13 @@ function client(inputs, extra = {}) {
     inbox: vi.fn(() => Promise.resolve(inputs)),
     changeInput: vi.fn(() => Promise.resolve(null)),
     cancelInput: vi.fn(() => Promise.resolve(null)),
-    turn: vi.fn(async (_body, { onEvent }) => {
-      onEvent({ type: "input.held", inputId: "in2", delivery: "steer", conversationId: "c1", turnId: "t1" });
+    turn: vi.fn(async (_body, { onTaken }) => {
+      onTaken({ turnId: null });
     }),
     ...extra,
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 
@@ -91,9 +94,9 @@ describe("Chat's inbox", () => {
     const answered = new Promise((resolve) => { answer = resolve; });
     const c = client([], {
       turns: vi.fn(() => Promise.resolve([])),
-      turn: vi.fn(async (_body, { onEvent }) => {
+      turn: vi.fn(async (_body, { onTaken }) => {
         await answered;
-        onEvent({ type: "input.held", inputId: "in2", delivery: "queue", conversationId: "c1", turnId: "t9" });
+        onTaken({ turnId: null });
       }),
     });
     draw(c);
@@ -112,15 +115,15 @@ describe("Chat's inbox", () => {
     let answer;
     let emit;
     const answered = new Promise((resolve) => { answer = resolve; });
-    const follow = vi.fn((_id, { onEvent }) => { onEvent({ type: "text.delta", text: "Terraria is up." }); return new Promise(() => {}); });
+    const follow = vi.fn((_id, { onMessage }) => { onMessage(says.wrote("Terraria is up.")); return new Promise(() => {}); });
     const c = client([], {
       follow,
       streamId: () => null,
       events: ({ onEvent }) => { emit = onEvent; onEvent({ type: "hello" }); return new Promise(() => {}); },
       turns: vi.fn(() => Promise.resolve([])),
-      turn: vi.fn(async (_body, { onEvent }) => {
+      turn: vi.fn(async (_body, { onTaken }) => {
         await answered;
-        onEvent({ type: "input.held", inputId: "in2", delivery: "queue", conversationId: "c1", turnId: "t9" });
+        onTaken({ turnId: null });
       }),
     });
     draw(c);

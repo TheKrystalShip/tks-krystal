@@ -34,7 +34,7 @@ const SEEN = 200;
 const DETECTOR = { supported: voiceActivitySupported, load: loadVoiceActivity };
 
 const closedBy = (e) => !!(e && e.envCode === "voice-closed");
-// A frame carries its payload flat, as the turn frames do; a nested `session` or `outcome` is read as well.
+// An event carries its payload flat; a nested `session` or `outcome` is read as well.
 const sessionOf = (evt) => (evt && evt.session && typeof evt.session === "object" ? evt.session : evt);
 const outcomeOf = (evt) => (evt && evt.outcome && typeof evt.outcome === "object" ? evt.outcome : evt);
 
@@ -235,7 +235,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
   }, [client, offered]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
-  /** Takes a frame of the event stream; true when it was a voice frame. */
+  /** Takes an event of the stream; true when it was a voice event. */
   const handleEvent = React.useCallback((evt) => {
     if (!evt || typeof evt.type !== "string" || !evt.type.startsWith("voice.")) return false;
     if (evt.type === "voice.opened") {

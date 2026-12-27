@@ -143,7 +143,7 @@ describe("the standing of an assistant", () => {
 describe("the chat's badge", () => {
   const host = { id: "a", name: "Assistant" };
   const withHealth = (health) => new Proxy({ health }, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   const draw = (client, extra = {}) => render(
     <Chat docked user={{ userId: "p" }} assistantHost={host} clientFor={() => client} authed {...extra} />,

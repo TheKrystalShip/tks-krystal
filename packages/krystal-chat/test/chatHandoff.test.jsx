@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Chat, ChatCard, ChatEvidence, ChatGreeting } from "@thekrystalship/krystal-chat";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -10,11 +11,11 @@ function client(extra = {}) {
     health: () => Promise.resolve({ status: "ok", registered: true }),
     conversations: vi.fn(() => Promise.resolve([])),
     commands: vi.fn(() => Promise.resolve([])),
-    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "turn.final", text: "sent", recordId: 1 }); }),
+    turn: vi.fn(async (_body, { onMessage }) => { onMessage(assistantSays("t1").wrote("sent")); onMessage(assistantSays("t1").ended({ recordId: 1 })); }),
     ...extra,
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 

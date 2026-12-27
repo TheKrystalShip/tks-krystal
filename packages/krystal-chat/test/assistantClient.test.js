@@ -1,5 +1,5 @@
 // A site's client whose conversations go over the Agent Client Protocol: what goes on the connection, what stays with the routes,
-// and the chat's frames of what the assistant tells. The assistant speaks with the protocol's own library over a socket of the test's.
+// and what the assistant says handed on as it said it. The assistant speaks with the protocol's own library over a socket of the test's.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/experimental/v2";
 
@@ -81,11 +81,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const client = () => createAssistantClient({ baseUrl: "https://assistant.example", session: { fresh: async () => "bearer" }, agent: "personal" });
+/** Sends a message, and answers what was heard of it: what it began, and each thing said. */
 const asking = async (it, request, opts = {}) => {
-  const frames = [];
-  await it.turn({ conversationId: "c1", ...request }, { ...opts, onEvent: (f) => { frames.push(f); opts.onEvent?.(f); } });
-  return frames.map(({ seq: _, ...frame }) => JSON.parse(JSON.stringify(frame)));
+  const heard = { taken: [], said: [] };
+  await it.turn({ conversationId: "c1", ...request }, {
+    ...opts, onTaken: (taken) => heard.taken.push(taken), onMessage: (message) => { heard.said.push(message); opts.onMessage?.(message); },
+  });
+  return heard;
 };
+const updates = (said) => said.map((m) => m.params.update);
 const ask = (it) => ({
   sessionId: "c1", title: "Run it", subject: { type: "tool_call", toolCall: { toolCallId: "t1/a" } },
   options: [{ optionId: "once", name: "Allow once", kind: "allow_once" }, { optionId: "reject", name: "Reject", kind: "reject_once" }],
@@ -105,59 +109,38 @@ it("sends a message and the terms it is to be taken on, and reads the history fr
   expect(at.fetched).toEqual(["POST /acp", "GET /conversations/c1"]);
 });
 
-it("tells the chat everything of a turn, in the frames it draws", async () => {
-  at.prompt = async (tell) => {
-    for (const update of [
-      state("running", "t1", { unattended: true, source: { kind: "monitor" } }),
-      state("running", "t1", { memories: [{ key: "k" }] }), state("running", "t1", { pastFound: [{ recordId: 1 }] }),
-      { sessionUpdate: "agent_thought_chunk", messageId: "t1/thought", content: text("Hm") },
-      chunk(text("No")), { sessionUpdate: "agent_message", messageId: "t1/reply", content: [], ...ours({ hook: { title: "Check" } }) },
-      call({ class: "shell" }, { name: "shell", title: "Run ls", status: "in_progress", rawInput: { command: "ls" } }),
-      call({ progress: "half" }),
-      call({ card: { kind: "x" }, outcome: "Done", durationMs: 5 }, { name: "shell", status: "completed", content: [{ type: "content", content: text("a.txt") }] }),
-      call({ confirmation: { handle: "h" } }), call({ questions: [{ question: "Which?" }] }),
-      call({ callId: "b", refused: true, durationMs: 0 }, { toolCallId: "t1/b", name: "edit", status: "failed", content: [{ type: "content", content: text("No") }] }),
-      { sessionUpdate: "user_message", messageId: "m2", content: [text("And this")], ...ours({ inputId: "i2" }) },
-      { sessionUpdate: "compaction_update", compactionId: "x", status: "in_progress", ...ours({ stage: "summarizing" }) },
-      state("running", "t1", { gate: { gate: "todo", open: ["one"] } }), state("running", "t1", { resumed: 2 }),
-      state("running", "t1", { picture: { state: "progress", imageId: "p", step: 1, of: 4 } }),
-      chunk(text("Yes")), chunk({ type: "audio", mimeType: "audio/wav", data: "AAA=" }),
-      state("idle", "t1", { recordId: 7, outcome: "capHit", text: "Yes.", usage: { usedTokens: 3 }, past: [{ recordId: 1 }] }, { stopReason: "max_turn_requests" }),
-    ]) await tell(update);
-    return ours({ turnId: "t1" });
-  };
+it("says once what the message began, and hands on what is said as it came", async () => {
+  const told = [
+    state("running", "t1", { unattended: true, source: { kind: "monitor" } }), chunk(text("No")),
+    { sessionUpdate: "agent_message", messageId: "t1/reply", content: [], ...ours({ hook: { title: "Check" } }) },
+    call({ class: "shell" }, { name: "shell", title: "Run ls", status: "in_progress", rawInput: { command: "ls" } }), call({ progress: "half" }),
+    chunk({ type: "audio", mimeType: "audio/wav", data: "AAA=" }), END,
+  ];
   // The answer to the message comes first, so its sound, which is not kept, is heard too.
-  const told = at.prompt;
-  at.prompt = async (tell) => { setTimeout(() => told(tell), 0); return ours({ turnId: "t1" }); };
-  const frames = await asking(client(), { prompt: "Go" });
-  expect(frames).toEqual([
-    { type: "turn.admitted", turnId: "t1", conversationId: "c1", unattended: true, source: { kind: "monitor" } },
-    { type: "memory.used", entries: [{ key: "k" }] }, { type: "past.found", turns: [{ recordId: 1 }] },
-    { type: "thinking.delta", text: "Hm" }, { type: "text.delta", text: "No" }, { type: "text.reset", hook: { title: "Check" } },
-    { type: "tool.started", callId: "a", tool: "shell", title: "Run ls", class: "shell", arguments: { command: "ls" } },
-    { type: "tool.progress", callId: "a", text: "half" },
-    { type: "tool.success", callId: "a", tool: "shell", text: "a.txt", card: { kind: "x" }, outcome: "Done", durationMs: 5 },
-    { type: "tool.confirmation", callId: "a", confirmation: { handle: "h" } }, { type: "question", callId: "a", questions: [{ question: "Which?" }] },
-    { type: "tool.failed", callId: "b", tool: "edit", text: "No", refused: true, durationMs: 0 },
-    { type: "input.delivered", inputId: "i2", messageId: "m2", text: "And this" }, { type: "context.compacting", stage: "summarizing" },
-    { type: "turn.gated", gate: "todo", open: ["one"] }, { type: "turn.resumed", after: 2 },
-    { type: "image.progress", conversationId: "c1", imageId: "p", step: 1, of: 4 },
-    { type: "text.delta", text: "Yes" }, { type: "audio.delta", mime: "audio/wav", data: "AAA=" },
-    { type: "turn.final", text: "Yes.", outcome: "capHit", recordId: 7, usage: { usedTokens: 3 }, past: [{ recordId: 1 }] },
-  ]);
+  at.prompt = async (tell) => { setTimeout(async () => { for (const update of told) await tell(update); }, 0); return ours({ turnId: "t1" }); };
+  const { taken, said } = await asking(client(), { prompt: "Go" });
+  expect(taken).toEqual([{ turnId: "t1" }]);
+  expect(updates(said)).toEqual(told);
+});
+
+it("keeps what is said for those who come later, but for its sound", async () => {
+  const it = client();
+  at.prompt = async (tell) => { for (const update of [state("running", "t1"), chunk(text("Yes")), chunk({ type: "audio", mimeType: "audio/wav", data: "AAA=" }), END]) await tell(update); return ours({ turnId: "t1" }); };
+  await asking(it, { prompt: "Go" });
+  const said = [];
+  await it.follow("t1", { onMessage: (m) => said.push(m) });
+  expect(updates(said)).toEqual([state("running", "t1"), chunk(text("Yes")), END]);
 });
 
 it("says that a message waits, that a turn was stopped, and why one failed", async () => {
   const it = client();
   at.prompt = async () => ours({ held: true });
-  expect(await asking(it, { prompt: "Later" })).toEqual([{ type: "input.held", conversationId: "c1" }]);
+  expect(await asking(it, { prompt: "Later" })).toEqual({ taken: [{ turnId: null }], said: [] });
   at.prompt = async (tell) => { await tell(state("idle", "t2", { code: "cancelled" }, { stopReason: "cancelled" })); return ours({ turnId: "t2" }); };
   await expect(asking(it, { prompt: "x" })).rejects.toMatchObject({ name: "AbortError" });
-  at.prompt = async (tell) => {
-    await tell(state("idle", "t3", { code: "interrupted", hook: { hook: "h" } }, { stopReason: "error", error: { code: -32603, message: "It broke." } }));
-    return ours({ turnId: "t3" });
-  };
-  expect((await asking(it, { prompt: "x" })).at(-1)).toEqual({ type: "turn.error", code: "interrupted", message: "It broke.", hook: { hook: "h" } });
+  const broke = state("idle", "t3", { code: "interrupted", hook: { hook: "h" } }, { stopReason: "error", error: { code: -32603, message: "It broke." } });
+  at.prompt = async (tell) => { await tell(broke); return ours({ turnId: "t3" }); };
+  expect(updates((await asking(it, { prompt: "x" })).said)).toEqual([broke]);
 });
 
 it("reads a refusal as one of the routes", async () => {
@@ -171,19 +154,19 @@ it("reads a refusal as one of the routes", async () => {
 it("follows a turn begun elsewhere, by its name, once it is told of", async () => {
   const it = client();
   await it.turns();
-  at.resume = async (tell) => { await tell(state("running", "t9")); setTimeout(() => tell(state("idle", "t9", { recordId: 1 })), 0); };
-  const frames = [];
-  await it.follow("t9", { onEvent: (f) => frames.push(f.type) });
-  await it.follow("t9", { after: 1, onEvent: (f) => frames.push(f.type) });
-  expect(frames).toEqual(["turn.admitted", "turn.final", "turn.final"]);
+  const over = state("idle", "t9", { recordId: 1 }, { stopReason: "end_turn" });
+  at.resume = async (tell) => { await tell(state("running", "t9")); setTimeout(() => tell(over), 0); };
+  const said = [];
+  await it.follow("t9", { onMessage: (m) => said.push(m) });
+  expect(updates(said)).toEqual([state("running", "t9"), over]);
   expect(at.asked).toEqual([["resume", { sessionId: "c1", cwd: "/", ...ours({ turnId: "t9" }) }]]);
 });
 
 it("follows a turn it was not told of in the conversation it is given", async () => {
-  at.resume = async (tell) => { await tell(state("idle", "t5", { recordId: 1 })); };
-  const frames = [];
-  await client().follow("t5", { conversationId: "c1", onEvent: (f) => frames.push(f.type) });
-  expect(frames).toEqual(["turn.admitted", "turn.final"]);
+  at.resume = async (tell) => { await tell(state("idle", "t5", { recordId: 1 }, { stopReason: "end_turn" })); };
+  const said = [];
+  await client().follow("t5", { conversationId: "c1", onMessage: (m) => said.push(m) });
+  expect(said).toHaveLength(1);
 });
 
 it("stops one turn alone", async () => {
@@ -205,11 +188,12 @@ it("answers an ask with the person's words, and has none to answer once it was a
     return ours({ turnId: "t1" });
   };
   let replied;
-  const frames = await asking(it, { prompt: "Go" }, { onEvent: (f) => { if (f.type === "permission.asked") replied = it.reply("t1", "r1", { reply: "reject", message: "Not there" }); } });
+  const { said } = await asking(it, { prompt: "Go" }, { onMessage: (m) => { if (m.method === "session/request_permission") replied = it.reply("t1", "r1", { reply: "reject", message: "Not there" }); } });
   await replied;
   expect(answers).toEqual([{ outcome: { outcome: "selected", optionId: "reject" }, ...ours({ words: "Not there" }) }]);
-  expect(frames[1]).toMatchObject({ type: "permission.asked", turnId: "t1", notifyAfter: "2026-12-28T08:00:00Z", request: { requestId: "r1", patterns: ["ls"] } });
-  expect(frames[2]).toMatchObject({ type: "permission.replied", requestId: "r1", reply: "reject", message: "Not there", source: "Cinema" });
+  expect(said[0]).toMatchObject({ id: "r1", params: { title: "Run it" } });
+  expect(said[1]).toEqual({ id: "r1", result: answers[0] });
+  expect(updates(said.slice(2))).toEqual([call({ reply: { requestId: "r1", reply: "reject", message: "Not there", source: "Cinema" } }), END]);
 
   vi.useFakeTimers();
   try {
@@ -222,7 +206,7 @@ it("answers an ask with the person's words, and has none to answer once it was a
 it("says that the connection went, not that the turn did, and sends again a message that was not answered", async () => {
   const it = client();
   at.prompt = async (tell) => { await tell(state("running", "t1")); return ours({ turnId: "t1" }); };
-  const error = await asking(it, { prompt: "x" }, { onEvent: () => at.sockets[0].lose() }).catch((e) => e);
+  const error = await asking(it, { prompt: "x" }, { onMessage: () => at.sockets[0].lose() }).catch((e) => e);
   expect([error.name, error.code, error.message]).toEqual(["Error", undefined, "The connection to the assistant was lost."]);
 
   let first = true;
@@ -232,7 +216,7 @@ it("says that the connection went, not that the turn did, and sends again a mess
     await tell(END);
     return ours({ turnId: "t1" });
   };
-  expect((await asking(it, { prompt: "y", messageId: "m9" })).at(-1).type).toBe("turn.final");
+  expect(updates((await asking(it, { prompt: "y", messageId: "m9" })).said)).toEqual([END]);
   expect(at.asked.map(([, p]) => p.idempotencyKey)).toEqual(["m9", "m9"]);
 });
 
@@ -267,17 +251,4 @@ it("names and deletes a conversation and stops a command on the connection, and 
   await it.deleteConversation("c1");
   expect(at.asked).toEqual([["title", { sessionId: "c1", title: "Date parser" }], ["stop", { sessionId: "c1", terminalId: "x1" }], ["delete", { sessionId: "c1" }]]);
   await expect(it.deleteConversation("kept")).rejects.toMatchObject({ status: 503, envCode: "assistant-unavailable" });
-});
-
-it("ends a turn with the whole reply, the attempt that was taken back left out", async () => {
-  at.prompt = async (tell) => {
-    await tell(state("running", "t1"));
-    await tell(chunk(text("A first try.")));
-    await tell({ sessionUpdate: "agent_message", messageId: "t1/reply", content: [] });
-    await tell(chunk(text("The ")));
-    await tell(chunk(text("answer.")));
-    await tell(END);
-    return ours({ turnId: "t1" });
-  };
-  expect((await asking(client(), { prompt: "x" })).at(-1)).toMatchObject({ type: "turn.final", text: "The answer.", recordId: 7 });
 });

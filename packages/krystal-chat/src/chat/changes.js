@@ -112,7 +112,7 @@ function editTotals(edits) {
 /**
  * @typedef {object} Holding
  * @property {"change" | "monitor" | "subagent"} kind What still holds.
- * @property {import("./types.js").Message} [msg] The `command` entry that acted, on a change, an edit or a proposal.
+ * @property {import("./types.js").Message} [msg] The `command` entry that acted, on a change or an edit.
  * @property {import("./types.js").MonitorInfo | import("./types.js").SubagentInfo} [item] The monitor or sub-agent, as the conversation's list holds it now.
  * @property {string} outcome How it stands, in a word.
  */
@@ -120,9 +120,8 @@ function editTotals(edits) {
 /**
  * What the conversation did after the message at `index` that still holds in the world, which taking the
  * conversation back to that message does not rewind: a change that is done and not undone, an edit that
- * was kept, a proposal that was confirmed and ran, a monitor still standing, and a
- * sub-agent that is working, waiting, has reported or stopped itself. An edit nobody decided was never written and a declined,
- * expired or failed proposal never ran, so neither holds.
+ * was kept, a monitor still standing, and a sub-agent that is working, waiting, has reported or stopped
+ * itself. An edit nobody decided was never written, so it does not hold.
  * @param {import("./types.js").Message[]} messages The open transcript.
  * @param {number} index The message the conversation is taken back to.
  * @param {{ monitors?: import("./types.js").MonitorHandle, subagents?: import("./types.js").SubagentHandle }} [standing] How each monitor and sub-agent stands now; an answer's own card is read when absent.
@@ -154,15 +153,10 @@ function holdsAfter(messages, index, standing = {}) {
       }
       continue;
     }
-    if (m.role !== "command") continue;
+    if (!isChange(m)) continue;
     if (m.kind === "edit") {
       if (m.state === "kept") held.push({ kind: "change", msg: m, outcome: "Kept" });
-    } else if (m.kind === "change") {
-      if (m.state !== "undone") held.push({ kind: "change", msg: m, outcome: m.state === "kept" ? "Kept" : "Done" });
-    } else if (m.state === "confirmed") {
-      const verdict = messages.find((v) => v.role === "verify" && v.cmdId != null && v.cmdId === m.cmdId);
-      if (!(verdict && verdict.result && verdict.result.ok === false)) held.push({ kind: "change", msg: m, outcome: "Done" });
-    }
+    } else if (m.state !== "undone") held.push({ kind: "change", msg: m, outcome: m.state === "kept" ? "Kept" : "Done" });
   }
   return held;
 }

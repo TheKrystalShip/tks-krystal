@@ -1,9 +1,11 @@
-// What the agent says of a session, as the chat draws it. The updates are those an agent sends, cut to what is read.
+// One session of an agent: which turn each of its messages is of, and what is kept of it. The updates are those an agent sends.
 import { Buffer } from "node:buffer";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { Session, editsOf } from "../src/lib/acpSession.js";
+import { scaffoldConversation } from "../src/chat/conversation.js";
+import { editsOf } from "../src/lib/acpRead.js";
+import { Session } from "../src/lib/acpSession.js";
 
 const text = (words) => ({ type: "text", text: words });
 const asked = (messageId, words) => ({ sessionUpdate: "user_message", messageId, content: [text(words)] });
@@ -18,32 +20,31 @@ function session(replaying) {
   const say = (...updates) => { for (const update of updates) made.update(update); };
   return { made, events, say, types: () => events.map((e) => e.type) };
 }
-// A frame as the chat reads it: a field that is undefined is one that is not there.
-const plain = (frames) => frames.map(({ seq: _, ...frame }) => Object.fromEntries(Object.entries(frame).filter(([, value]) => value !== undefined)));
-const said = (turn) => turn.frames.filter((f) => f.type.startsWith("text.")).map((f) => f.text ?? "(reset)");
+/** What was said of a turn, each by its kind. */
+const kinds = (messages) => messages.map((m) => m.method === "session/update" ? m.params.update.sessionUpdate : m.method ?? "answer");
+/** The conversation as the chat draws it, by who says what. */
+const drawn = (made) => scaffoldConversation({ entries: made.entries() }).filter((m) => m.role === "user" || m.role === "assistant").map((m) => [m.role, m.content]);
 
 test("a message opens a turn, and the agent's rest ends it", () => {
   const { made, say, types } = session();
   say(asked("m1", "hello"), running, chunk("a1", "Hi"), chunk("a1", " there"), idle("end_turn"));
-  assert.deepEqual(plain(made.turns[0].frames), [
-    { type: "turn.admitted", turnId: "m1", conversationId: "c1" },
-    { type: "text.delta", text: "Hi" }, { type: "text.delta", text: " there" },
-    { type: "turn.final", outcome: "ok", usage: null },
-  ]);
+  assert.deepEqual(made.turns[0].messages.map((m) => m.params.update), [running, chunk("a1", "Hi"), chunk("a1", " there"), idle("end_turn")]);
   assert.deepEqual(types(), ["turn.started", "turn.ended", "conversation.activity"]);
   assert.equal(made.open, null);
-});
-
-test("two messages of the agent's are two paragraphs, and one written anew takes the old one's place", () => {
-  const { made, say } = session();
-  say(asked("m1", "go"), chunk("a1", "First."), chunk("a2", "Second."), { sessionUpdate: "agent_message", messageId: "a1", content: [text("Better.")] });
-  assert.deepEqual(said(made.turns[0]), ["First.", "\n\nSecond.", "(reset)", "Better.\n\nSecond."]);
+  assert.deepEqual(drawn(made), [["user", "hello"], ["assistant", "Hi there"]]);
 });
 
 test("a message that arrives while the agent works begins the next turn", () => {
   const { made, say } = session();
   say(asked("m1", "one"), running, chunk("a1", "1"), asked("m2", "two"), chunk("a2", "2"), idle("end_turn"));
-  assert.deepEqual(made.entries().map((e) => [e.turn.prompt, e.turn.final]), [["one", "1"], ["two", "2"]]);
+  assert.deepEqual(drawn(made), [["user", "one"], ["assistant", "1"], ["user", "two"], ["assistant", "2"]]);
+});
+
+test("what is said of a turn that ended stays with that turn, ahead of its end", () => {
+  const { made, say } = session();
+  say(asked("m1", "one"), chunk("a1", "1"), call({ status: "in_progress" }), idle("end_turn"), asked("m2", "two"), call({ status: "completed" }), idle("end_turn"));
+  assert.deepEqual(kinds(made.turns[0].messages), ["agent_message_chunk", "tool_call_update", "tool_call_update", "state_update"]);
+  assert.deepEqual(kinds(made.turns[1].messages), ["state_update"]);
 });
 
 test("work nobody asked for is a turn of its own", () => {
@@ -53,43 +54,26 @@ test("work nobody asked for is a turn of its own", () => {
   assert.equal(made.entries()[0].turn.unattended, true);
 });
 
-test("each way to end is told as what it is", () => {
-  const ends = [["cancelled", "turn.error", "cancelled"], ["refusal", "turn.error", "error"], ["max_tokens", "turn.final", "capHit"], [undefined, "turn.final", "ok"]];
-  for (const [reason, type, outcome] of ends) {
-    const { made, say } = session();
+test("each way to end is said as what it is", () => {
+  for (const [reason, outcome] of [["cancelled", "cancelled"], ["refusal", "error"], ["error", "error"], ["max_tokens", "capHit"], [undefined, "ok"]]) {
+    const { say, events } = session();
     say(asked("m1", "go"), idle(reason));
-    assert.equal(made.turns[0].frames.at(-1).type, type);
-    assert.equal(made.turns[0].outcome, outcome);
+    assert.equal(events.find((e) => e.type === "turn.ended").outcome, outcome);
   }
-  const { made, say } = session();
-  say(asked("m1", "go"), idle("error", { error: { code: 1, message: "No credit." } }));
-  assert.equal(made.turns[0].frames.at(-1).message, "No credit.");
-  assert.equal(made.entries()[1].notice, "No credit.");
 });
 
-test("a call is named as it becomes whole, and shows what its terminal wrote", () => {
+test("a call that ends keeps all its terminal wrote, whole", () => {
   const { made, say } = session();
-  const bytes = Buffer.from("3 numbers.txt — ok");
+  const bytes = Buffer.from("3 numbers.txt \u2014 ok");
   say(
-    asked("m1", "count"),
-    call({ name: "Bash", title: "Terminal", kind: "execute", status: "pending", rawInput: {}, content: [{ type: "terminal", terminalId: "x" }] }),
-    call({ title: "wc -l numbers.txt", rawInput: { command: "wc -l numbers.txt" } }),
+    asked("m1", "count"), call({ name: "Bash", kind: "execute", status: "pending", content: [{ type: "terminal", terminalId: "x" }] }),
     // A character cut in two by the pieces is whole again.
     { sessionUpdate: "terminal_update", terminalId: "x", output: { data: bytes.subarray(0, 15).toString("base64") } },
     { sessionUpdate: "terminal_output_chunk", terminalId: "x", data: bytes.subarray(15).toString("base64") },
-    call({ status: "completed" }),
+    call({ status: "completed" }), idle("end_turn"),
   );
-  const [first, whole, done] = plain(made.turns[0].frames).slice(1);
-  assert.equal(first.title, "Terminal");
-  assert.deepEqual(whole, { type: "tool.started", callId: "t1", tool: "Bash", title: "wc -l numbers.txt", arguments: { command: "wc -l numbers.txt" }, class: "write", printed: true });
-  assert.equal(done.type, "tool.success");
-  assert.equal(done.text, "3 numbers.txt — ok");
-});
-
-test("a call that never said how it ended is told so when the turn ends", () => {
-  const { made, say } = session();
-  say(asked("m1", "go"), call({ title: "Look", status: "in_progress" }), idle("end_turn"));
-  assert.deepEqual(plain(made.turns[0].frames).at(-2), { type: "tool.failed", callId: "t1", tool: "tool", text: "", outcome: "It did not say how it ended." });
+  const [, answer] = scaffoldConversation({ entries: made.entries() });
+  assert.equal(answer.tools[0].summary, "3 numbers.txt \u2014 ok");
 });
 
 test("history is read without a word to the chat, and what is told after it is news", async () => {
@@ -99,24 +83,34 @@ test("history is read without a word to the chat, and what is told after it is n
   assert.deepEqual(events, []);
   say({ sessionUpdate: "replay_complete" });
   await made.replayed;
-  assert.deepEqual(made.entries().map((e) => [e.turn.prompt, e.turn.final]), [["hello", "Hi"]]);
+  assert.deepEqual(drawn(made), [["user", "hello"], ["assistant", "Hi"]]);
   say(asked("m2", "more"));
   assert.equal(events[0].type, "turn.started");
 });
 
-test("a turn is watched from its first frame, by whoever comes when", async () => {
+test("a turn is watched from its first message, by whoever comes when", async () => {
   const { made, say } = session();
   const waiting = made.turnOf("m1");
   say(asked("m1", "go"), chunk("a1", "One"));
   const turn = await waiting;
   const seen = [];
-  const watched = turn.watch((f) => seen.push(f.type));
-  const later = [];
-  const rest = turn.watch((f) => later.push(f.type), { after: 2 });
+  const watched = turn.watch((m) => seen.push(m));
   say(idle("end_turn"));
-  await Promise.all([watched, rest]);
-  assert.deepEqual(seen, ["turn.admitted", "text.delta", "turn.final"]);
-  assert.deepEqual(later, ["turn.final"]);
+  assert.equal((await watched).stopReason, "end_turn");
+  assert.deepEqual(kinds(seen), ["agent_message_chunk", "state_update"]);
+  const later = [];
+  await turn.watch((m) => later.push(m));
+  assert.deepEqual(later, seen);
+});
+
+test("the end of a stopped turn is told by the promise alone", async () => {
+  const { made, say } = session();
+  say(asked("m1", "go"));
+  const seen = [];
+  const watched = made.turns[0].watch((m) => seen.push(m));
+  say(idle("cancelled"));
+  assert.equal((await watched).stopReason, "cancelled");
+  assert.deepEqual(seen, []);
 });
 
 test("letting go of a turn stops watching it and nothing else", async () => {
@@ -138,30 +132,27 @@ test("a message the agent never took is told after the turn it waited for", asyn
   say(idle("cancelled"));
   await made.turns[1].watch(() => {});
   await made.turns[2].watch(() => {});
-  assert.deepEqual(made.entries().filter((e) => e.turn).map((e) => [e.turn.prompt, e.turn.outcome]), [["go", "cancelled"], ["and then", "error"], ["and last", "error"]]);
-  assert.deepEqual(made.entries().filter((e) => e.notice).map((e) => e.notice), ["Stopped first.", "Stopped too."]);
+  const messages = scaffoldConversation({ entries: made.entries() });
+  assert.deepEqual(messages.filter((m) => m.role === "user").map((m) => m.content), ["go", "and then", "and last"]);
+  assert.deepEqual(messages.filter((m) => m.error).map((m) => m.errorText), ["Stopped first.", "Stopped too."]);
 });
 
 const OPTIONS = [{ optionId: "yes", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }];
-const PATCH = "diff --git a/n.txt b/n.txt\n--- a/n.txt\n+++ b/n.txt\n@@ -4,2 +4,3 @@\n one\n-two\n+2\n+three\n";
 
-test("an ask shows what it would change, and takes the option its kind names", async () => {
+test("an ask takes the option its kind names, and is kept with its answer", async () => {
   const { made, say, events } = session();
   say(asked("m1", "go"));
-  const answer = made.ask({
-    title: "Edit n.txt", options: OPTIONS,
-    subject: { type: "tool_call", toolCall: { toolCallId: "t1", kind: "edit", content: [{ type: "diff", changes: [], patch: { format: "git_patch", text: PATCH } }] } },
-  }, new AbortController().signal);
+  const answer = made.ask({ title: "Edit n.txt", options: OPTIONS, subject: { type: "tool_call", toolCall: { toolCallId: "t1", kind: "edit" } } }, new AbortController().signal);
   const { request } = events.at(-1);
-  assert.deepEqual(request.edits, [{ path: "n.txt", before: "one\ntwo\n", after: "one\n2\nthree\n", startLine: 4 }]);
   assert.deepEqual(request.always, []);
   // What was not offered is never taken for something else.
   assert.throws(() => made.reply(request.requestId, "always"), /does not offer/);
   made.reply(request.requestId, "once");
   assert.equal(await answer, "yes");
-  say(idle("end_turn"));
-  assert.equal(made.entries()[0].turn.tools[0].permission.reply, "once");
+  assert.deepEqual(made.turns[0].messages.at(-1), { id: request.requestId, result: { outcome: { outcome: "selected", optionId: "yes" } } });
   assert.throws(() => made.reply(request.requestId, "once"), { envCode: "permission-unknown" });
+  say(idle("end_turn"));
+  assert.equal(scaffoldConversation({ entries: made.entries() }).find((m) => m.role === "ask").state, "once");
 });
 
 test("an ask that is withdrawn is answered elsewhere", async () => {
@@ -172,6 +163,7 @@ test("an ask that is withdrawn is answered elsewhere", async () => {
   over.abort();
   assert.equal(await answer, null);
   assert.equal(events.at(-1).reply, "elsewhere");
+  assert.equal(made.turns[0].messages.at(-1).method, "$/cancel_request");
 });
 
 test("a new file's patch and a patch of two files keep their paths", () => {

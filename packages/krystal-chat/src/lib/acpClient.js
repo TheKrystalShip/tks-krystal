@@ -113,7 +113,7 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
       connection = null;
       const were = sessions;
       sessions = new Map();
-      for (const session of were.values()) session.finish("error", { message: "The agent stopped." });
+      for (const session of were.values()) session.finish({ stopReason: "error", error: { message: "The agent stopped." } });
       tell({ type: "closed" });
     };
     const made = link.agent.request(acp.methods.agent.initialize, {
@@ -237,12 +237,12 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
 
   // `signal` lets go of the turn and stops nothing: Stop is `stopTurn`.
   /** @type {(request: import("../chat/types.js").TurnRequest, opts?: any) => Promise<void>} */
-  const turn = async ({ conversationId, prompt = "", attachments }, { onEvent = () => {}, signal } = {}) => {
+  const turn = async ({ conversationId, prompt = "", attachments }, { onTaken = () => {}, onMessage = () => {}, signal } = {}) => {
     const session = await open(conversationId) ?? await begin(conversationId);
     const parts = await partsOf(prompt, attachments);
     if (session.open || session.sending) {
       hold(session, prompt, parts);
-      onEvent({ type: "input.held" });
+      onTaken({ turnId: null });
       return;
     }
     session.sending = true;
@@ -253,8 +253,9 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
     } finally {
       session.sending = false;
     }
-    await asked.watch((frame) => { if (frame.code !== "cancelled") onEvent(frame); }, { signal });
-    if (asked.outcome === "cancelled") throw new DOMException("Stopped.", "AbortError");
+    onTaken({ turnId: asked.turnId });
+    const end = await asked.watch(onMessage, { signal });
+    if (end.stopReason === "cancelled") throw new DOMException("Stopped.", "AbortError");
   };
 
   const turns = () => everySession().flatMap((session) => (session.open && !session.replaying ? [{ session, turn: session.open }] : []));
@@ -385,10 +386,10 @@ export function createAcpClient({ folder, openStream, name: agentName = "the age
     turns: async () => turns().map(({ session, turn: { turnId, prompt, startedAt, unattended } }) => (
       { turnId, conversationId: session.conversationId, prompt, startedAt, state: "running", ...(unattended ? { unattended } : {}) })),
     /** @type {(turnId: string, opts?: any) => Promise<void>} */
-    follow: async (turnId, { onEvent = () => {}, signal, after } = {}) => {
+    follow: async (turnId, { onMessage = () => {}, signal } = {}) => {
       const found = everySession().flatMap((s) => s.turns).find((t) => t.turnId === turnId);
       if (!found) throw failure("That work is not known any more.");
-      await found.watch((frame) => { if (frame.code !== "cancelled") onEvent(frame); }, { signal, after });
+      await found.watch(onMessage, { signal });
     },
     stopTurn: async (turnId) => {
       const found = turns().find(({ turn: t }) => t.turnId === turnId);

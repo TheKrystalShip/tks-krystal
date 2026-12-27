@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
 import { ChatChangesDock } from "../src/chat/ChatChanges.jsx";
-import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { scaffoldHistory } from "../src/chat/conversation.js";
 import { currentTodos, todoOutcome, todosOf } from "../src/chat/todos.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
 
 const A = "Investigate why romestead hit an unhandled exception at startup";
 const B = "Check if Ketchup's abnormal exit is a crash";
@@ -13,16 +15,16 @@ const list = (...pairs) => pairs.map(([content, status]) => ({ content, status }
 const working = list([A, "completed"], [B, "in_progress"], [C, "pending"], [D, "cancelled"]);
 const settled = list([A, "completed"], [B, "completed"], [C, "completed"], [D, "cancelled"]);
 
+const says = assistantSays("t1");
 const write = (id, todos, outcome) => [
-  { type: "tool.started", callId: id, tool: "todowrite", title: "Update the todo list" },
-  { type: "tool.success", callId: id, tool: "todowrite", text: "Todos updated", outcome, card: { todos } },
+  says.called(id, "todowrite", { title: "Update the todo list" }), says.did(id, "todowrite", "Todos updated", { outcome, card: { todos } }),
 ];
-const run = (frames, from = [{ role: "user", content: "check my servers" }, { role: "assistant", content: "" }]) =>
-  frames.reduce((m, f) => reduceTurnFrame(m, f), from);
+/** The list as an agent tells it beside its calls. */
+const plan = (todos) => ({ method: "session/update", params: { update: { sessionUpdate: "plan_update", plan: { type: "items", planId: "p", entries: todos } } } });
 
-describe("the todo list, read from the wire", () => {
+describe("the todo list, read from what is told", () => {
   it("is the newest todowrite result of the conversation", () => {
-    const messages = run([
+    const messages = play([
       ...write(1, list([A, "in_progress"], [B, "pending"]), "0 of 2 done"),
       ...write(2, working, "1 of 4 done"),
     ]);
@@ -30,24 +32,21 @@ describe("the todo list, read from the wire", () => {
   });
 
   it("is gone once the newest call cleared it, and absent when there never was one", () => {
-    const base = run([...write(1, working, "1 of 4 done"), ...write(2, [], "cleared")]);
+    const base = play([...write(1, working, "1 of 4 done"), ...write(2, [], "cleared")]);
     expect(currentTodos(base)).toBeNull();
-    expect(currentTodos(run([]))).toBeNull();
+    expect(currentTodos(play([]))).toBeNull();
   });
 
   it("is what the agent told beside its calls, live and stored, and gone when that is empty", () => {
-    const told = run([{ type: "plan.updated", todos: working }, { type: "text.delta", text: "Done." }]);
+    const told = play([plan(working), says.wrote("Done.")]);
     expect(currentTodos(told)).toEqual(working);
-    expect(currentTodos(scaffoldHistory([{ kind: "turn", turn: { prompt: "go", final: "Done.", tools: [], todos: working } }]))).toEqual(working);
-    expect(currentTodos(run([{ type: "plan.updated", todos: [] }], [...told, { role: "user", content: "more" }, { role: "assistant", content: "" }]))).toBeNull();
+    expect(currentTodos(scaffoldHistory([{ kind: "turn", turn: { prompt: "go", messages: [plan(working), says.ended()] } }]))).toEqual(working);
+    expect(currentTodos(play([plan([])], [...told, { role: "user", content: "more" }, { role: "assistant", content: "" }]))).toBeNull();
   });
 
   it("skips a call that failed and reads a status it does not know as pending", () => {
-    const failed = [
-      { type: "tool.started", callId: 3, tool: "todowrite" },
-      { type: "tool.failed", callId: 3, tool: "todowrite", text: "bad" },
-    ];
-    const messages = run([...write(1, working, "1 of 4 done"), ...failed]);
+    const failed = [says.called(3, "todowrite"), says.failed(3, "todowrite", "bad")];
+    const messages = play([...write(1, working, "1 of 4 done"), ...failed]);
     expect(currentTodos(messages)).toEqual(working);
     expect(todosOf({ todos: [{ content: "x", status: "later" }, { nope: 1 }] })).toEqual([{ content: "x", status: "pending" }]);
     expect(todosOf({ summary: "no list" })).toBeNull();
@@ -67,7 +66,7 @@ describe("the todo list, read from the wire", () => {
   it("is never offered to the product as a card", () => {
     let offered = 0;
     const profile = { adaptCard: () => { offered++; return { kind: "x" }; } };
-    const out = write(1, working, "1 of 4 done").reduce((m, f) => reduceTurnFrame(m, f, profile), [{ role: "assistant", content: "" }]);
+    const out = play(write(1, working, "1 of 4 done"), [{ role: "assistant", content: "" }], profile);
     expect(offered).toBe(0);
     expect(out[0].pendingCards).toBeUndefined();
   });

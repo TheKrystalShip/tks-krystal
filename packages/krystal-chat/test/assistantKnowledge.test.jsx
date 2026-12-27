@@ -289,7 +289,7 @@ describe("the menu's Knowledge", () => {
     for (const call of without) delete impl[call];
     return new Proxy(impl, {
       get: (target, prop) => (prop in target ? target[prop]
-        : prop === "declines" || prop === "then" || without.includes(prop) ? undefined : () => new Promise(() => {})),
+        : prop === "then" || without.includes(prop) ? undefined : () => new Promise(() => {})),
     });
   }
   const renderChat = (client, extra = {}) => render(

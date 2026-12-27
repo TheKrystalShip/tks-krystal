@@ -8,7 +8,7 @@ const HOST = { id: "a", name: "Assistant" };
 function client(health = { status: "ok", registered: true }) {
   const impl = { health: vi.fn(() => Promise.resolve(health)) };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 
@@ -111,7 +111,7 @@ describe("the lines about the connection", () => {
     keep("alice", "hello");
     const health = vi.fn(() => Promise.resolve({ status: "ok", registered: true }));
     const c = new Proxy({ health }, {
-      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+      get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
     });
     render(chat("alice", c));
     await waitFor(() => expect(health).toHaveBeenCalled());

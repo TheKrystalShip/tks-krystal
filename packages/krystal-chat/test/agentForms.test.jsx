@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChatForm } from "../src/chat/ChatForm.jsx";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { reduceTurnFrame, settleForm } from "../src/chat/conversation.js";
+import { settleForm } from "../src/chat/entries.js";
 import { answerWords, contentOf, isReady, problemOf, siteOf, startValues } from "../src/chat/forms.js";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -49,17 +49,6 @@ describe("what a form holds", () => {
 });
 
 describe("a form in the transcript", () => {
-  const live = [{ role: "user", content: "deploy" }, { role: "assistant", content: "", live: true }];
-
-  it("stands ahead of the answer being written, once, and is moved on by its reply", () => {
-    const asked = { type: "form.asked", request: { requestId: "f1", message: "Set up the staging deploy", fields: FIELDS } };
-    const once = reduceTurnFrame(live, asked);
-    expect(once.map((m) => m.role)).toEqual(["user", "form", "assistant"]);
-    expect(reduceTurnFrame(once, asked)).toHaveLength(3);
-    const done = reduceTurnFrame(once, { type: "form.replied", requestId: "f1", action: "accept", content: { name: "staging" } });
-    expect(done[1]).toMatchObject({ state: "accept", given: { name: "staging" } });
-    expect(reduceTurnFrame(once, { type: "form.replied", requestId: "f1", action: "cancel" })[1].state).toBe("ended");
-  });
 
   it("goes from opened to done for a page", () => {
     const opened = settleForm([PAGE], "p1", "opened");

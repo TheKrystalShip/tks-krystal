@@ -1,5 +1,5 @@
 import React from "react";
-import { ChatActivity, ChatChange, ChatChangesDock, ChatCommand, ChatThread } from "@thekrystalship/krystal-chat";
+import { ChatActivity, ChatChange, ChatChangesDock, ChatThread } from "@thekrystalship/krystal-chat";
 import { Section, Sub } from "../kit.jsx";
 
 // A server.properties long enough that its unchanged runs fold.
@@ -80,8 +80,6 @@ const STATE_TURN = (() => {
   };
 })();
 
-const RESTART = { role: "command", kind: "proposal", state: "proposed", verb: "restart", target: "Survival", summary: "Restarts the server so the new limit and difficulty apply. The 3 players online are disconnected." };
-
 /** A chat's frame at a given height: the answer, its calls carrying their changes, over the composer with the dock on it. */
 function ChangesFrame({ height, startOpen, at }) {
   const [changes, setChanges] = React.useState([PLAYERS, DIFFICULTY, FILE].map(onRow));
@@ -90,20 +88,16 @@ function ChangesFrame({ height, startOpen, at }) {
   const decide = (msg, state) => { setChanges((ms) => ms.map((m) => (m.cmdId === msg.cmdId ? { ...m, state, at: Date.now() } : m))); return state; };
   const messages = [
     { role: "user", content: "raise survival to 20 players and make it normal difficulty" },
-    { role: "assistant", content: "I raised the player limit to 20 and set the difficulty to normal. Both apply when Survival restarts; it has 3 players on it now, so the restart waits for you.",
+    { role: "assistant", content: "I raised the player limit to 20 and set the difficulty to normal. Both apply when Survival restarts; it has 3 players on it now, so restart it when they are done.",
       startedAt: 0, endedAt: 14_000, tools: changes.map(callOf) },
     ...changes,
-    RESTART,
   ];
   const items = changes.map((m) => ({ msg: m, title: m.summary, marks: marksOf(m) }));
   return (
     <div className="k-chat-main" style={{ height, maxWidth: 760 }}>
       <div className="k-chat-scroll">
         <ChatThread messages={messages} assistantName="KGSM"
-          onOpenChange={(msg) => { setFocus(msg.cmdId); setOpen(true); }}
-          renderCommand={(m, k) => (
-            <ChatCommand key={k} msg={m} onRun={() => {}} onDecline={() => {}} meta={{ label: "Restart", icon: "rotate-cw" }} title="Restart Survival" />
-          )} />
+          onOpenChange={(msg) => { setFocus(msg.cmdId); setOpen(true); }} />
       </div>
       <div className="k-chat-composer">
         <ChatChangesDock changes={items} open={open} onOpenChange={setOpen} at={focus}

@@ -1,13 +1,7 @@
 // Chat message sub-components — leaf renderers with narrow prop interfaces.
 // No parent state awareness, no conversation coupling.
 
-import React from "react";
-import { Button, IconButton } from "@thekrystalship/krystal";
-import { Icon } from "@thekrystalship/krystal";
-import { Spinner } from "@thekrystalship/krystal";
-import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
-import { diffHunks, diffLines } from "./diffLines.js";
-import { ChatDiff } from "./ChatDiff.jsx";
+import { Button, Icon } from "@thekrystalship/krystal";
 
 // ---------- time ----------
 // An entry's moment is `ts` (epoch ms) or `at` (epoch ms or an ISO string, as a stored entry carries
@@ -51,15 +45,6 @@ function dayLabel(t, now = Date.now()) {
     : { month: "long", day: "numeric", year: "numeric" });
 }
 
-// ---------- the action card ----------
-// One card per proposed action, changing in place as it goes: proposed, armed for the second press,
-// running while the assistant performs and watches it, then what it came to. The outcome is drawn
-// where the question was asked, so scrolling back finds both together.
-
-// A verdict line's `status` as the row's mark.
-/** @type {Record<string, "ok" | "warn" | "danger">} */
-const LINE_VERDICT = { pass: "ok", ok: "ok", success: "ok", warn: "warn", fail: "danger", danger: "danger" };
-
 // A sentence used as a title loses its full stop; an ellipsis stays.
 function asTitle(text) {
   return typeof text === "string" && /[^.]\.$/.test(text) ? text.slice(0, -1) : text;
@@ -68,210 +53,6 @@ function asTitle(text) {
 function baseName(path) {
   const s = String(path || "");
   return s.slice(s.lastIndexOf("/") + 1) || s;
-}
-
-// What a confirmed action came to, as the card's state. A pending outcome shows the assistant's
-// latest progress step, so a multi-minute action reads as advancing rather than as a spinner that
-// might have died. `result` is the product's verdict, `{ ok, headline, lines, tone? }`: ok is
-// verified; otherwise `tone` says warn (it ran, the end state was not seen) or danger (it did not
-// run), and without one a warn line marks it as the former.
-/**
- * What a confirmed action came to, as the card's state.
- * @param {object} props
- * @param {import("./types.js").Message} props.msg The `verify` message holding the outcome of a confirmed action.
- * @param {import("react").ReactNode} [props.title] names the action; defaults to its label and target
- */
-function ChatVerify({ msg, title }) {
-  const action = msg.action || /** @type {{ label?: string, serverName?: string }} */ ({});
-  const running = title || [action.label, action.serverName].filter(Boolean).join(" ");
-  if (msg.state === "pending") {
-    return (
-      <ChatCard className="k-chat-actcard" tone="accent" icon={<Spinner size={14} />}
-        title={running} sub={msg.progress || "Waiting for the result"} subMono={false} />
-    );
-  }
-  const r = msg.result || { ok: true, headline: "Done.", lines: [] };
-  const lines = r.lines || [];
-  const tone = r.ok ? "ok"
-    : (r.tone === "warn" || r.tone === "danger") ? r.tone
-      : lines.some(l => LINE_VERDICT[l.status] === "warn") ? "warn" : "danger";
-  const at = clockOf(entryTime(msg) ?? (r.at != null ? entryTime({ at: r.at }) : null));
-  const sub = "You confirmed" + (at ? " · " + (tone === "ok" ? "verified " : tone === "warn" ? "checked " : "") + at : "");
-  return (
-    <ChatCard className="k-chat-actcard" tone={tone}
-      icon={tone === "ok" ? "circle-check" : tone === "warn" ? "alert-triangle" : "circle-x"}
-      title={asTitle(r.headline)} sub={sub} subMono={false}>
-      {lines.length > 0 && (
-        <ChatCardRows>
-          {lines.map((l, i) => (
-            <ChatCardRow key={i} label={l.label} value={l.detail} verdict={LINE_VERDICT[l.status]} />
-          ))}
-        </ChatCardRows>
-      )}
-    </ChatCard>
-  );
-}
-
-// The file a write_file proposal would save: a line diff against the file as it stands when the
-// assistant sent `currentContent`, else the proposed content whole.
-// Why there is no "before" to compare with, by the proposal's `currentOmitted`.
-const OMITTED = {
-  too_large: "Too large to compare",
-  binary: "Not a text file",
-  unavailable: "Couldn’t read what the file holds now",
-};
-
-// The proposal's change. With the file's current text it is a line diff; a file that does not exist
-// yet (`currentContent` null, nothing omitted) is every line added; a "before" the assistant held back
-// says why, over the proposed text.
-/**
- * A proposal's file change: a line diff, or every line added for a file that does not exist yet.
- * @param {object} props
- * @param {import("./types.js").FileChange} props.file The file change to draw: its path, proposed content and, when held, the current content.
- */
-function ChatFileChange({ file }) {
-  const omitted = file.currentOmitted ? (OMITTED[file.currentOmitted] || OMITTED.unavailable) : null;
-  const before = typeof file.currentContent === "string" ? file.currentContent
-    : file.currentContent === null && !omitted ? "" : null;
-  const rows = React.useMemo(
-    () => (before != null ? diffHunks(diffLines(before, file.proposedContent || "")) : null),
-    [before, file.proposedContent]);
-  if (!rows) {
-    return (
-      <>
-        {omitted && <div className="k-chat-diff__line k-chat-diff__line--skip">{omitted}</div>}
-        <pre className="k-chat-actcard__file">{file.proposedContent}</pre>
-      </>
-    );
-  }
-  return <ChatDiff rows={rows} label={"Changes to " + baseName(file.path)} />;
-}
-
-// A proposed action, waiting on the person. `meta` is what the product calls the action —
-// `{ label, icon, tone }` — and `target` what it acts on; `runnable` is false for an action this
-// surface cannot redeem, which renders with `unavailable` as its reason and its button disabled.
-// Running it is two presses of Confirm, the second on the armed button, and `onRun(msg)` is called on
-// that second press; Cancel stands where Decline was while it is armed. The buttons are icons on the
-// head's right, each named by its label.
-// `verify` (or `msg.verify`, as the thread folds it in) is the outcome entry the confirmation
-// produced; with it the card shows that outcome instead of the question.
-// `title` is what the card calls the action when the verb's button label does not read as one ahead
-// of its target ("Notify me" is a button; "Get notified about Dune" is a title); without it the title
-// is the label followed by the target.
-// Whether a proposal's window has closed. The window ends at `expiresAt`, so a card left open past it
-// changes where it stands without anything arriving.
-/**
- * @param {string | null | undefined} expiresAt
- * @returns {boolean}
- */
-function useLapsed(expiresAt) {
-  const end = expiresAt ? Date.parse(expiresAt) : NaN;
-  const [lapsed, setLapsed] = React.useState(Number.isFinite(end) && end <= Date.now());
-  React.useEffect(() => {
-    if (!Number.isFinite(end)) { setLapsed(false); return undefined; }
-    const wait = end - Date.now();
-    if (wait <= 0) { setLapsed(true); return undefined; }
-    setLapsed(false);
-    // A timer past 24 days overflows; the card is re-examined at the next render long before.
-    const t = setTimeout(() => setLapsed(true), Math.min(wait, 2 ** 31 - 1));
-    return () => clearTimeout(t);
-  }, [end]);
-  return lapsed;
-}
-
-/**
- * A proposed action's card, through its states: offered, armed, confirmed, declined, expired, and its outcome.
- * @param {object} props
- * @param {import("./types.js").Message} props.msg The `command` message holding the proposed action.
- * @param {(msg: import("./types.js").Message) => void} props.onRun Called with the message when the person confirms the action.
- * @param {(msg: import("./types.js").Message) => void} [props.onDecline] absent: no Decline button
- * @param {import("./types.js").ProposalView['meta']} props.meta The action's label, icon and tone, from the profile's `proposal`.
- * @param {string} [props.target] What the action is aimed at, named after the label in the title.
- * @param {string} [props.title] names the action when label and target do not read
- * @param {boolean} [props.runnable] False draws a disabled button instead of the confirm flow.
- * @param {string} [props.unavailable] why it cannot run here
- * @param {import("./types.js").Message} [props.verify] The outcome message; when present the card draws it instead of the proposal.
- * @param {import("react").ReactNode} [props.body] What the action does, drawn in the card in place of the summary line.
- * @param {string | null} [props.sub] The line under the title in place of the summary; null draws none.
- * @param {string} [props.declineLabel] The Decline button's words.
- */
-function ChatCommand({
-  msg, onRun, onDecline, meta, target, title: named, runnable = true, unavailable = "Not available here yet", verify,
-  body: given, sub: subGiven, declineLabel = "Decline",
-}) {
-  const [armed, setArmed] = React.useState(false);
-  const cancelRef = React.useRef(null);
-  React.useEffect(() => {
-    if (armed && cancelRef.current) cancelRef.current.focus({ preventScroll: true });
-  }, [armed]);
-  const lapsed = useLapsed(msg.state === "proposed" ? msg.expiresAt : null);
-
-  const outcome = verify || msg.verify;
-  const file = msg.file;
-  const creates = !!file && file.currentContent === null && !file.currentOmitted;
-  const title = file ? (creates ? "Create " : "Edit ") + baseName(file.path)
-    : named || (meta.label + " " + (target || "")).trim();
-  const word = file ? "save" : meta.label.toLowerCase();
-
-  if (outcome) return <ChatVerify msg={outcome} title={title} />;
-
-  if (msg.state === "confirmed") {
-    return <ChatCard className="k-chat-actcard" icon="check" title={title} sub="You confirmed" subMono={false} />;
-  }
-  if (msg.state === "declined") {
-    return <ChatCard className="k-chat-actcard" tone="muted" icon="x" title={title} sub="Declined" subMono={false} />;
-  }
-  if (msg.state === "expired" || lapsed) {
-    return <ChatCard className="k-chat-actcard" tone="muted" icon="clock" title={title} sub="Expired" subMono={false} />;
-  }
-
-  const body = file ? <ChatFileChange file={file} /> : given;
-  const sub = file ? file.path : null;
-  const line = subGiven !== undefined ? subGiven : given != null ? null : msg.summary || msg.reason;
-
-  // A danger action's Confirm keeps the danger tint; any other takes the success one.
-  const tone = meta.tone === "danger" ? "danger" : "success";
-
-  if (!runnable) {
-    return (
-      <ChatCard className="k-chat-actcard" icon={file ? "file-pen" : meta.icon} title={title}
-        sub={file ? sub : unavailable} subMono={!!file}
-        action={<IconButton icon="check" label="Confirm" title={unavailable} variant="ghost" size="lg" disabled />}>
-        {body}
-      </ChatCard>
-    );
-  }
-
-  if (armed) {
-    // A confirm question that only restates the verb says nothing the title does not.
-    const question = msg.confirm && msg.confirm !== title + "?" && msg.confirm !== meta.label + "?" ? msg.confirm : null;
-    return (
-      <ChatCard className="k-chat-actcard" tone="warn" icon={file ? "file-pen" : meta.icon}
-        title={title + "?"} sub={question} subMono={false}
-        action={(
-          <div className="k-chat-actcard__btns">
-            <IconButton icon="check" label={"Confirm " + word} variant="ghost" size="lg" tone={tone} armed
-              onClick={() => { setArmed(false); onRun(msg); }} />
-            <IconButton ref={cancelRef} icon="x" label="Cancel" variant="ghost" size="lg" onClick={() => setArmed(false)} />
-          </div>
-        )}>
-        {body}
-      </ChatCard>
-    );
-  }
-
-  return (
-    <ChatCard className="k-chat-actcard" tone={msg.error ? "warn" : "accent"} icon={file ? "file-pen" : meta.icon} title={title}
-      sub={file ? sub : msg.error || line} subMono={!!file}
-      action={(
-        <div className="k-chat-actcard__btns">
-          <IconButton icon="check" label="Confirm" variant="ghost" size="lg" tone={tone} onClick={() => setArmed(true)} />
-          {onDecline && <IconButton icon="x" label={declineLabel} variant="ghost" size="lg" tone="danger" onClick={() => onDecline(msg)} />}
-        </div>
-      )}>
-      {body}
-    </ChatCard>
-  );
 }
 
 // ---------- events ----------
@@ -387,5 +168,5 @@ function ChatEvent({ msg }) {
 
 export {
   baseName, asTitle, clockOf,
-  ChatCommand, ChatVerify, ChatEvent, ChatEventRow, ChatMemoryNote, ChatDaySeparator, ChatFileChange, entryTime, dayKeyOf,
+  ChatEvent, ChatEventRow, ChatMemoryNote, ChatDaySeparator, entryTime, dayKeyOf,
 };

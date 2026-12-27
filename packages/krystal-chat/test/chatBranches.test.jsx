@@ -6,28 +6,28 @@ import {
 } from "@thekrystalship/krystal-chat";
 import { ChatHistory } from "../src/chat/ChatHistory.jsx";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
 
 const EDIT = { path: "saves/server.properties", before: "a=1\n", after: "a=2\n" };
 
-/** A change, edit or proposal entry as the transcript holds it. */
+/** A change or an edit as the transcript holds it. */
 const command = (cmdId, fields = {}) => ({
-  role: "command", kind: "proposal", cmdId, token: "h-" + cmdId, verb: "set", summary: "Do " + cmdId, state: "proposed", ...fields,
+  role: "command", kind: "change", cmdId, token: "h-" + cmdId, verb: "set", summary: "Do " + cmdId, state: "proposed", ...fields,
 });
 
 describe("holdsAfter", () => {
   const user = { role: "user", content: "hello" };
   const answer = { role: "assistant", content: "hi", turnId: 5 };
 
-  it("lists a change not undone, a kept edit and a confirmed proposal, each with how it stands", () => {
+  it("lists a change not undone and a kept edit, each with how it stands", () => {
     const messages = [
       user, answer,
       command("c1", { kind: "change", edits: [EDIT], state: "proposed" }),
       command("c2", { kind: "change", edits: [EDIT], state: "kept" }),
       command("e1", { kind: "edit", edits: [EDIT], state: "kept" }),
-      command("p1", { kind: "proposal", state: "confirmed" }),
     ];
     expect(holdsAfter(messages, 0).map((h) => [h.msg.cmdId, h.outcome])).toEqual([
-      ["c1", "Done"], ["c2", "Kept"], ["e1", "Kept"], ["p1", "Done"],
+      ["c1", "Done"], ["c2", "Kept"], ["e1", "Kept"],
     ]);
   });
 
@@ -38,11 +38,6 @@ describe("holdsAfter", () => {
       command("e1", { kind: "edit", edits: [EDIT], state: "proposed" }),
       command("e2", { kind: "edit", edits: [EDIT], state: "undone" }),
       command("e3", { kind: "edit", edits: [EDIT], state: "failed" }),
-      command("p1", { kind: "proposal", state: "declined" }),
-      command("p2", { kind: "proposal", state: "expired" }),
-      command("p3", { kind: "proposal", state: "proposed" }),
-      command("p4", { kind: "proposal", state: "confirmed" }),
-      { role: "verify", cmdId: "p4", state: "done", result: { ok: false, headline: "Failed", lines: [] } },
     ];
     expect(holdsAfter(messages, 0)).toEqual([]);
   });
@@ -459,7 +454,7 @@ const ORIGINAL = {
     turn(12, "ok keep it, and start it", "DeepCave is starting", { tools: [
       { tool: "edit_setting", confirmation: { handle: "h-kept", verb: "set", kind: "edit", edits: [EDIT], summary: "Set executable_arguments of DeepCave", resolution: { status: "kept" } } },
       { tool: "edit_setting", confirmation: { handle: "h-open", verb: "set", kind: "edit", edits: [EDIT], summary: "Set world name" } },
-      { tool: "start", confirmation: { handle: "h-ran", verb: "start", summary: "Started DeepCave", resolution: { status: "confirmed" } } },
+      { tool: "start", confirmation: { handle: "h-ran", verb: "start", kind: "change", edits: [], summary: "Started DeepCave" } },
     ] }),
   ],
   branches: [],
@@ -480,14 +475,14 @@ function actingClient({ detail = ORIGINAL, turns = [] } = {}) {
       id: "br", title: "my first question", createdAt: "2026-10-30T12:00:00Z", lastActivityAt: "2026-10-30T12:00:00Z", turnCount: 0, think: false,
       branchedFrom: { conversationId: "orig", title: "my first question", throughRecordId: 11 },
     })),
-    turn: vi.fn(async (_body, { onEvent }) => { onEvent({ type: "turn.final", text: "sent", recordId: 31 }); }),
+    turn: vi.fn(async (_body, { onMessage }) => { onMessage(assistantSays("t1").wrote("sent")); onMessage(assistantSays("t1").ended({ recordId: 31 })); }),
     stopTurn: vi.fn(() => Promise.resolve(null)),
     turns: vi.fn(() => Promise.resolve(turns)),
     follow: vi.fn(() => new Promise(() => {})),
     commands: vi.fn(() => Promise.resolve([])),
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
 }
 

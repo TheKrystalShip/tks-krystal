@@ -17,7 +17,7 @@ function client(extra = {}) {
     ...extra,
   };
   return new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : NEVER),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : NEVER),
   });
 }
 

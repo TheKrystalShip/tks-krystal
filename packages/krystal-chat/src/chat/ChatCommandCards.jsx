@@ -8,7 +8,7 @@
 import { Button } from "@thekrystalship/krystal";
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
 import { usageOf } from "./chatCommands.js";
-import { toolLabel } from "./conversation.js";
+import { toolLabel } from "./entries.js";
 
 // Split into what reads and what changes something. It is the question someone opens a command
 // list with. `onUseCommand(name)` puts the command in the composer; without it a row has no Use.

@@ -1,6 +1,6 @@
 /* ============================================================================
    chat-actions.css — what the conversation records besides its turns: the
-   action card a proposal changes into as it runs, the one-line event rows and
+   card of an ask or a form, the one-line event rows and
    day separators, the /help and /tools cards, the line diff (numbered for a
    change), a change's row in the answer, and the label · value · verdict row
    every card body is written in.
@@ -99,18 +99,6 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-}
-
-/* The content a write_file proposal saves, when there is no current file to compare it with. */
-.k-chat-actcard__file {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-  padding: 8px 12px;
-  background: var(--surface-0);
-  color: var(--fg-2);
-  font: 12px/1.7 var(--font-mono);
-  white-space: pre;
 }
 
 /* ---------- an ask ---------- */

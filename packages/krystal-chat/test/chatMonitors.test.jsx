@@ -3,8 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatMonitorCard } from "../src/chat/ChatMonitors.jsx";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
 import { monitorEnd, monitorLine, monitorNotes, monitorProgress, watchWords } from "../src/chat/monitors.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -44,7 +48,7 @@ function client(extra = {}) {
     ...extra,
   };
   const proxy = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
 }
@@ -121,14 +125,12 @@ describe("work the assistant follows, among what it watches", () => {
 
 describe("a monitor in the conversation", () => {
   it("draws the monitor a monitor call made as a card under the answer, and none for a stop", () => {
-    const msgs = [{ role: "user", content: "tell me when it is up" }, { role: "assistant", content: "", live: true }];
-    const out = [
-      { type: "tool.started", callId: "k1", tool: "monitor", title: "Monitor" },
-      { type: "tool.success", callId: "k1", tool: "monitor", text: "Watching", card: READY },
-      { type: "tool.started", callId: "k2", tool: "monitor", title: "Monitor" },
-      { type: "tool.success", callId: "k2", tool: "monitor", text: "Stopped", card: { ...UPDATE, endedAt: "2026-12-13T20:04:00Z", endedBecause: "stopped by the assistant" } },
-      { type: "turn.final", text: "Ketchup is starting.", outcome: "ok" },
-    ].reduce((m, f) => reduceTurnFrame(m, f, { adaptCard: () => ({ product: true }) }), msgs).map((m) => ({ ...m, live: false }));
+    const out = play([
+      says.called("k1", "monitor", { title: "Monitor" }), says.did("k1", "monitor", "Watching", { card: READY }),
+      says.called("k2", "monitor", { title: "Monitor" }),
+      says.did("k2", "monitor", "Stopped", { card: { ...UPDATE, endedAt: "2026-12-13T20:04:00Z", endedBecause: "stopped by the assistant" } }),
+      says.wrote("Ketchup is starting."), says.ended(),
+    ], undefined, { adaptCard: () => ({ product: true }) });
     expect(out[1].monitors).toEqual([READY]);
     expect(out[1].cards).toBeUndefined();
 

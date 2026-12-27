@@ -21,12 +21,16 @@ import { useAssistantStanding } from "../lib/assistantHealth.js";
 import {
   NEW_CHAT_TITLE, conversationTitle,
   conversationsKey, loadConversations, saveConversations, removeStrays,
-  uid, reduceTurnFrame, promotePendingCards, isProductResult,
   scaffoldHistory, scaffoldConversation,
   latestUsage, mergeServerConversations, adoptServerConversation,
-  settleProposal, settleAsk, settleForm, answersText, groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote, markRun, markSilent, markHeld,
+  groupConversations, branchIndent, branchCut, rewindCut, askedBy, isConnectionNote,
 } from "./conversation.js";
-import { ChatCommand, asTitle } from "./ChatMessageParts.jsx";
+import {
+  uid, promotePendingCards, isProductResult, askMessage, formMessage, settleChange, settleAsk, settleForm, answersText, markRun, markSilent, markHeld,
+} from "./entries.js";
+import { applyMessage, withEntry } from "./turn.js";
+import { endOf, pictureOf, soundOf } from "../lib/acpRead.js";
+import { asTitle } from "./ChatMessageParts.jsx";
 import { ChatChange, ChatChangesDock } from "./ChatChanges.jsx";
 import { currentTodos } from "./todos.js";
 import { holdsAfter, isChange } from "./changes.js";
@@ -63,7 +67,7 @@ import { CHAT_PRIVACY_NOTICE, ChatContext, DefaultAboveComposer, DefaultStart, r
 import { ChatThread } from "./ChatThread.jsx";
 import { ComposerAttachments } from "./ChatAttachments.jsx";
 import { ChatImageForm } from "./ChatImageForm.jsx";
-import { COURSE_FRAMES, advanceTranscript, jobOfArguments, pendingPicture, picturesIn } from "./pictures.js";
+import { courseOf, advanceTranscript, jobOfArguments, pendingPicture, picturesIn } from "./pictures.js";
 import { sortedPictures, useConversationPictures } from "./usePictures.js";
 import { prepareAttachment, textOverLimit } from "./attachments.js";
 import { useConversationStream } from "./useConversationStream.js";
@@ -84,13 +88,8 @@ import { useConversationStream } from "./useConversationStream.js";
 // What a product shows of its own goes through `profile` and the render slots:
 //
 //   profile.adaptCard(result)      a tool result → a card for `renderCallCard` and `renderCards`, or null
-//   profile.proposalLabel(verb)    what a proposed action is offered as, absent its own sentence
-//   profile.proposal(msg)          { meta: { label, icon, tone }, target, targetName, runnable,
-//                                    unavailable, title?, body?, sub?, declineLabel? } for a proposed
-//                                    action's card and its outcome; `title` names it when label +
-//                                    target does not read, `body` draws what it does in the card,
-//                                    `sub` replaces the summary line (null for none)
-//   profile.verdict(msg, targetName, response)  { ok, headline, lines } for a confirmed action
+//   profile.change(msg)            `{ title?, names? }`, what a change the person may undo is called, and what in that is a
+//                                    name; absent, the first line of what the tool said it did
 //   renderEntry(msg, key, api)     a product's own transcript roles; undefined falls through
 //   renderCallCard(card, api)      a call's card, in its row of the Activity list; null draws none and the
 //                                    row opens to the text the model read
@@ -99,8 +98,7 @@ import { useConversationStream } from "./useConversationStream.js";
 //   onVoiceCommand(command)        carries out one of the agent's spoken commands, `{ name, args }`, that a voice session hands
 //                                    to the page
 //
-// `api` is what those renderers may do to the conversation: `run(msg)` confirms a proposal,
-// `setMessages(updater)` patches the open transcript, `client()` is the open assistant's client.
+// `api` is what those renderers may do to the conversation: `setMessages(updater)` patches the open transcript, `client()` is the open assistant's client.
 //
 // How long the activity events stay quiet before the conversation listing is read again.
 const HISTORY_REFETCH_DEBOUNCE_MS = 500;
@@ -131,25 +129,10 @@ function refusalWords(e, host) {
   return sentence(name) + " didn\u2019t respond.";
 }
 
-// A proposed action this surface knows nothing about: named by its verb, aimed at its subject, and
-// redeemable — the assistant that proposed it is the one that performs it.
 /**
  * @type {import("./types.js").Profile}
  */
-const DEFAULT_PROFILE = {
-  adaptCard: () => null,
-  proposalLabel: (verb) => (verb || "Run").replace(/_/g, " "),
-  proposal: (msg) => ({
-    meta: { label: (msg.verb || "Run").replace(/_/g, " "), icon: "zap", tone: "info" },
-    target: msg.target || msg.subject || msg.subjectId || "",
-    targetName: msg.target || msg.subject || msg.subjectId || "",
-    runnable: true,
-  }),
-  // The assistant's own sentence, and `success` for which way it went.
-  verdict: (msg, targetName, resp) => (resp && resp.success
-    ? { ok: true, headline: resp.text || "Done.", lines: [] }
-    : { ok: false, headline: (resp && resp.text) || "That didn’t work.", lines: [] }),
-};
+const DEFAULT_PROFILE = { adaptCard: () => null };
 
 // Greetings for the empty-chat screen. One is drawn at random per conversation so opening a new chat
 // feels like being greeted rather than reading a label. Free of product names — the header and the
@@ -951,10 +934,10 @@ function Chat({
     return own.convId === convId && (own.endedAt === null || Date.now() - own.endedAt < 4000);
   };
 
-  const applyTurnFrame = React.useCallback((convId, evt) => {
-    setConvos(prev => prev.map(c =>
-      c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, evt, profile) } : c));
-  }, [profile]);
+  /** What is said of a turn, drawn in its conversation. */
+  const applyTo = React.useCallback((convId, change) => {
+    setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: change(c.messages) } : c)));
+  }, []);
 
   const applyAssistantEvent = React.useCallback((evt) => {
     if (evt.type === "commands.updated") { setCommandsAsked(n => n + 1); return; }
@@ -1047,12 +1030,13 @@ function Chat({
     }
 
     // ---- a picture: a job the form submitted reports here, and a turn's call reports on its turn ----
-    if (COURSE_FRAMES.has(evt.type) && evt.imageId) {
+    const course = courseOf(evt);
+    if (course && course.imageId) {
       setConvos(prev => prev.map(c => {
-        const messages = advanceTranscript(c.messages, evt);
+        const messages = advanceTranscript(c.messages, course);
         return messages === c.messages ? c : { ...c, messages };
       }));
-      if (evt.type === "image.ready" && evt.image) picsRef.current.learn(evt.image);
+      if (course.state === "ready" && course.image) picsRef.current.learn(course.image);
     }
     if (evt.type === "image.kept" || evt.type === "image.discarded") {
       picsRef.current.decided(evt.imageId, evt.type === "image.kept" ? "kept" : "discarded");
@@ -1060,18 +1044,18 @@ function Chat({
     }
 
     // An ask, or its answer, names the conversation it waits in: whichever surface shows that conversation
-    // shows it, deduplicated against the same ask on a turn's own stream.
-    if (["permission.asked", "permission.replied", "form.asked", "form.replied"].includes(evt.type) && typeof id === "string") {
-      applyTurnFrame(id, evt);
-      return;
-    }
+    // shows it, once, though the turn's own connection tells of it too.
+    if (evt.type === "permission.asked") { applyTo(id, m => withEntry(m, askMessage({ ...evt.request, turnId: evt.turnId, notifyAfter: evt.notifyAfter }))); return; }
+    if (evt.type === "permission.replied") { applyTo(id, m => settleAsk(m, evt.requestId, evt.reply, evt.message, evt)); return; }
+    if (evt.type === "form.asked") { applyTo(id, m => withEntry(m, formMessage(evt.request))); return; }
+    if (evt.type === "form.replied") { applyTo(id, m => settleForm(m, evt.requestId, evt.action === "cancel" ? "ended" : evt.action, evt.content)); return; }
 
     // The stream no longer holds what this surface missed, so the listing is the only account left.
     if (evt.type === "log.gap") { loadServerHistory(); return; }
 
     if (typeof id !== "string") return;
 
-    // A proposal somebody else's surface is deciding, or decided: the card follows it. One that is not
+    // A change somebody else's surface is deciding, or decided: the card follows it. One that is not
     // on this surface's screen is restated by the conversation's next read.
     if (evt.type === "confirmation.pending") {
       if (ownActivity(id)) return;
@@ -1079,17 +1063,16 @@ function Chat({
       return;
     }
     if (evt.type === "confirmation.running") {
-      // A proposal running was confirmed; a change or an edit running is being kept or undone.
       setConvos(prev => prev.map(c => c.id !== id ? c : {
         ...c,
         messages: c.messages.map(m => (m.role === "command" && m.token === evt.handle && m.state === "proposed")
-          ? { ...m, state: isChange(m) ? "deciding" : "confirmed" } : m),
+          ? { ...m, state: "deciding" } : m),
       }));
       return;
     }
     if (evt.type === "confirmation.resolved") {
       setConvos(prev => prev.map(c => c.id !== id ? c : {
-        ...c, messages: settleProposal(c.messages, evt.handle, evt.resolution, profile),
+        ...c, messages: settleChange(c.messages, evt.handle, evt.resolution),
       }));
       return;
     }
@@ -1110,7 +1093,7 @@ function Chat({
 
     if (evt.type === "conversation.activity" || evt.type === "conversation.updated") {
       // The rail's title and order come from the listing. The transcript is marked behind only for a
-      // conversation this surface is NOT watching live — one it mirrored frame by frame already holds
+      // conversation this surface is NOT watching live — one it drew as it was said already holds
       // what the turn produced, and refetching would replace it with an identical copy mid-render.
       picsRef.current.reload();
       if (ownActivity(id)) { loadServerHistoryLater(); return; }
@@ -1118,7 +1101,7 @@ function Chat({
         ? { ...c, stale: true } : c)));
       loadServerHistoryLater();
     }
-  }, [loadServerHistory, loadServerHistoryLater, applyTurnFrame, profile, noteTurnStarted, noteTurnEnded]);
+  }, [loadServerHistory, loadServerHistoryLater, applyTo, noteTurnStarted, noteTurnEnded]);
 
   // Read through refs by callbacks that must see the current turn and the open turns without being rebuilt with them.
   const liveTurnRef = React.useRef(liveTurn);
@@ -1155,7 +1138,7 @@ function Chat({
   loadTurnsRef.current = loadTurns;
   React.useEffect(() => { loadTurns(); }, [loadTurns]);
 
-  // A turn running on another surface, on the conversation on screen, is followed frame by frame: the
+  // A turn running on another surface, on the conversation on screen, is followed as it is said: the
   // prompt and the answer so far appear, and the rest is drawn as it is written. What was drawn is the
   // assistant's own stream, so when it ends the conversation is read again and that is what stays.
   const followRef = React.useRef(null);
@@ -1196,21 +1179,10 @@ function Chat({
     })));
     client.follow(want.turnId, {
       signal: ctrl.signal, conversationId: convId,
-      onEvent: (ev) => {
-        // What this surface does not draw from a turn it did not ask for: its start, the audio, a gap. Its start says
-        // whether nobody started it, which its answer says too.
-        if (ev.type === "turn.admitted") {
-          const run = { unattended: !!ev.unattended, source: ev.source };
-          setConvos(prev => prev.map(c => (c.id === convId ? { ...c, messages: markRun(c.messages, run) } : c)));
-          return;
-        }
-        if (ev.type === "audio.delta") {
-          if (voiceMineRef.current && spokenRef.current) { setSaying(true); spokenRef.current.push(ev); }
-          return;
-        }
-        if (ev.type === "log.gap") return;
-        setConvos(prev => prev.map(c =>
-          c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
+      onMessage: (message) => {
+        const sound = soundOf(message);
+        if (!sound) { applyTo(convId, m => applyMessage(m, message, profile)); return; }
+        if (voiceMineRef.current && spokenRef.current) { setSaying(true); spokenRef.current.push(sound); }
       },
     }).catch(() => {}).finally(() => {
       if (followRef.current && followRef.current.ctrl === ctrl) followRef.current = null;
@@ -1598,51 +1570,42 @@ function Chat({
     let held = false;
 
     // One answer is read aloud at a time: a new turn silences the last one rather than talking over
-    // it. The player is opened before the request so the first frame has somewhere to land.
+    // it. The player is opened before the request so the first sound has somewhere to land.
     if (spokenRef.current) spokenRef.current.stop();
     spokenRef.current = speakRef.current ? createSpokenReply({ onIdle: () => setSaying(false) }) : null;
 
-    // This POST's frames are applied here directly: the event stream names the turn's conversation and nothing more,
+    // What this turn says is drawn here directly: the event stream names the turn's conversation and nothing more,
     // so the surface that asked for the turn draws it from its own request alone.
-    const applyFrame = (ev) => {
+    const onTaken = ({ turnId }) => {
       // Another turn goes first: one that a message sent elsewhere opened, which takes this one as a steer, or the one that
       // tells the reports that waited, after which this one has a turn of its own. What was drawn for this message comes
       // back out, and the inbox row stands for it until it is delivered.
-      if (ev.type === "input.held") {
-        held = true;
-        setConvos(prev => prev.map(c =>
-          c.id === convId ? { ...c, messages: c.messages.filter(m => !m.live) } : c));
-        return;
-      }
+      if (turnId === null) { held = true; applyTo(convId, m => m.filter(x => !x.live)); return; }
       // The turn is addressed from here on: Stop reaches it by this id.
-      if (ev.type === "turn.admitted") {
-        turnBegan = true;
-        ownTurnRef.current = ev.turnId;
-        ownTurnIdRef.current = ev.turnId;
-        setLiveTurn({ conversationId: convId, turnId: ev.turnId, state: "running", queued: [] });
-        // Behind another turn on this conversation: the answer says it is waiting until that one ends.
-        if (ev.queuedBehind) {
-          setConvos(prev => prev.map(c =>
-            c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c));
-        }
+      turnBegan = true;
+      ownTurnRef.current = turnId;
+      ownTurnIdRef.current = turnId;
+      setLiveTurn({ conversationId: convId, turnId, state: "running", queued: [] });
+    };
+    const onMessage = (message) => {
+      // Audio is played, never rendered: it belongs to no message and changes no state.
+      const sound = soundOf(message);
+      if (sound) {
+        if (spokenRef.current) { setSaying(true); spokenRef.current.push(sound); }
         return;
       }
-      // Audio is played, never rendered: it belongs to no message and changes no state, so it is
-      // handled here rather than in the reducer.
-      if (ev.type === "audio.delta") {
-        if (spokenRef.current) { setSaying(true); spokenRef.current.push(ev); }
-        return;
+      const picture = pictureOf(message);
+      if (picture && picture.state === "ready" && picture.image) picsRef.current.learn(picture.image);
+      applyTo(convId, m => applyMessage(m, message, profile));
+      // A branch's finished turn is what lists it under the message it was sent from, so the original
+      // this browser holds is behind from here and is read again when it is next opened.
+      if (endOf(message)) {
+        setConvos(prev => {
+          const here = prev.find(c => c.id === convId);
+          const parent = here && here.branchedFrom && here.branchedFrom.conversationId;
+          return parent ? prev.map(c => (c.id === parent ? { ...c, stale: true } : c)) : prev;
+        });
       }
-      if (ev.type === "image.ready" && ev.image) picsRef.current.learn(ev.image);
-      setConvos(prev => {
-        const next = prev.map(c =>
-          c.id === convId ? { ...c, messages: reduceTurnFrame(c.messages, ev, profile) } : c);
-        // A branch's finished turn is what lists it under the message it was sent from, so the original
-        // this browser holds is behind from here and is read again when it is next opened.
-        const here = ev.type === "turn.final" ? next.find(c => c.id === convId) : null;
-        const parent = here && here.branchedFrom && here.branchedFrom.conversationId;
-        return parent ? next.map(c => (c.id === parent ? { ...c, stale: true } : c)) : next;
-      });
     };
 
     try {
@@ -1659,7 +1622,7 @@ function Chat({
         : { prompt, answers, conversationId: convId, ...extras, speak: speakRef.current || undefined,
           attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined,
           rewindThrough: rewind ? rewind.through : undefined };
-      await clientFor(assistantHost.id).turn(request, { onEvent: applyFrame, signal: ctrl.signal });
+      await clientFor(assistantHost.id).turn(request, { onTaken, onMessage, signal: ctrl.signal });
     } catch (e) {
       const aborted = e && e.name === "AbortError";
       // Came back to the foreground and dropped a connection we could not have kept. Nothing is
@@ -1701,7 +1664,7 @@ function Chat({
           : bubble.content
             ? { ...bubble, error: true, errorText: "Interrupted \u2014 the assistant connection dropped.", endedAt: Date.now() }
             : { ...bubble, error: true, errorText: reason, endedAt: Date.now(), ...(signIn ? { signIn: true } : {}) };
-        // The stream ended without a done frame — still surface any gathered evidence.
+        // The turn's end was not told — still surface any gathered evidence.
         msgs[lastIdx] = promotePendingCards(finalized);
         return { ...c, messages: msgs };
       }));
@@ -1716,7 +1679,7 @@ function Chat({
       // The turn this request opened has ended for this surface; the event stream's word may follow, or
       // may not have been heard, and the composer must not wait on it.
       if (ownTurnIdRef.current) { noteTurnEnded(ownTurnIdRef.current); ownTurnIdRef.current = null; }
-      // The queue outlives the request by design — the last sentences arrive with the terminal frame —
+      // The queue outlives the request by design — the last sentences arrive with the turn's end —
       // so this releases the player rather than stopping it. Stopping is what `stop` and the next turn
       // do, because those are the moments somebody decided not to listen.
       spokenRef.current = null;
@@ -1842,7 +1805,7 @@ function Chat({
     sendLive(convId, text, userMsg, undefined, carrying.map(a => a.info.id));
   };
 
-  // Sends a message to a conversation a turn runs on. Its answer is `input.held` alone, and what the inbox holds then
+  // Sends a message to a conversation a turn runs on. The inbox takes it, and what it holds then
   // arrives on the event stream; a turn that ended meanwhile takes it as a turn of its own, and the conversation is read
   // again to show it.
   const sendInput = async (convId, text, attachmentIds, delivery) => {
@@ -1852,7 +1815,7 @@ function Chat({
       await clientFor(assistantHost.id).turn(
         { prompt: text, conversationId: convId, ...extras, delivery: delivery || undefined,
           attachments: attachmentIds && attachmentIds.length ? attachmentIds : undefined },
-        { onEvent: (ev) => { if (ev.type === "input.held") held = true; } });
+        { onTaken: ({ turnId }) => { held = turnId === null; } });
     } catch {
       // The rows above the composer are the inbox's own account; a message that did not reach it is not among them.
     }
@@ -2347,89 +2310,10 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per seed via seed.nonce; seed.prompt is read fresh at that edge
   }, [seed && seed.nonce]);
 
-  // Confirm a proposed action by handing its token back to the assistant that proposed it. The
-  // assistant performs every kind itself, watches the ones with a postcondition until they reach it,
-  // and answers a verdict. There is no second execution path, so one proposed action has one way to
-  // happen, one authority gate, and one outcome shape.
   // A decision the assistant refused because it was already taken, or the handle is no longer held: how it ended is in
   // the conversation's own record, which is read again.
   const settledElsewhere = (refusal) => refusal === "confirmation-handled" || refusal === "confirmation-unknown";
   const markBehind = (convId) => setConvos(prev => prev.map(c => (c.id === convId ? { ...c, stale: true } : c)));
-
-  const runLiveCommand = (card) => {
-    const proposal = profile.proposal(card);
-    if (!proposal.runnable) return;
-    // The name is for the copy only — the assistant resolves the target from the token it issued,
-    // never from anything sent back here.
-    const hostId = (assistantHost && assistantHost.id) || null;
-    const serverName = proposal.targetName;
-    const meta = proposal.meta;
-    const verifyId = uid();
-    setMessages(msgs => {
-      const marked = msgs.map(m =>
-        (m.role === "command" && m.cmdId === card.cmdId && m.state === "proposed")
-          ? { ...m, state: "confirmed" } : m);
-      return [...marked, { role: "verify", id: verifyId, cmdId: card.cmdId, action: { label: meta.label, verb: card.verb, serverName }, state: "pending" }];
-    });
-    const resolveVerify = (result) =>
-      setMessages(msgs => msgs.map(m => (m.role === "verify" && m.id === verifyId) ? { ...m, state: "done", result, progress: null, at: Date.now() } : m));
-    // The assistant's progress steps drive a live sub-label under the spinner, so a slow action
-    // reads as advancing.
-    const onProgress = (evt) =>
-      setMessages(msgs => msgs.map(m =>
-        (m.role === "verify" && m.id === verifyId) ? { ...m, progress: (evt && evt.label) || null } : m));
-
-    // The token is what authorizes and addresses the action; without it there is nothing to confirm.
-    if (!hostId || !card.token) {
-      resolveVerify({ ok: false, headline: "This action has expired \u2014 ask the assistant to propose it again.", lines: [] });
-      return;
-    }
-    clientFor(hostId).confirm({ token: card.token, conversationId: card.conversationId || activeId }, { onProgress }).then(
-      resp => resolveVerify(profile.verdict(card, serverName, resp)),
-      err => {
-        const expired = err && err.code === 401;
-        const noRoute = err && err.code === "ENOROUTE";
-        const refusal = err && err.envCode;
-        // The action lapsed before anyone decided: the card says so, and nothing ran.
-        if (refusal === "confirmation-expired") {
-          setMessages(msgs => msgs
-            .filter(m => !(m.role === "verify" && m.id === verifyId))
-            .map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, state: "expired" } : m)));
-          return;
-        }
-        // Refusals the assistant words for the person: decided elsewhere, waiting on somebody else, gone. One decided
-        // elsewhere or no longer held is read again, so the card is drawn as the conversation's record has it.
-        if (refusal === "confirmation-handled" || refusal === "confirmation-unknown" || refusal === "confirmation-foreign" || refusal === "forbidden") {
-          resolveVerify({ ok: false, tone: "warn", headline: err.userMessage || "That can\u2019t be run from here.", lines: [] });
-          if (settledElsewhere(refusal)) markBehind(card.conversationId || activeId);
-          return;
-        }
-        resolveVerify(expired
-          ? { ok: false, headline: "The assistant session expired \u2014 sign in again to run commands.", lines: [] }
-          : noRoute
-            ? { ok: false, headline: "The assistant has no address this browser can reach.", lines: [] }
-            : { ok: false, headline: "Couldn\u2019t run " + meta.label.toLowerCase() + " \u2014 " + ((err && err.userMessage) || "the command failed."), lines: [] });
-      });
-  };
-
-  // Decline a proposed action: it can never run, and the card says so. A refusal (it was decided
-  // elsewhere, or lapsed) is the assistant's sentence, shown on the card that is still standing.
-  const declineLiveCommand = (card) => {
-    const hostId = (assistantHost && assistantHost.id) || null;
-    const patch = (fields) => setMessages(msgs =>
-      msgs.map(m => (m.role === "command" && m.cmdId === card.cmdId ? { ...m, ...fields } : m)));
-    if (!hostId || !card.token) { patch({ state: "expired" }); return; }
-    clientFor(hostId).confirm({ token: card.token, decision: "decline", conversationId: card.conversationId || activeId }).then(
-      () => patch({ state: "declined", error: null }),
-      err => {
-        const refusal = err && err.envCode;
-        if (refusal === "confirmation-expired") patch({ state: "expired", error: null });
-        else {
-          patch({ error: (err && err.userMessage) || "That didn’t go through." });
-          if (settledElsewhere(refusal)) markBehind(activeId);
-        }
-      });
-  };
 
   // Keep or undo a change or an edit: the decision goes back with its handle and the conversation that
   // holds it (an entry a branch inherits is held by the original), by
@@ -2464,11 +2348,11 @@ function Chat({
   };
   const keepChange = (card) => decideChange(card, "keep");
   const undoChange = (card) => decideChange(card, "undo");
-  // What a change is called: the product's title for the action, else what the tool said it did.
+  // What a change is called: the product's words for it, else the first line of what the tool said it did.
   const changeView = (m) => {
-    const p = profile.proposal(m);
-    const named = p.title || m.summary || ((p.meta && p.meta.label ? p.meta.label + " " : "") + (p.target || "")).trim();
-    return { msg: m, title: asTitle(named), marks: [m.subject, m.target, p.targetName].filter(Boolean) };
+    const p = (profile.change && profile.change(m)) || {};
+    const named = p.title || String(m.summary || "").split("\n")[0] || (String(m.verb || "").replace(/_/g, " ") + " " + (m.target || m.subject || "")).trim();
+    return { msg: m, title: asTitle(named), marks: [m.subject, m.target, ...(p.names || [])].filter(Boolean) };
   };
   // What the warning names for something that still holds.
   const holdTitle = (h) => (h.kind === "monitor" ? "Monitor \u201c" + h.item.description + "\u201d"
@@ -2576,13 +2460,12 @@ function Chat({
 
   // What a product's renderers may do to the conversation.
   const api = {
-    run: runLiveCommand,
     setMessages,
     client: () => (assistantHost ? clientFor(assistantHost.id) : null),
   };
   // A transcript under review offers nothing to act on: every actionable affordance a live chat would
   // offer is absent rather than present-and-inert.
-  const reviewApi = { readOnly: true, run: null, setMessages: () => {}, client: api.client };
+  const reviewApi = { readOnly: true, setMessages: () => {}, client: api.client };
   const renderOwnEntry = renderEntry ? (m, i) => renderEntry(m, i, api) : undefined;
   const renderOwnCards = renderCards ? (m) => renderCards(m, api) : undefined;
   // A call's card is the product's card for its structured result, given what the profile made of it.
@@ -2592,30 +2475,10 @@ function Chat({
     return card ? renderCallCard(card, which) : null;
   } : undefined);
   const renderOwnCallCard = callCard(api);
-  const renderCommand = (m, i) => {
-    if (isChange(m)) {
-      const v = changeView(m);
-      return <ChatChange key={i} msg={m} title={v.title} marks={v.marks} onOpen={openChangesAt} />;
-    }
-    const p = profile.proposal(m);
-    // Declining is a decision the confirm channel takes; a client whose assistant does not take one
-    // leaves it off, because its confirm route would read the same request as a confirmation.
-    const declines = assistantHost && clientFor(assistantHost.id).declines === true;
-    return <ChatCommand key={i} msg={m} onRun={runLiveCommand} onDecline={declines ? declineLiveCommand : undefined}
-      meta={p.meta} target={p.target} title={p.title} runnable={p.runnable} unavailable={p.unavailable}
-      body={p.body} sub={p.sub} declineLabel={p.declineLabel} />;
+  const changeRow = (onOpen) => (m, i) => {
+    const v = changeView(m);
+    return <ChatChange key={i} msg={m} title={v.title} marks={v.marks} onOpen={onOpen} />;
   };
-  // A proposal in someone else's transcript is shown as it stood, and confirming it does nothing.
-  const renderReviewCommand = (m, i) => {
-    if (isChange(m)) {
-      const v = changeView(m);
-      return <ChatChange key={i} msg={m} title={v.title} marks={v.marks} />;
-    }
-    const p = profile.proposal(m);
-    return <ChatCommand key={i} msg={m} onRun={() => {}} meta={p.meta} target={p.target} title={p.title}
-      runnable={p.runnable} unavailable={p.unavailable} body={p.body} sub={p.sub} declineLabel={p.declineLabel} />;
-  };
-
 
   // The completion list, derived from the text on every keystroke rather than held open as a mode —
   // so a backspace walks back out of it and Escape needs nothing to reset. `dismissed` is the one
@@ -3155,7 +3018,7 @@ function Chat({
               // different fact from that person's satisfaction, and this surface collects only the latter.
               <ChatThread messages={reviewMessages} user={user} assistantName={assistantName}
                 renderEntry={renderEntry ? (m, i) => renderEntry(m, i, reviewApi) : undefined}
-                renderCommand={renderReviewCommand} askView={profile.ask}
+                renderChange={changeRow()} askView={profile.ask}
                 renderCards={renderCards ? (m) => renderCards(m, reviewApi) : undefined}
                 renderCallCard={callCard(reviewApi)}
                 loadAttachment={reviewAttachmentLoader} pictures={reviewPictureApi}
@@ -3434,7 +3297,7 @@ function Chat({
             </div>
           ) : (
             <ChatThread messages={active.messages} user={user} assistantName={assistantName}
-              renderEntry={renderOwnEntry} renderCommand={renderCommand} renderCards={renderOwnCards} renderCallCard={renderOwnCallCard}
+              renderEntry={renderOwnEntry} renderChange={changeRow(openChangesAt)} renderCards={renderOwnCards} renderCallCard={renderOwnCallCard}
               onRate={rateTurn} onUseCommand={offerCommand} onAnswer={answerQuestions} onReply={replyAsk} askView={profile.ask}
               loadAttachment={loadOwnAttachment} pictures={pictureApi} onOpenMemory={openMemoryKey}
               monitors={monitorHandle} notes={notesWithSubagent} shell={shell}

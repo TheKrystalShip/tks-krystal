@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, markSilent, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
+import { markSilent } from "../src/chat/entries.js";
 import { heldText } from "../src/chat/subagents.js";
 import { sourceWords, starterWords, wakeWords } from "../src/chat/wakes.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play, running } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -29,7 +34,7 @@ function client(extra = {}) {
     ...extra,
   };
   const proxy = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
 }
@@ -131,9 +136,8 @@ describe("a wake in the conversation", () => {
     expect(screen.getByText("Started by an event · the rules for this conversation apply")).toBeTruthy();
   });
 
-  it("marks a live wake from its turn.admitted", () => {
-    const msgs = reduceTurnFrame([{ role: "user", content: "wake", live: true }, { role: "assistant", content: "", live: true }],
-      { type: "turn.admitted", turnId: "t1", conversationId: "c1", unattended: true, source: MONITOR });
+  it("marks a live wake as its turn begins", () => {
+    const msgs = play([says.began({ unattended: true, source: MONITOR })], running());
     expect(msgs[0].source).toEqual(MONITOR);
     expect(msgs[1]).toMatchObject({ unattended: true, source: MONITOR });
   });

@@ -1,26 +1,21 @@
 // createAssistantClient — the browser client of one assistant. What happens in a conversation is on one connection, over the
 // Agent Client Protocol: a message, its turn, what the turn asks, Stop, the conversation's settings and rules, its name and its end. The history, the
-// lists, the pages, the voice and the pictures are the assistant's routes (`lib/assistantRoutes`). What the assistant says where
-// the protocol has no word stands in `_meta` (`kgsm-docs/systems/assistant/acp.md`, "A site's page"), and becomes the chat's own
-// frames here. The protocol's library is loaded with the first connection, so a page whose chat is not opened does without it.
+// lists, the pages, the voice and the pictures are the assistant's routes (`lib/assistantRoutes`). What a turn says is passed on in the
+// protocol's own messages, which the chat reads (`chat/turn.js`). The protocol's library is loaded with the first connection, so a
+// page whose chat is not opened does without it.
 //
 //   const client = createAssistantClient({ baseUrl: "https://assistant.example", session });
-import { FrameLog } from "./acpFrames.js";
+import { TurnLog } from "./acpLog.js";
+import { beside, saying, soundOf } from "./acpRead.js";
 import { rulesOf, settingsOf } from "./acpSession.js";
 import { createAcpSocket } from "./acpSocket.js";
 import { createAssistantRoutes } from "./assistantRoutes.js";
 
 const VERSION = 2;
-const OURS = "thekrystalship.com/";
 // How long a turn or an ask that the event stream told of may take to be told of here.
 const TOLD_WITHIN_MS = 10000;
 // How a message is to be taken, as `TurnRequest` names it.
 const TERMS = ["resume", "continue", "answers", "delivery", "rewindThrough", "speak", "speechFormat", "style"];
-
-/** What stands beside the protocol on a message, by its name. */
-const beside = (message, name) => message?._meta?.[OURS + name];
-const saying = (name, value) => ({ _meta: { [OURS + name]: value } });
-const textOf = (content) => [content ?? []].flat().map((part) => part.text ?? part.content?.text ?? "").join("");
 
 /** @param {string} message @param {object} [more] */
 const failure = (message, more) => Object.assign(new Error(message), { userMessage: message }, more);
@@ -59,13 +54,12 @@ class Told {
   lose(error) { for (const all of this.waiting.values()) for (const { reject } of all) reject(error); this.waiting.clear(); }
 }
 
-/** One conversation on the connection: its turns, as the chat's frames. */
+/** One conversation on the connection: its turns, each with what was said of it. */
 class Conversation {
-  constructor(id) {
-    this.id = id;
+  constructor() {
     this.turns = new Told();
     this.asks = new Told();
-    /** @type {FrameLog & { turnId?: string, code?: string, written?: string } | null} */
+    /** @type {TurnLog & { turnId?: string } | null} */
     this.turn = null;
   }
 
@@ -75,83 +69,37 @@ class Conversation {
     for (const turn of this.turns.known.values()) turn.lose(error);
   }
 
-  /** The turn a state is of, begun when it is first told of. Of those that ended the last is kept, for one who comes late. */
-  at(turnId, { unattended, source } = /** @type {any} */ ({})) {
+  /** The turn by an id, begun when it is first told of. Of those that ended the last is kept, for one who comes late. */
+  at(turnId) {
     if (this.turn?.turnId === turnId) return this.turn;
     for (const [id, turn] of this.turns.known) if (turn !== this.turn) this.turns.known.delete(id);
-    this.turn = Object.assign(new FrameLog(), { turnId, written: "" });
-    this.turn.emit({ type: "turn.admitted", turnId, conversationId: this.id, unattended, source });
+    this.turn = Object.assign(new TurnLog(), { turnId });
     this.turns.tell(turnId, this.turn);
     return this.turn;
   }
 
-  /** @param {any} update */
-  update(update) {
-    const turn = this.turn;
-    switch (update.sessionUpdate) {
-      case "state_update": this.state(update); break;
-      case "agent_message_chunk":
-        if (update.content.type === "audio") turn?.pass({ type: "audio.delta", mime: update.content.mimeType, data: update.content.data });
-        else if (turn) { turn.written += update.content.text; turn.emit({ type: "text.delta", text: update.content.text }); }
-        break;
-      case "agent_message": if (turn) { turn.written = ""; turn.emit({ type: "text.reset", hook: beside(update, "hook") }); } break;
-      case "agent_thought_chunk": turn?.emit({ type: "thinking.delta", text: update.content.text }); break;
-      case "user_message":
-        turn?.emit({ type: "input.delivered", inputId: beside(update, "inputId"), messageId: update.messageId, text: textOf(update.content) });
-        break;
-      case "compaction_update":
-        if (update.status === "in_progress") turn?.emit({ type: "context.compacting", stage: beside(update, "stage") });
-        break;
-      case "tool_call_update": this.call(turn, update, beside(update, "call") ?? {}); break;
-      default: break;
-    }
-  }
-
-  state(update) {
-    const turnId = beside(update, "turnId");
-    if (!turnId) return;
-    const facts = beside(update, "turn") ?? {};
-    const turn = this.at(turnId, facts);
-    if (facts.memories) turn.emit({ type: "memory.used", entries: facts.memories });
-    if (facts.pastFound) turn.emit({ type: "past.found", turns: facts.pastFound });
-    if (facts.gate) turn.emit({ type: "turn.gated", ...facts.gate });
-    if (facts.resumed !== undefined) turn.emit({ type: "turn.resumed", after: facts.resumed });
-    if (facts.picture) {
-      const { state, ...picture } = facts.picture;
-      turn.emit({ type: `image.${state}`, conversationId: this.id, ...picture });
-    }
-    if (update.state !== "idle") return;
-    turn.code = facts.code;
-    if (facts.code) turn.emit({ type: "turn.error", code: facts.code, message: update.error?.message ?? "", hook: facts.hook });
-    // The assistant says the reply again only where it is not what was written.
-    else turn.emit({ type: "turn.final", text: facts.text ?? turn.written, outcome: facts.outcome, recordId: facts.recordId, usage: facts.usage, past: facts.past });
-  }
-
-  call(turn, update, { callId, class: kind, progress, card, outcome, refused, allowedHere, durationMs, hook, confirmation, questions, reply }) {
-    if (!turn) return;
-    const tool = update.name;
-    if (update.status === "in_progress") turn.emit({ type: "tool.started", callId, tool, title: update.title ?? undefined, class: kind, arguments: update.rawInput });
-    if (progress !== undefined) turn.emit({ type: "tool.progress", callId, text: progress });
-    if (update.status === "completed" || update.status === "failed") {
-      turn.emit({
-        type: update.status === "completed" ? "tool.success" : "tool.failed", callId, tool, text: textOf(update.content),
-        card, outcome, refused, allowedHere, durationMs, hook,
-      });
-    }
-    if (confirmation) turn.emit({ type: "tool.confirmation", callId, confirmation });
-    if (questions) turn.emit({ type: "question", callId, questions });
-    if (reply) turn.emit({ type: "permission.replied", callId, turnId: turn.turnId, conversationId: this.id, ...reply });
+  /** Every message is of the turn that a state last named. @param {any} params of `session/update` */
+  update(params) {
+    const turnId = beside(params.update, "turnId");
+    const turn = turnId ? this.at(turnId) : this.turn;
+    const message = { method: "session/update", params };
+    // What is read aloud is played as it comes, and by nobody who comes later.
+    if (soundOf(message)) turn?.pass(message);
+    else turn?.tell(message);
   }
 
   /** The assistant asks. It is answered here, or over without an answer when it was answered elsewhere. */
   ask(params, signal) {
-    const { request, notifyAfter } = beside(params, "ask");
-    const turnId = beside(params, "turnId");
+    const { requestId } = beside(params, "ask").request;
+    const turn = this.at(beside(params, "turnId"));
     return new Promise((resolve) => {
-      const settle = (answer) => { this.asks.known.delete(request.requestId); resolve(answer); };
-      signal.addEventListener("abort", () => settle({ outcome: { outcome: "cancelled" } }), { once: true });
-      this.asks.tell(request.requestId, (reply, words) => settle({ outcome: { outcome: "selected", optionId: reply }, ...(words ? saying("words", words) : {}) }));
-      this.at(turnId).emit({ type: "permission.asked", turnId, conversationId: this.id, request, notifyAfter });
+      const settle = (answer, message) => { if (this.asks.known.delete(requestId)) { turn.tell(message); resolve(answer); } };
+      signal.addEventListener("abort", () => settle({ outcome: { outcome: "cancelled" } }, { method: "$/cancel_request", params: { requestId } }), { once: true });
+      this.asks.tell(requestId, (reply, words) => {
+        const result = { outcome: { outcome: "selected", optionId: reply }, ...(words ? saying({ words }) : {}) };
+        settle(result, { id: requestId, result });
+      });
+      turn.tell({ id: requestId, method: "session/request_permission", params });
     });
   }
 }
@@ -187,7 +135,7 @@ export function createAssistantClient(options) {
     const acp = await import("@agentclientprotocol/sdk/experimental/v2").catch(() => { throw failure("Can't reach the assistant.", { code: "ECONNREFUSED" }); });
     let refusal = null;
     const wire = acp.client({ name: "krystal-chat" })
-      .onNotification(acp.methods.client.session.update, ({ params }) => link.open.get(params.sessionId)?.update(params.update))
+      .onNotification(acp.methods.client.session.update, ({ params }) => link.open.get(params.sessionId)?.update(params))
       .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
         link.open.get(params.sessionId)?.ask(params, signal) ?? { outcome: { outcome: "cancelled" } })
       .connect(createAcpSocket({
@@ -214,7 +162,7 @@ export function createAssistantClient(options) {
   };
 
   const held = (link, id) => {
-    if (!link.open.has(id)) link.open.set(id, new Conversation(id));
+    if (!link.open.has(id)) link.open.set(id, new Conversation());
     return link.open.get(id);
   };
 
@@ -224,7 +172,7 @@ export function createAssistantClient(options) {
     if (id === undefined) throw failure("That work is not known any more.");
     const link = await connect();
     const conversation = held(link, id);
-    if (!conversation.turns.known.has(turnId)) await asked(link, link.calls.resume, { sessionId: id, cwd: "/", ...saying("turnId", turnId) });
+    if (!conversation.turns.known.has(turnId)) await asked(link, link.calls.resume, { sessionId: id, cwd: "/", ...saying({ turnId }) });
     return conversation;
   };
 
@@ -246,35 +194,34 @@ export function createAssistantClient(options) {
     }
   };
 
-  // The end of a turn that was stopped is told by the promise alone.
-  const watch = (turn, onEvent, opts) => turn.watch((frame) => { if (frame.type !== "turn.error" || frame.code !== "cancelled") onEvent(frame); }, opts);
-
   return {
     ...routes,
     events: (opts) => routes.events({ ...opts, onEvent: (event) => { if (event.type === "turn.started") keep(event); opts?.onEvent?.(event); } }),
     turns: async (opts) => { const turns = await routes.turns(opts); turns.forEach(keep); return turns; },
     /** @type {import("../chat/types.js").AssistantClient["turn"]} */
-    turn: async (request, { onEvent = () => {}, signal } = {}) => {
+    turn: async (request, { onTaken = () => {}, onMessage = () => {}, signal } = {}) => {
       const { conversationId = "default", prompt, attachments = [], messageId = crypto.randomUUID() } = request;
       const terms = TERMS.filter((name) => request[name] !== undefined);
       const { conversation, answer } = await unless(signal, say({
         sessionId: conversationId, idempotencyKey: messageId,
         // A message of the protocol holds at least one part, so one without words or files has an empty text.
         prompt: [...(prompt || !attachments.length ? [{ type: "text", text: prompt ?? "" }] : []), ...attachments.map((id) => ({ type: "resource_link", name: id, uri: `tks-file:${encodeURIComponent(id)}` }))],
-        ...(terms.length ? saying("message", Object.fromEntries(terms.map((name) => [name, request[name]]))) : {}),
+        ...(terms.length ? saying({ message: Object.fromEntries(terms.map((name) => [name, request[name]])) }) : {}),
       }));
-      if (beside(answer, "held")) { onEvent(/** @type {any} */ ({ type: "input.held", conversationId })); return; }
+      if (beside(answer, "held")) { onTaken({ turnId: null }); return; }
       const turnId = beside(answer, "turnId");
       conversationOf.set(turnId, conversationId);
+      onTaken({ turnId });
       const turn = await unless(signal, conversation.turns.of(turnId, lost));
-      await watch(turn, onEvent, { signal });
-      if (turn.code === "cancelled") throw stopped();
+      const end = await turn.watch(onMessage, { signal });
+      if (end.stopReason === "cancelled") throw stopped();
     },
     /** @type {import("../chat/types.js").AssistantClient["follow"]} */
-    follow: async (turnId, { onEvent = () => {}, signal, after, conversationId } = {}) => {
+    follow: async (turnId, { onMessage = () => {}, signal, conversationId } = {}) => {
       if (conversationId !== undefined) keep({ turnId, conversationId });
       const conversation = await unless(signal, open(turnId));
-      await watch(await unless(signal, conversation.turns.of(turnId, lost)), onEvent, { signal, after });
+      const turn = await unless(signal, conversation.turns.of(turnId, lost));
+      await turn.watch(onMessage, { signal });
     },
     settings: async (id) => settingsOf(await optionsOf(id)),
     setSetting: async (id, configId, value) => settingsOf(await configured(id, configId, value)),
@@ -285,7 +232,7 @@ export function createAssistantClient(options) {
     stopShell: async (id, commandId) => { await requested("stopCommand", { sessionId: id, terminalId: commandId }); return null; },
     stopTurn: async (turnId) => {
       const { agent, calls } = await connect();
-      await agent.notify(calls.cancel, { sessionId: conversationOf.get(turnId) ?? "", ...saying("turnId", turnId) });
+      await agent.notify(calls.cancel, { sessionId: conversationOf.get(turnId) ?? "", ...saying({ turnId }) });
       return null;
     },
     /** @type {import("../chat/types.js").AssistantClient["reply"]} */

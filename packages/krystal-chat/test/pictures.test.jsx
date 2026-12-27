@@ -2,10 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   Chat, ChatActivity, ChatImageForm, ChatMessage, ChatPictureCard, ChatPictureTile, ChatChangesDock,
-  jobBody, pictureState, reduceTurnFrame, scaffoldHistory,
+  jobBody, pictureState, scaffoldHistory,
 } from "@thekrystalship/krystal-chat";
 import { advanceTranscript } from "../src/chat/pictures.js";
 import { conversationsKey } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 const LATER = "2999-01-01T00:00:00Z";
 const PAST = "2000-01-01T00:00:00Z";
@@ -18,38 +22,36 @@ const image = (id = "i1", extra = {}) => ({
 const listOf = (...images) => new Map(images.map((i) => [i.id, i]));
 
 describe("the picture tool in a turn", () => {
-  const live = () => [{ role: "assistant", content: "", live: true }];
+  const live = () => [{ role: "assistant", content: "" }];
 
-  it("is a picture from the moment the call starts, named by the first frame about it", () => {
-    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse", aspect: "landscape" } });
+  const begun = (given = { prompt: "A lighthouse" }) => play([says.called("t1", "generate_image", { arguments: given })], live());
+
+  it("is a picture from the moment the call starts, named as soon as its course is told", () => {
+    let m = begun({ prompt: "A lighthouse", aspect: "landscape" });
     expect(m[0].pictures).toEqual([{ id: null, callId: "t1", job: { prompt: "A lighthouse", aspect: "landscape" }, status: "pending" }]);
-    m = reduceTurnFrame(m, { type: "image.queued", imageId: "i1", conversationId: "c1", place: 2 });
+    m = play([says.drew({ state: "queued", imageId: "i1", place: 2 })], m);
     expect(m[0].pictures[0]).toMatchObject({ id: "i1", status: "queued", place: 2 });
-    m = reduceTurnFrame(m, { type: "image.progress", imageId: "i1", conversationId: "c1", step: 0, of: 25 });
+    m = play([says.drew({ state: "progress", imageId: "i1", step: 0, of: 25 })], m);
     expect(m[0].pictures[0]).toMatchObject({ status: "drawing", step: 0, of: 25 });
-    m = reduceTurnFrame(m, { type: "image.progress", imageId: "i1", conversationId: "c1", step: 14, of: 25 });
+    m = play([says.drew({ state: "progress", imageId: "i1", step: 14, of: 25 })], m);
     expect(m[0].pictures[0]).toMatchObject({ step: 14, of: 25 });
   });
 
   it("is settled by the call's result: the picture, drawn, and no product's card", () => {
     const adaptCard = vi.fn(() => ({ kind: "other" }));
-    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "A lighthouse" } });
-    m = reduceTurnFrame(m, { type: "tool.success", callId: "t1", tool: "generate_image", text: "Generated", card: image() }, { adaptCard });
+    const m = play([says.did("t1", "generate_image", "Generated", { card: image() })], begun(), { adaptCard });
     expect(m[0].pictures[0]).toMatchObject({ id: "i1", status: "ready" });
     expect(m[0].pictures[0].image.job.width).toBe(768);
     expect(m[0].pendingCards).toBeUndefined();
     expect(adaptCard).not.toHaveBeenCalled();
   });
 
-  it("fails with the harness's words when the call drew nothing, or with the reason a frame gave", () => {
-    let m = reduceTurnFrame(live(), { type: "tool.started", callId: "t1", tool: "generate_image", arguments: { prompt: "x" } });
-    m = reduceTurnFrame(m, { type: "tool.failed", callId: "t1", tool: "generate_image", text: "Failed: The image program failed.\nTell the person." });
+  it("fails with the harness's words when the call drew nothing, or with the reason its course gave", () => {
+    const m = play([says.failed("t1", "generate_image", "Failed: The image program failed.\nTell the person.")], begun());
     expect(m[0].pictures[0]).toMatchObject({ status: "failed", message: "The image program failed." });
 
-    let framed = reduceTurnFrame(live(), { type: "tool.started", callId: "t2", tool: "generate_image", arguments: { prompt: "x" } });
-    framed = reduceTurnFrame(framed, { type: "image.failed", imageId: "i2", conversationId: "c1", reason: "busy", message: "The card is busy." });
-    framed = reduceTurnFrame(framed, { type: "tool.failed", callId: "t2", tool: "generate_image", text: "Failed: busy" });
-    expect(framed[0].pictures[0]).toMatchObject({ status: "failed", reason: "busy", message: "The card is busy." });
+    const told = play([says.drew({ state: "failed", imageId: "i2", reason: "busy", message: "The card is busy." }), says.failed("t1", "generate_image", "Failed: busy")], begun());
+    expect(told[0].pictures[0]).toMatchObject({ status: "failed", reason: "busy", message: "The card is busy." });
   });
 
   it("is restated from the history: a call's card is the picture, and a form job is the person's own entry", () => {
@@ -74,11 +76,11 @@ describe("the picture tool in a turn", () => {
 
   it("follows a submitted job on the event stream, by the picture's id", () => {
     const messages = [{ role: "user", content: "x", picture: { id: "i9", job: { prompt: "x" }, status: "pending" } }, { role: "assistant", content: "" }];
-    const queued = advanceTranscript(messages, { type: "image.queued", imageId: "i9", conversationId: "c1", place: 1 });
+    const queued = advanceTranscript(messages, { state: "queued", imageId: "i9", place: 1 });
     expect(queued[0].picture).toMatchObject({ status: "queued", place: 1 });
-    const other = advanceTranscript(messages, { type: "image.queued", imageId: "zz", conversationId: "c1", place: 1 });
+    const other = advanceTranscript(messages, { state: "queued", imageId: "zz", place: 1 });
     expect(other).toBe(messages);
-    const ready = advanceTranscript(queued, { type: "image.ready", imageId: "i9", conversationId: "c1", image: image("i9") });
+    const ready = advanceTranscript(queued, { state: "ready", imageId: "i9", image: image("i9") });
     expect(ready[0].picture).toMatchObject({ status: "ready", image: { id: "i9" } });
   });
 });
@@ -363,7 +365,7 @@ describe("Chat and pictures", () => {
       discardImage: () => Promise.resolve(null),
     };
     const client = new Proxy(impl, {
-      get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+      get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
     });
     globalThis.URL.createObjectURL = vi.fn(() => "blob:picture");
     render(<Chat docked user={{ userId: person }} assistantHost={{ id: "a", name: "Assistant" }} clientFor={() => client} authed />);

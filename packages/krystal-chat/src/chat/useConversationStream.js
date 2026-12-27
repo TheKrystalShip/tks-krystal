@@ -29,7 +29,7 @@ const MAX_RETRY_MS = 30000;
  * @param {Pick<import("./types.js").AssistantClient, "events"> | null} options.client The assistant client whose `events` opens the stream.
  * @param {string | null} options.clientKey names which assistant; changing it re-opens the stream
  * @param {boolean} options.enabled Whether the stream runs; false closes it.
- * @param {(event: import("./types.js").EventFrame) => void} options.onEvent Called with every frame the stream delivers.
+ * @param {(event: import("./types.js").AssistantEvent) => void} options.onEvent Called with every event the stream delivers.
  * @param {() => void} [options.onResync] fires on every opening that follows an earlier attempt
  */
 function useConversationStream({ client, clientKey, enabled, onEvent, onResync }) {
@@ -69,7 +69,7 @@ function useConversationStream({ client, clientKey, enabled, onEvent, onResync }
                 if (gap && resyncRef.current) resyncRef.current();
                 gap = false;
               }
-              // The opening frame is the client's own report that the stream opened; it says nothing of a conversation.
+              // The first event is the client's own report that the stream opened; it says nothing of a conversation.
               if (evt.type === "hello") return;
               if (eventRef.current) eventRef.current(evt);
             },

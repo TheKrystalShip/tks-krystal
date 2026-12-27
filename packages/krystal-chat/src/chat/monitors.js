@@ -6,7 +6,7 @@
 // with the work. The person stops; stopping followed work ends the following, and the work goes on. This module reads the wire shape and names the words the chat draws it in; it holds
 // no state.
 
-import { toolLabel } from "./conversation.js";
+import { toolLabel } from "./entries.js";
 import { momentWords } from "./moments.js";
 
 /** The assistant's tool that makes and stops a conversation's monitors. */

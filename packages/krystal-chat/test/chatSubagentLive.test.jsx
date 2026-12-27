@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { Chat } from "@thekrystalship/krystal-chat";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -13,13 +17,12 @@ const REPORT = { kind: "subagent-report", id: "sa_1", title: "List game servers"
 const ENVELOPE = "<background-result kind=\"subagent\" sessionID=\"sa_1\" state=\"completed\" description=\"List game servers\">\nvalheim, terraria and factorio.\n</background-result>";
 
 describe("a subagent call whose tool class is write", () => {
-  it("is counted as a sub-agent asked, never as a change, and draws its line and its card (the live frames)", () => {
-    const out = [
-      { type: "tool.started", callId: "k1", tool: "subagent", class: "write", title: "Subagent \"List game servers\"", arguments: ARGS },
-      { type: "tool.success", callId: "k1", tool: "subagent", class: "write", text: "The subagent is working in the background", card: CARD, durationMs: 10000 },
-      { type: "turn.final", text: "Started it.", outcome: "ok" },
-    ].reduce((m, f) => reduceTurnFrame(m, f), [{ role: "user", content: "go" }, { role: "assistant", content: "Started it.", live: true }]);
-    render(<ChatThread messages={[{ ...out[0] }, { ...out[1], live: false, startedAt: 1, endedAt: 11000 }]} />);
+  it("is counted as a sub-agent asked, never as a change, and draws its line and its card as it comes", () => {
+    const out = play([
+      says.called("k1", "subagent", { class: "write", title: "Subagent \"List game servers\"", arguments: ARGS }),
+      says.did("k1", "subagent", "The subagent is working in the background", { class: "write", card: CARD, durationMs: 10000 }), says.wrote("Started it."), says.ended(),
+    ]);
+    render(<ChatThread messages={[{ ...out[0] }, { ...out[1], startedAt: 1, endedAt: 11000 }]} />);
     expect(screen.queryByText(/change/)).toBeNull();
     expect(screen.getByText(/asked 1 sub-agent/i)).toBeTruthy();
     expect(screen.getByText("List game servers").closest(".k-chat-card")).toBeTruthy();

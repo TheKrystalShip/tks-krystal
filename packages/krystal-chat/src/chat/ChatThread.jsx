@@ -1,12 +1,10 @@
 // ChatThread — renders a conversation's message list, dispatching each entry to the part that draws
 // its role. A product's own roles go through `renderEntry(msg, key)` first: whatever it returns other
 // than `undefined` is drawn for that entry, and `undefined` falls through to the shared roles below.
-// `renderCommand(msg, key)` draws a proposed action; the shared roles cover events, the command
-// cards, verification, and the two sides of the conversation.
+// `renderChange(msg, key)` draws a change; the shared roles cover events, the command
+// cards, and the two sides of the conversation.
 //
-// The thread also reads the entries as a sequence. A `verify` entry carrying the `cmdId` of a command
-// drawn here is folded into that command as `msg.verify`, so the action's card shows what it came to.
-// Each assistant answer learns whether it leads its run (`lead`), the run being the assistant-side
+// The thread also reads the entries as a sequence. Each assistant answer learns whether it leads its run (`lead`), the run being the assistant-side
 // entries between two messages from the person. A day separator goes in where the calendar day changes
 // between timestamped entries, and above the first one when that is not today.
 // `onUseCommand(name)` is handed to the /help card's Use buttons, and `loadAttachment(attachment)` reads
@@ -22,7 +20,7 @@
 // the answer is the assistant entry it stands beside, after the command and question entries between
 // them (behind it once the turn is done, ahead of it while the turn streams), and the row is the one
 // whose id is the change's `toolId`. `onOpenChange(msg)` opens the changes dock at one from that row.
-// A change with no such row is drawn by `renderCommand` where it stands.
+// A change with no such row is drawn by `renderChange` where it stands.
 //
 // `notes` are quiet lines of what happened in the conversation without waking the model. Each stands by its time
 // between turns: ahead of the first turn that began after it, and after the last turn when none did, so no line
@@ -32,7 +30,7 @@
 // A sub-agent that waits on the person has its ask drawn after the thread ("{description} asks"), answered through the
 // sub-agent handle; a memory review's entry is its event line with the lines it wrote (ChatReview).
 
-import { ChatEvent, ChatMemoryNote, ChatVerify, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
+import { ChatEvent, ChatMemoryNote, ChatDaySeparator, entryTime, dayKeyOf } from "./ChatMessageParts.jsx";
 import { ChatWaiting } from "./ChatInbox.jsx";
 import { ChatMessage } from "./ChatMessage.jsx";
 import { ChatCommandHelp, ChatCommandTools } from "./ChatCommandCards.jsx";
@@ -84,7 +82,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {any} [props.user] The signed-in person, passed to the renderers.
  * @param {string} [props.assistantName] What the assistant's turns are named.
  * @param {(msg: import("./types.js").Message, key: number) => import("react").ReactNode | undefined} [props.renderEntry] a product's own roles; `undefined` falls through to the shared ones
- * @param {(msg: import("./types.js").Message, key: number) => import("react").ReactNode} [props.renderCommand] draws a proposed action
+ * @param {(msg: import("./types.js").Message, key: number) => import("react").ReactNode} [props.renderChange] draws a change that no row holds
  * @param {(msg: import("./types.js").Message) => import("react").ReactNode} [props.renderCards] Draws the cards under a finished answer, given the message.
  * @param {(row: import("./types.js").ToolRow) => import("react").ReactNode} [props.renderCallCard] Draws the card of a call's result that its row in the Activity list opens to, given the row; null draws none.
  * @param {(turnId: number, rating: "up" | "down" | null, note?: string) => void} [props.onRate] Called with the record id, the rating (null clears it) and an optional note when the person rates an answer.
@@ -130,7 +128,7 @@ const EVENT_ROLES = new Set(["system", "scope", "checkpoint", "toggle", "notice"
  * @param {import("./types.js").ShellHandle} [props.shell] The conversation's commands, what they print and Stop.
  */
 function ChatThread({
-  messages, user, assistantName, renderEntry, renderCommand, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
+  messages, user, assistantName, renderEntry, renderChange, renderCards, renderCallCard, onRate, readOnlyFeedback, onUseCommand,
   onAnswer, onReply, askView, loadAttachment, pictures, onOpenMemory, onFork, onEdit, onRetry, onReadAloud, readingIndex = null, readFailedIndex = null, editingIndex = null, rows = true, onOpenConversation, onOpenChange,
   onContinue, onResume, onCarryOn, hooks, onSignIn, waiting, onSendNow, onWait, onCancelInput, unattended, monitors, subagents, review, notes,
   remember, rules, onOpenPast, place = null, placeRef, onAnswerForm, formAsked = null, shell,
@@ -146,11 +144,6 @@ function ChatThread({
     if (m.role === "user") lastUser = i;
     if (m.role === "assistant") lastAnswer = i;
   });
-  const outcomes = new Map();
-  for (const m of messages) {
-    if (m.role === "verify" && m.cmdId != null) outcomes.set(m.cmdId, m);
-  }
-  const folded = new Set();
   const out = [];
   // Starting from today puts a separator above the first dated entry only when it is from another day.
   let day = dayKeyOf(Date.now());
@@ -161,14 +154,6 @@ function ChatThread({
     return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon} alsoHere={!!m.rule && allowsHere(rules, m.permission)}
       onReply={onReply} onSignIn={onSignIn} open={!!onReply && m.state === "open"} />;
   };
-  const commandEntry = (m, i) => {
-    if (!renderCommand) return null;
-    const verify = m.cmdId != null ? outcomes.get(m.cmdId) : undefined;
-    if (!verify) return renderCommand(m, i);
-    folded.add(m.cmdId);
-    return renderCommand({ ...m, verify }, i);
-  };
-
   const turn = (m, i) => {
     const lead = m.role !== "user" && !runLed;
     if (m.role !== "user") runLed = true;
@@ -224,7 +209,6 @@ function ChatThread({
     const own = renderEntry ? renderEntry(m, i) : undefined;
     if (own !== undefined) { out.push(own); return; }
 
-    if (m.role === "verify" && m.cmdId != null && folded.has(m.cmdId)) return;
     if (onRows.placed.has(m)) return;
 
     out.push(
@@ -235,7 +219,7 @@ function ChatThread({
         : m.role === "commandTools"
           ? <ChatCommandTools key={i} msg={m} />
         : m.role === "command"
-          ? commandEntry(m, i)
+          ? (renderChange ? renderChange(m, i) : null)
         : m.role === "branchFrom"
           ? <ChatBranchMarker key={i} from={m.from} onOpen={onOpenConversation} />
         : m.role === "branchTo"
@@ -252,9 +236,6 @@ function ChatThread({
           ? askEntry(m, i)
         : m.role === "review"
           ? <ChatReview key={i} msg={m} review={review} />
-
-        : m.role === "verify"
-          ? <ChatVerify key={i} msg={m} />
           : turn(m, i),
     );
     // What the turn changed in the person's memory follows its answer, one line per change.

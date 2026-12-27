@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatActivity } from "../src/chat/ChatActivity.jsx";
-import { reduceTurnFrame, scaffoldHistory } from "../src/chat/conversation.js";
+import { scaffoldHistory } from "../src/chat/conversation.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
 
 const done = (extra) => ({ state: "done", values: [], summary: "", ...extra });
 
@@ -84,15 +86,14 @@ describe("ChatActivity", () => {
     expect(screen.getByRole("status").textContent).toBe("Web search \"datapath\"");
   });
 
+  const says = assistantSays("t1");
   const HOLDS = "It holds a value the assistant cannot see: use $STRIPE_KEY in its place.";
   const command = "echo 'STRIPE_KEY=[secret STRIPE_KEY]' > .env";
   const refusal = { tool: "shell", title: command, summary: HOLDS, outcome: "it holds a hidden value", isError: true, refused: true };
 
   it.each([
-    ["as it comes", () => reduceTurnFrame(
-      reduceTurnFrame([{ role: "user", content: "p" }, { role: "assistant", content: "" }],
-        { type: "tool.started", callId: "k1", tool: "shell", title: command, arguments: { command } }),
-      { type: "tool.failed", callId: "k1", text: HOLDS, ...refusal })],
+    ["as it comes", () => play([says.called("k1", "shell", { title: command, arguments: { command } }),
+      says.failed("k1", "shell", HOLDS, { outcome: "it holds a hidden value", refused: true })])],
     ["from the history", () => scaffoldHistory([{ kind: "turn", turn: { prompt: "p", final: "", outcome: "ok", tools: [refusal] } }])],
   ])("says a refused command was not run, and why, %s", (_, messages) => {
     render(<ChatActivity msg={{ ...messages().find((m) => m.role === "assistant"), startedAt: 1_000, endedAt: 2_000 }} />);

@@ -4,7 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { Chat, ChatAsk, AssistantProfile } from "@thekrystalship/krystal-chat";
 import { createAssistantClient } from "@thekrystalship/krystal-chat/lib/assistantClient";
 import { ChatThread } from "../src/chat/ChatThread.jsx";
-import { conversationsKey, markHeld, reduceTurnFrame, scaffoldHistory, settleAsk } from "../src/chat/conversation.js";
+import { conversationsKey, scaffoldHistory } from "../src/chat/conversation.js";
+import { markHeld, settleAsk } from "../src/chat/entries.js";
+import { assistantSays } from "../src/lib/acpSays.js";
+import { play } from "./play.js";
+
+const says = assistantSays("t1");
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -22,7 +27,7 @@ function client(extra = {}) {
     ...extra,
   };
   const proxy = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
 }
@@ -91,9 +96,9 @@ describe("an answer to an ask that fails", () => {
 
   it("settles as answered elsewhere when the assistant holds no such ask", async () => {
     const reply = vi.fn(() => Promise.reject(refusal(404, "permission-unknown", "Nothing waits on that.")));
-    const { c } = client({ turn: vi.fn((_b, { onEvent }) => new Promise(() => {
-      onEvent({ type: "turn.admitted", turnId: "t7", conversationId: "x" });
-      onEvent({ type: "permission.asked", request: { callId: "c1", requestId: "r1", tool: "stop_server", permission: "stop_server", patterns: [], always: [], title: "Stop Valheim" } });
+    const { c } = client({ turn: vi.fn((_b, { onTaken, onMessage }) => new Promise(() => {
+      onTaken({ turnId: "t7" });
+      onMessage(says.asked({ callId: "c1", requestId: "r1", tool: "stop_server", permission: "stop_server", patterns: [], always: [], title: "Stop Valheim" }));
     })), reply });
     render(<Site c={c} text="stop valheim" />);
     fireEvent.click(await screen.findByRole("button", { name: "Allow once" }));
@@ -112,10 +117,8 @@ describe("a re-asked ask", () => {
     expect(screen.getByText("What this will do changed since you answered, so it asks again.")).toBeTruthy();
   });
 
-  it("is carried from the frame's request", () => {
-    const out = reduceTurnFrame([{ role: "assistant", content: "" }], {
-      type: "permission.asked", request: { requestId: "r1", tool: "t", title: "T", reasked: true },
-    });
+  it("is told with the ask", () => {
+    const out = play([says.asked({ requestId: "r1", tool: "t", title: "T", reasked: true })], [{ role: "assistant", content: "" }]);
     expect(out[0].reasked).toBe(true);
   });
 });
@@ -187,9 +190,7 @@ describe("quiet hours", () => {
   });
 
   it("says on an ask when its notification is held until", () => {
-    const out = reduceTurnFrame([{ role: "assistant", content: "" }], {
-      type: "permission.asked", notifyAfter: AT, request: { requestId: "r1", tool: "t", title: "Stop Valheim" },
-    });
+    const out = play([says.asked({ requestId: "r1", tool: "t", title: "Stop Valheim" }, { notifyAfter: AT })], [{ role: "assistant", content: "" }]);
     render(<ChatAsk msg={out[0]} open onReply={() => {}} />);
     expect(screen.getByText(/^Held until /)).toBeTruthy();
   });
@@ -199,7 +200,7 @@ describe("continuing and resuming", () => {
   const cut = [{ role: "user", content: "back it up", ts: 1 }, { role: "assistant", content: "Started.", ts: 2, ended: "cutoff", errorText: "the phone did not answer", turnId: 4 }];
 
   it("continues a cut-off answer as a turn with no prompt, and draws no message of the person's", async () => {
-    const turn = vi.fn((_b, { onEvent }) => { onEvent({ type: "turn.final", text: "Done.", outcome: "ok" }); return Promise.resolve(); });
+    const turn = vi.fn((_b, { onMessage }) => { onMessage(says.wrote("Done.")); onMessage(says.ended()); return Promise.resolve(); });
     const { c } = client({ turn });
     draw(c, cut);
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));

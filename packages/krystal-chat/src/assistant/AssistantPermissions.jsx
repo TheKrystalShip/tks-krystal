@@ -4,7 +4,7 @@ import { Notice } from "@thekrystalship/krystal";
 import { SettingsRow, SettingsSection } from "@thekrystalship/krystal";
 import { Skeleton } from "@thekrystalship/krystal";
 import { Toggle } from "@thekrystalship/krystal";
-import { toolLabel } from "../chat/conversation.js";
+import { toolLabel } from "../chat/entries.js";
 import { allowsHere } from "../chat/rules.js";
 
 // AssistantPermissions — what the assistant may do without asking, drawn by the chat in the

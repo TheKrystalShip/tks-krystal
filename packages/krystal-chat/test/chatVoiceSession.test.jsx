@@ -45,7 +45,7 @@ function client(extra = {}) {
   };
   const proxy = new Proxy(impl, {
     get: (target, prop) => (prop === "emit" ? (e) => act(() => push(e))
-      : prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+      : prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return proxy;
 }

@@ -39,7 +39,7 @@ import { commandOf } from "./shell.js";
 import { ChatPastCards } from "./ChatPast.jsx";
 import { ChatSubagentCard } from "./ChatSubagents.jsx";
 import { momentWords } from "./moments.js";
-import { toolLabel } from "./conversation.js";
+import { toolLabel } from "./entries.js";
 import { isSilentReply } from "./silent.js";
 import { starterWords } from "./wakes.js";
 

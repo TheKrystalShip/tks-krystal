@@ -29,7 +29,7 @@ function client(extra = {}) {
     ...extra,
   };
   const proxy = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   return { c: proxy, emit: (frame) => act(() => { emit(frame); }) };
 }

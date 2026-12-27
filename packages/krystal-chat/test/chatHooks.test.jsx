@@ -19,7 +19,7 @@ function draw(extra) {
     events: ({ onEvent }) => { onEvent({ type: "hello" }); return new Promise(() => {}); }, streamId: () => null, ...extra,
   };
   const client = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   const messages = [
     { role: "user", content: "Remove Ketchup", ts: 1 },

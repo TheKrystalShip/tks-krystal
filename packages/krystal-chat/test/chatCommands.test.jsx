@@ -17,7 +17,7 @@ it("offers the commands an agent names later, and adds no words of its own to on
     events: ({ onEvent }) => { tell = onEvent; onEvent({ type: "hello" }); return new Promise(() => {}); },
   };
   const client = new Proxy(impl, {
-    get: (target, prop) => (prop in target ? target[prop] : prop === "declines" || prop === "then" ? undefined : () => new Promise(() => {})),
+    get: (target, prop) => (prop in target ? target[prop] : prop === "then" ? undefined : () => new Promise(() => {})),
   });
   localStorage.setItem(conversationsKey("p", "a"), JSON.stringify([{
     id: "c1", title: "Servers", hostId: "a", loaded: true, messages: [{ role: "user", content: "hello", ts: 1 }, { role: "assistant", content: "Hi", ts: 2 }],
