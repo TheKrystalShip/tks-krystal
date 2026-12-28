@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.5.0]
+
+### Changed
+- **A sentence is read at its first quiet,** in a session that shows the words as they are spoken (`onWords` of `useHandsFree`), so its text is at hand once it is known to be over. It needs tks-voice 3.1.0; with an older one the sentence is read
+  twice.
+
 ## [33.4.0]
 
 ### Added

@@ -156,9 +156,12 @@ describe("the words as they are spoken", () => {
     await speak(loud(1000));
     expect(looks.length).toBe(2);
     await speak(quiet(400));
-    expect(session.onUtterance).toHaveBeenCalledTimes(1);
+    // The pause takes the place of the look under way, as a reading that counts, and the cut leaves it to finish.
+    expect(looks.length).toBe(3);
     expect(looks[1].opts.signal.aborted).toBe(true);
-    await act(async () => { looks[1].answer({ text: "Tell Marta that" }); await vi.advanceTimersByTimeAsync(0); });
+    expect(looks[2].opts).toEqual({});
+    expect(session.onUtterance).toHaveBeenCalledTimes(1);
+    await act(async () => { looks[1].answer({ text: "Tell Marta that" }); looks[2].answer({ text: "Tell Marta that it works." }); await vi.advanceTimersByTimeAsync(0); });
     expect(onWords).toHaveBeenCalledTimes(1);
     r.unmount();
   });

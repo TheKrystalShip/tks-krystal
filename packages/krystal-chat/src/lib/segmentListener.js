@@ -10,7 +10,7 @@
 //   - says `onOnset` once speech has run for `onsetFrames` frames, well before a segment starts, and `onSpeechEnd` when that
 //     speech stops without becoming a segment or the segment it became is cut: what yields to a voice (an answer being
 //     played) can step aside at the first sign of one, since a false onset costs it only a dip;
-//   - hands on what a segment holds so far (`onSoFar`) while it goes on, soon after it has started and then again and again (SO_FAR), for whoever shows the words as they are spoken;
+//   - hands on what a segment holds so far (`onSoFar`) while it goes on, soon after it has started, then again and again (SO_FAR), and at the first quiet, when it may be whole (PAUSE_MS), for whoever shows the words as they are spoken;
 //   - says `onQuiet` once when `fallbackMs` have passed since a segment was cut and nobody has begun another: the page
 //     settles the turn it holds open then.
 //
@@ -40,6 +40,9 @@ export const MUTED_PIECE = Object.freeze({ length: 2000, every: 1000 });
 /** When what a segment holds so far is handed on: how long after it has started, so that the person sees early that they are heard, and how often from then on, in milliseconds. */
 export const SO_FAR = Object.freeze({ first: 150, every: 350 });
 
+/** How long the voice has stopped when a segment is handed on as one that may be whole, in milliseconds: well before `stopMs`, and longer than the gap within a word. */
+export const PAUSE_MS = 64;
+
 const FRAME_MS = (FRAME * 1000) / 16000;
 
 /**
@@ -48,7 +51,8 @@ const FRAME_MS = (FRAME * 1000) / 16000;
  * @property {number} stopMs how long the voice stops before a segment is cut
  * @property {number} fallbackMs how long the person stays quiet after a segment before `onQuiet`
  * @property {(pcm: Int16Array) => void} onSegment a segment, 16 kHz mono signed 16-bit
- * @property {(pcm: Int16Array) => void} [onSoFar] the segment that goes on, from its start; never while the session is muted by voice
+ * @property {(pcm: Int16Array, paused: boolean) => void} [onSoFar] the segment that goes on, from its start; never while the session is muted by voice.
+ *   `paused` when the voice has just stopped: unless the person goes on, the segment that is cut is this one with nothing but quiet added
  * @property {() => void} [onOnset] speech has run for `onsetFrames` frames, once per stretch of speech
  * @property {() => void} [onSpeechEnd] a stretch of speech that raised `onOnset` is over: it stopped short of a segment, or its segment was cut
  * @property {() => void} onQuiet the person has stayed quiet for `fallbackMs` since the last segment
@@ -71,6 +75,7 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onSo
   const everyFrames = Math.round(MUTED_PIECE.every / FRAME_MS);
   const firstLookFrames = Math.round(SO_FAR.first / FRAME_MS);
   const nextLookFrames = Math.round(SO_FAR.every / FRAME_MS);
+  const pauseFrames = Math.round(PAUSE_MS / FRAME_MS);
   let carry = new Int16Array(0);
   let generation = 0;
   let stopped = false;
@@ -186,10 +191,9 @@ export function createSegmentListener({ vad, stopMs, fallbackMs, onSegment, onSo
       armedAt = -1;
       if (onState) onState("capturing");
     }
-    // Not in a silence, which the end of the segment may be.
-    else if (onSoFar && silent === 0 && told === 0 && !muted() && frames.length >= lookAt) {
+    else if (onSoFar && told === 0 && !muted() && (silent === pauseFrames || (silent === 0 && frames.length >= lookAt))) {
       lookAt = frames.length + nextLookFrames;
-      onSoFar(joined(frames));
+      onSoFar(joined(frames), silent > 0);
     }
   };
 

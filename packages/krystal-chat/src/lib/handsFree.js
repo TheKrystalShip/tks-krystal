@@ -294,20 +294,24 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
   const utterancesRef = React.useRef(/** @type {ReturnType<typeof createUtteranceListener> | null} */ (null));
   const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
   const level = React.useCallback(() => (pausedRef.current ? 0 : meterRef.current()), []);
-  // What was said so far, read one look at a time; a segment that was cut ends the look, as its own reading tells the rest.
+  // What was said so far, read one look at a time. A segment that was cut ends the look, as its own reading tells the rest. The look at a pause is
+  // another matter: it reads what the segment will be if the person stays quiet, so it is asked for as a reading that counts, takes the place of a
+  // look under way, and is let finish. The assistant's speech daemon has its answer at hand when the segment itself arrives.
   const wordsRef = React.useRef(onWords);
   wordsRef.current = onWords;
   const showsWords = !!onWords;
-  const lookRef = React.useRef(/** @type {AbortController | null} */ (null));
+  const lookRef = React.useRef(/** @type {{ abort: () => void, signal: AbortSignal } | null} */ (null));
   const endLook = React.useCallback(() => { if (lookRef.current) lookRef.current.abort(); lookRef.current = null; }, []);
-  const look = React.useCallback((/** @type {Int16Array} */ pcm) => {
-    if (lookRef.current || !client) return;
-    const mine = new AbortController();
+  const look = React.useCallback((/** @type {Int16Array} */ pcm, /** @type {boolean} */ paused) => {
+    if (!client || (lookRef.current && !paused)) return;
+    endLook();
+    const cut = new AbortController();
+    const mine = { signal: cut.signal, abort: () => { if (!paused) cut.abort(); } };
     lookRef.current = mine;
-    Promise.resolve(client.transcribe(/** @type {ArrayBuffer} */ (pcm.buffer), { ifIdle: true, signal: mine.signal })).then((read) => {
+    Promise.resolve(client.transcribe(/** @type {ArrayBuffer} */ (pcm.buffer), paused ? {} : { ifIdle: true, signal: mine.signal })).then((read) => {
       if (lookRef.current === mine && read && read.text && wordsRef.current) wordsRef.current(read.text);
     }, () => {}).finally(() => { if (lookRef.current === mine) lookRef.current = null; });
-  }, [client]);
+  }, [client, endLook]);
 
   React.useEffect(() => {
     pausedRef.current = held;
