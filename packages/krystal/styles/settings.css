@@ -32,6 +32,41 @@
   margin-left: auto;
 }
 
+/* A picture where the icon's chip stands. */
+.k-settings-row__mark {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+}
+
+/* The arrow's place in a row that has nothing to open yet. */
+.k-settings-row__space {
+  width: 30px;
+}
+
+/* A row that opens, and the rows under it, set in to its words. */
+.k-settings-entry + :is(.k-settings-entry, .k-settings-row),
+.k-settings-row + .k-settings-entry {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.k-settings-entry__rows {
+  padding: 0 0 var(--s-2) 40px;
+  background: var(--surface-0);
+}
+
+.k-settings-entry__rows > .k-settings-row {
+  background: none;
+}
+
+@media (max-width: 768px) {
+  .k-settings-entry__rows {
+    padding-left: var(--s-3);
+  }
+}
+
 /* A read-only value sitting where a control sits, or named inside a row's line; `--mono` for an
    identifier. */
 .k-settings-value {

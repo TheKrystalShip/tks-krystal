@@ -1,4 +1,6 @@
+import React from "react";
 import { BriefCard } from "./BriefCard.jsx";
+import { IconButton } from "./Button.jsx";
 import { Icon } from "./Icon.jsx";
 
 // settings-primitives.jsx — the settings furniture: a titled section of rows, and a row
@@ -10,9 +12,13 @@ import { Icon } from "./Icon.jsx";
 // A control that fits beside the words stays there; one that does not drops under them, full width.
 // `controlsBelow` puts the controls under the words at phone width whatever their size.
 // Omitted, the row is the neutral one every existing caller renders.
+// A row with `rows` opens: an arrow at its end shows them under it, set in to its words. The caller holds whether it is
+// open, so that one of several may be. `rows={null}` is a row among such that has nothing to show yet: its controls stand
+// where theirs do.
 /**
  * @param {object} props
- * @param {string} props.icon A Lucide name.
+ * @param {string} [props.icon] A Lucide name.
+ * @param {import("react").ReactNode} [props.mark] Drawn in the icon's place, 28px square: a picture of what the row is about.
  * @param {import("react").ReactNode} props.title The row's label.
  * @param {import("react").ReactNode} [props.sub] A quieter line under the title.
  * @param {"success" | "warn" | "danger" | "info"} [props.tone] Tints the row for a verdict.
@@ -20,13 +26,20 @@ import { Icon } from "./Icon.jsx";
  * @param {boolean} [props.mono] Sets `value` in the monospace face (an id, a path).
  * @param {boolean} [props.controlsBelow] At phone width the controls take their own line under the words, indented to them; a `wide` field or a Select fills it.
  * @param {string} [props.className] Extra class names on the row.
+ * @param {import("react").ReactNode} [props.rows] SettingsRows under this one, shown while it is open; null keeps the arrow's place.
+ * @param {boolean} [props.open] Whether they are shown.
+ * @param {(open: boolean) => void} [props.onOpenChange] Told when the arrow is pressed.
+ * @param {string} [props.openLabel] The arrow's name, where `title` is no text.
  * @param {import("react").ReactNode} [props.children] The row's controls, after `value`.
  */
-function SettingsRow({ icon, title, sub, tone, value, mono = false, controlsBelow = false, className, children }) {
-  return (
+function SettingsRow({
+  icon, mark, title, sub, tone, value, mono = false, controlsBelow = false, rows, open = false, onOpenChange, openLabel, className, children,
+}) {
+  const id = React.useId();
+  const row = (
     <div className={"k-brief__item k-brief__item--static k-settings-row" + (tone ? " k-brief__item--" + tone : "")
       + (controlsBelow ? " k-settings-row--below" : "") + (className ? " " + className : "")}>
-      <span className="k-brief__icon"><Icon name={icon} size={14} /></span>
+      {mark ? <span className="k-settings-row__mark">{mark}</span> : <span className="k-brief__icon"><Icon name={icon} size={14} /></span>}
       <div className="k-brief__body">
         <span className="k-brief__item-title"><span className="k-brief__titletext">{title}</span></span>
         {sub && <span className="k-brief__detail" style={{ whiteSpace: "normal" }}>{sub}</span>}
@@ -34,7 +47,19 @@ function SettingsRow({ icon, title, sub, tone, value, mono = false, controlsBelo
       <div className="k-settings-row__controls">
         {value != null && <span className={"k-settings-value" + (mono ? " k-settings-value--mono" : "")}>{value}</span>}
         {children}
+        {rows && (
+          <IconButton icon={open ? "chevron-up" : "chevron-down"} size="sm" label={openLabel || (typeof title === "string" ? title : "More")}
+            aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => onOpenChange && onOpenChange(!open)} />
+        )}
+        {rows === null && <span className="k-settings-row__space" />}
       </div>
+    </div>
+  );
+  if (rows === undefined) return row;
+  return (
+    <div className="k-settings-entry">
+      {row}
+      {rows && open && <div id={id} className="k-settings-entry__rows">{rows}</div>}
     </div>
   );
 }

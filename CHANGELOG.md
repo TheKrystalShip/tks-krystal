@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.6.0]
+
+### Added
+- **A settings row may open:** `SettingsRow` takes `rows`, shown under it while `open`, with an arrow that tells `onOpenChange`. `rows={null}` keeps the arrow's place in a row that has none yet.
+- `SettingsRow` takes `mark`, a picture in the place of its icon.
+
 ## [33.5.0]
 
 ### Changed

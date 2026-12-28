@@ -588,6 +588,11 @@ export function SettingsExamples() {
           <SettingsRow icon="alert-triangle" title="Warn row" tone="warn"><Button size="sm" variant="outline">Action</Button></SettingsRow>
           <SettingsRow icon="x-circle" title="Danger row" tone="danger"><Button size="sm" variant="danger">Remove</Button></SettingsRow>
           <SettingsRow icon="info" title="Info row" tone="info" />
+          <SettingsRow icon="layers" title="A row that opens" sub="Its arrow shows the rows under it" value="Two" open={on} onOpenChange={setOn} rows={<>
+            <SettingsRow icon="gauge" title="First" value="High" />
+            <SettingsRow icon="timer" title="Second" value="5 h" />
+          </>}><Button size="sm" variant="secondary">Use</Button></SettingsRow>
+          <SettingsRow icon="layers" title="One with nothing to open yet" rows={null}><Button size="sm" variant="secondary">Use</Button></SettingsRow>
           <SettingsRow icon="fingerprint" title="Read-only value" value="active" />
           <SettingsRow icon="key" title="Read-only identifier" mono value="acct_01HZX7Q2" />
         </SettingsSection>
