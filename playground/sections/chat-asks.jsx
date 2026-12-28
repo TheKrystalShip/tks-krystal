@@ -13,6 +13,12 @@ const EDIT = {
   edits: [{ path: "saves/server.properties", startLine: 23, before: "level-name=world\nmax-players=10\n", after: "level-name=world\nmax-players=20\n" }],
 };
 
+const GAME = {
+  role: "ask", id: "c4", requestId: "r4", tool: "try_game", title: "Add the game Quake Live",
+  summary: "Its server was tried in a closed test and worked. It is downloaded from Steam, and tried once more here before it is added.", state: "open",
+  edits: [{ path: "quake-live.yaml", before: "", after: Array.from({ length: 40 }, (_, i) => "setting_" + (i + 1) + ": ''").join("\n") + "\n" }],
+};
+
 const PUSH = {
   role: "ask", id: "c3", requestId: "r3", tool: "shell", permission: "shell", rule: "push", everyTime: true,
   title: "Push to origin", summary: "git push origin main", state: "open",
@@ -45,10 +51,10 @@ const CLIENT = {
 };
 
 /** An ask that answers itself in a moment, so each press shows how the card ends. */
-function Live({ msg, alsoHere }) {
+function Live({ msg, alsoHere, folded }) {
   const [m, setM] = React.useState(msg);
   const reply = (_msg, r, message) => new Promise((done) => setTimeout(() => { setM({ ...m, state: r, message }); done(); }, 600));
-  return <ChatAsk msg={m} open alsoHere={alsoHere} onReply={reply} />;
+  return <ChatAsk msg={m} open alsoHere={alsoHere} folded={folded} onReply={reply} />;
 }
 
 export default function ChatAsksSection() {
@@ -59,6 +65,9 @@ export default function ChatAsksSection() {
       </Sub>
       <Sub title="ChatAsk carrying the edit it asks about">
         <div style={{ maxWidth: 640 }}><Live msg={EDIT} /></div>
+      </Sub>
+      <Sub title="ChatAsk whose edit is a technical file: hidden behind Show details, and scrolled to its end when shown">
+        <div style={{ maxWidth: 640 }}><Live msg={GAME} folded /></div>
       </Sub>
       <Sub title="ChatAsk of a command that always asks, and the same where the conversation allows every other">
         <div style={{ maxWidth: 640, display: "grid", gap: 8 }}>

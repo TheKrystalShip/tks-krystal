@@ -85,7 +85,7 @@ function ChatSubagentAsk({ sub, onReply, askView, onSignIn }) {
         <Icon name="git-fork" size={12} strokeWidth={2} />
         {sub.description + " asks"}
       </span>
-      <ChatAsk msg={msg} title={v.title} sub={v.sub} body={v.body} icon={v.icon}
+      <ChatAsk msg={msg} title={v.title} sub={v.sub} body={v.body} icon={v.icon} folded={v.folded}
         onReply={onReply} onSignIn={onSignIn} open={!!onReply} />
     </div>
   );

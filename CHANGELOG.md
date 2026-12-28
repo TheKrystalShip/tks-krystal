@@ -1,5 +1,10 @@
 # Changelog
 
+## [33.1.0]
+
+### Added
+- **What an ask would edit can begin hidden:** `AskView.folded` (and `ChatAsk`'s `folded`) puts its edits behind "Show details", for a technical file that the ask's words already say. Shown, a long one scrolls in its own area, by touch, wheel and keyboard.
+
 ## [33.0.0]
 
 **The chat speaks to the assistant over one connection alone.** It needs an assistant whose front is 6.0.0 or later.

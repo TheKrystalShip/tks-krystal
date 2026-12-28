@@ -1506,6 +1506,7 @@ export {};
  * @property {string | null} [sub] the line under the title in place of the summary; null draws none
  * @property {import("react").ReactNode} [body] what the action does, drawn in the card under its title
  * @property {string} [icon] a Lucide name for the card while it waits
+ * @property {boolean} [folded] whether what it would edit begins hidden behind "Show details", for a technical file that its words already say
  */
 
 /**

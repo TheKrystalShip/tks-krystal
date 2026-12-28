@@ -121,6 +121,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* The row that shows and hides what an ask would change, where its words say enough. */
+.k-chat-ask__details {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 /* The mark in the place of a hidden value, in what a command printed or in the command itself. */
 .k-chat-secret {
   padding: 1px 5px;

@@ -45,6 +45,28 @@ describe("ChatAsk", () => {
   const msg = { role: "ask", id: "c1", requestId: "r1", tool: "edit_file", title: "Edit server.cfg", state: "open",
     edits: [{ path: "server.cfg", before: "a\n", after: "b\n" }] };
 
+  it("begins with its edits hidden where the product folds them, and shows the whole file in an area that scrolls", () => {
+    const after = Array.from({ length: 60 }, (_, i) => "line " + (i + 1)).join("\n") + "\n";
+    const { container } = render(<ChatThread messages={[{ ...msg, edits: [{ path: "game.yaml", before: "", after }] }]} onReply={vi.fn()} askView={() => ({ folded: true })} />);
+    const details = screen.getByRole("button", { name: "Show details" });
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".k-chat-diff")).toBeNull();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
+
+    fireEvent.click(details);
+    const file = screen.getByRole("group", { name: "Changes to game.yaml" });
+    expect(file.tabIndex).toBe(0);
+    expect(file.textContent).toContain("line 60");
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(container.querySelector(".k-chat-diff")).toBeNull();
+  });
+
+  it("shows its edits at once where nobody folds them", () => {
+    render(<ChatAsk msg={msg} open onReply={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Changes to server.cfg" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
+  });
+
   it("has no Always allow where the ask is put every time", () => {
     const [, msg] = play([asked({ always: [] })]);
     render(<ChatAsk msg={msg} open onReply={vi.fn()} />);

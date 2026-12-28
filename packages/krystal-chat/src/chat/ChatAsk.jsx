@@ -7,7 +7,8 @@
 // `msg` is an `ask` entry: `{ requestId, tool, title, summary?, edits?, state, message?, reasked?, heldUntil?, rule? }`, its
 // state `open`, `once`, `always`, `reject`, `ended` (its turn ended first) or `elsewhere` (answered on another
 // surface). A product names the action its own way through `title`, `sub` (null draws no line), `body` (drawn above
-// the edits) and `icon`. An ask put again because what it will do changed since the person answered says so, and one
+// the edits), `icon`, and `folded` where its edits are a technical file that its words already say: they then stand behind
+// "Show details". An ask put again because what it will do changed since the person answered says so, and one
 // whose notification waits for the person's quiet hours to end says until when. One of a command that asks every time
 // whatever was allowed (`rule`) says so, "also here" where the conversation allows the others (`alsoHere`), and shows the
 // command. An answer that carries where it came from (`answeredFrom`, "Cinema", "a notification") and when (`repliedAt`)
@@ -18,7 +19,7 @@
 
 import React from "react";
 
-import { Button } from "@thekrystalship/krystal";
+import { Button, Icon } from "@thekrystalship/krystal";
 import { Input } from "@thekrystalship/krystal";
 
 import { ChatCard, ChatCardRow, ChatCardRows } from "./ChatCard.jsx";
@@ -44,16 +45,18 @@ const REASKED = "What this will do changed since you answered, so it asks again.
  * @param {string | null} [props.sub] the line under the title in place of the summary; null draws none
  * @param {import("react").ReactNode} [props.body] what the action does, under its title
  * @param {string} [props.icon] a Lucide name for the card while it waits
+ * @param {boolean} [props.folded] whether the edits begin hidden behind "Show details"
  * @param {boolean} [props.open] whether the person may still answer
  * @param {boolean} [props.alsoHere] whether the conversation's own rules allow the others of its kind, for an ask that is put all the same
  * @param {(msg: import("./types.js").Message, reply: "once" | "always" | "reject", message?: string) => unknown} [props.onReply]
  * @param {() => void} [props.onSignIn] Takes the person through the site's sign-in again, offered when a reply is refused because their grant ended.
  */
-function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", open, alsoHere = false, onReply, onSignIn }) {
+function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-question", folded = false, open, alsoHere = false, onReply, onSignIn }) {
   const [sending, setSending] = React.useState(/** @type {string | null} */ (null));
   const [failed, setFailed] = React.useState(/** @type {{ why: string, signIn: boolean } | null} */ (null));
   const [rejecting, setRejecting] = React.useState(false);
   const [feedback, setFeedback] = React.useState("");
+  const [detailed, setDetailed] = React.useState(false);
   const fieldRef = React.useRef(/** @type {HTMLInputElement | null} */ (null));
   React.useEffect(() => {
     if (rejecting && fieldRef.current) fieldRef.current.focus({ preventScroll: true });
@@ -99,7 +102,15 @@ function ChatAsk({ msg, title: named, sub: subGiven, body, icon = "shield-questi
     <ChatCard className="k-chat-actcard k-chat-ask" tone="warn" icon={icon} title={asked}
       sub={subGiven !== undefined ? subGiven : own} subMono={false}>
       {body !== undefined ? body : msg.rule && msg.summary && <pre className="k-chat-ask__command"><SecretText text={msg.summary} /></pre>}
-      {edits.map((edit, i) => <ChatChangeDiff key={edit.path || i} edit={edit} />)}
+      {folded && edits.length > 0 && (
+        <button type="button" className="k-chat-change__head k-chat-ask__details" aria-expanded={detailed} onClick={() => setDetailed(!detailed)}>
+          <span className="k-chat-change__pen k-chat-change__pen--muted">
+            <Icon name={detailed ? "chevron-down" : "chevron-right"} size={14} strokeWidth={2} />
+          </span>
+          {detailed ? "Hide details" : "Show details"}
+        </button>
+      )}
+      {(!folded || detailed) && edits.map((edit, i) => <ChatChangeDiff key={edit.path || i} edit={edit} />)}
       {(msg.reasked || msg.heldUntil != null || failed) && (
         <ChatCardRows>
           {msg.reasked && <ChatCardRow label="Changed" value={REASKED} />}

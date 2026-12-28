@@ -151,7 +151,7 @@ function ChatThread({
 
   const askEntry = (m, i) => {
     const v = (askView && askView(m)) || {};
-    return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon} alsoHere={!!m.rule && allowsHere(rules, m.permission)}
+    return <ChatAsk key={i} msg={m} title={v.title} sub={v.sub} body={v.body} icon={v.icon} folded={v.folded} alsoHere={!!m.rule && allowsHere(rules, m.permission)}
       onReply={onReply} onSignIn={onSignIn} open={!!onReply && m.state === "open"} />;
   };
   const turn = (m, i) => {
