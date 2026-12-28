@@ -18,10 +18,10 @@ export const updateOf = (message) => (message.method === "session/update" ? mess
 /** @type {(message: import("../chat/types.js").AcpMessage) => any} The state that ends a turn, or null. */
 export const endOf = (message) => { const update = updateOf(message); return update?.sessionUpdate === "state_update" && update.state === "idle" ? update : null; };
 
-/** @type {(message: import("../chat/types.js").AcpMessage) => { mime: string, data: string } | null} A part of the answer read aloud, or null. */
+/** @type {(message: import("../chat/types.js").AcpMessage) => { mime: string, data: string, sentence?: string } | null} A part of the answer read aloud with the words said in it, or null. */
 export const soundOf = (message) => {
   const update = updateOf(message);
-  return update?.sessionUpdate === "agent_message_chunk" && update.content.type === "audio" ? { mime: update.content.mimeType, data: update.content.data } : null;
+  return update?.sessionUpdate === "agent_message_chunk" && update.content.type === "audio" ? { mime: update.content.mimeType, data: update.content.data, sentence: beside(update, "sentence") } : null;
 };
 
 /** @type {(message: import("../chat/types.js").AcpMessage) => import("../chat/types.js").PictureCourse | null} How far a picture is that a call draws, or null. */

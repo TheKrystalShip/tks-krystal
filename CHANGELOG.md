@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.2.0]
+
+### Added
+- **A spoken answer says which sentence is heard:** `createSpokenReply` takes `onSentence`, called with the words of each sentence as it begins to play, and `soundOf` gives them as `sentence`. The words come from an assistant whose
+  harness is 24.4.0 or later; from an older one `onSentence` is given "".
+
 ## [33.1.0]
 
 ### Added

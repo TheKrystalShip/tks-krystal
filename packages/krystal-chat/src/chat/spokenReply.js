@@ -20,11 +20,12 @@ import { chatAudio } from "./chatAudio.js";
 /**
  * One turn's spoken answer: queues its parts (`soundOf` a message) and plays them back to back. `onIdle` is
  * called each time the last sentence queued has been played, which is when a surface listening
- * hands-free may listen again without hearing the assistant's own voice.
- * @param {{ onIdle?: () => void }} [options]
- * @returns {{ push: (sound: { mime: string, data: string }) => void, stop: () => void, level: () => number, readonly speaking: boolean }}
+ * hands-free may listen again without hearing the assistant's own voice. `onSentence` is called as each sentence begins to
+ * be heard, with its words, or with "" when the assistant did not say them.
+ * @param {{ onIdle?: () => void, onSentence?: (words: string) => void }} [options]
+ * @returns {{ push: (sound: { mime: string, data: string, sentence?: string }) => void, stop: () => void, level: () => number, readonly speaking: boolean }}
  */
-function createSpokenReply({ onIdle } = {}) {
+function createSpokenReply({ onIdle, onSentence } = {}) {
   let queue = [];
   let playing = false;
   let source = null;
@@ -51,7 +52,7 @@ function createSpokenReply({ onIdle } = {}) {
 
       // decodeAudioData detaches the buffer it is given, so each part is decoded from its own copy —
       // a retry or a second listener would otherwise get an empty one.
-      const buffer = await audio.decodeAudioData(next.slice(0));
+      const buffer = await audio.decodeAudioData(next.sound.slice(0));
       if (stopped) return;
 
       await /** @type {Promise<void>} */ (new Promise((done) => {
@@ -60,6 +61,7 @@ function createSpokenReply({ onIdle } = {}) {
         if (!chatAudio.route(source)) source.connect(audio.destination);
         source.onended = () => { source = null; done(); };
         source.start();
+        if (onSentence) onSentence(next.sentence);
       }));
     } catch {
       // A sentence that will not decode is a sentence not heard. The words are already on the screen,
@@ -82,7 +84,7 @@ function createSpokenReply({ onIdle } = {}) {
         const binary = atob(sound.data);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        queue.push(bytes.buffer);
+        queue.push({ sound: bytes.buffer, sentence: sound.sentence || "" });
       } catch {
         return;
       }

@@ -213,4 +213,25 @@ describe("a spoken reply", () => {
     const { createSpokenReply } = await import("../src/chat/spokenReply.js");
     expect(createSpokenReply().level()).toBe(0);
   });
+
+  it("says the words of each sentence as it begins to be heard, and not before", async () => {
+    const { chatAudio } = await import("../src/chat/chatAudio.js");
+    const { createSpokenReply } = await import("../src/chat/spokenReply.js");
+    const sources = [];
+    const ctx = {
+      destination: {}, decodeAudioData: () => Promise.resolve({}),
+      createBufferSource: () => { const source = { connect: () => {}, start: () => {}, stop: () => {}, onended: () => {} }; sources.push(source); return source; },
+    };
+    vi.spyOn(chatAudio, "context").mockReturnValue(/** @type {any} */ (ctx));
+    vi.spyOn(chatAudio, "route").mockReturnValue(true);
+    const heard = [];
+    const reply = createSpokenReply({ onSentence: (words) => heard.push(words) });
+    reply.push({ mime: "audio/wav", data: btoa("one"), sentence: "The first." });
+    reply.push({ mime: "audio/wav", data: btoa("two"), sentence: "The second." });
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    expect(heard).toEqual(["The first."]);
+    sources[0].onended();
+    await vi.waitFor(() => expect(heard).toEqual(["The first.", "The second."]));
+    vi.restoreAllMocks();
+  });
 });

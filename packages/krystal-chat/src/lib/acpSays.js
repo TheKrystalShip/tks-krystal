@@ -37,7 +37,7 @@ export function assistantSays(turnId, sessionId = "c1") {
     resumed: (/** @type {number} */ after) => state("running", { resumed: after }),
     drew: (/** @type {import("../chat/types.js").PictureCourse} */ picture) => state("running", { picture }),
     wrote: (/** @type {string} */ words) => say({ sessionUpdate: "agent_message_chunk", messageId: `${turnId}/reply`, content: text(words) }),
-    spoke: (/** @type {string} */ data, mimeType = "audio/wav") => say({ sessionUpdate: "agent_message_chunk", messageId: `${turnId}/reply`, content: { type: "audio", data, mimeType } }),
+    spoke: (/** @type {string} */ data, /** @type {string | undefined} */ sentence = undefined, mimeType = "audio/wav") => say({ sessionUpdate: "agent_message_chunk", messageId: `${turnId}/reply`, content: { type: "audio", data, mimeType }, ...saying({ sentence }) }),
     /** What it wrote is taken back, by a hook where one did it. @param {object} [hook] */
     tookBack: (hook) => say({ sessionUpdate: "agent_message", messageId: `${turnId}/reply`, content: [], ...(hook ? saying({ hook }) : {}) }),
     thought: (/** @type {string} */ words) => say({ sessionUpdate: "agent_thought_chunk", messageId: `${turnId}/thought`, content: text(words) }),
