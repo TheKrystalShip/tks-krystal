@@ -137,6 +137,33 @@ describe("listening while the assistant's voice plays", () => {
   });
 });
 
+describe("the words as they are spoken", () => {
+  it("are told while a segment goes on, one look at a time, and not once it is cut", async () => {
+    const speech = client();
+    const looks = [];
+    speech.transcribe.mockImplementation((_pcm, opts) => new Promise((answer) => { looks.push({ opts, answer }); }));
+    const onWords = vi.fn();
+    const session = { open: true, onUtterance: vi.fn(() => Promise.resolve(null)), endpointing: ENDPOINTING, activity: fakeActivity(), onQuiet: vi.fn() };
+    const r = renderHook((p) => useHandsFree(p), { initialProps: { client: speech, enabled: true, playing: false, session, onWords } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    await speak(loud(1500));
+    expect(looks.length).toBe(1);
+    expect(looks[0].opts.ifIdle).toBe(true);
+    await act(async () => { looks[0].answer({ text: "Tell Marta" }); await vi.advanceTimersByTimeAsync(0); });
+    expect(onWords.mock.calls).toEqual([["Tell Marta"]]);
+
+    await speak(loud(1000));
+    expect(looks.length).toBe(2);
+    await speak(quiet(400));
+    expect(session.onUtterance).toHaveBeenCalledTimes(1);
+    expect(looks[1].opts.signal.aborted).toBe(true);
+    await act(async () => { looks[1].answer({ text: "Tell Marta that" }); await vi.advanceTimersByTimeAsync(0); });
+    expect(onWords).toHaveBeenCalledTimes(1);
+    r.unmount();
+  });
+});
+
 describe("openMicrophone", () => {
   it("reports what the browser applied to the track", async () => {
     const seen = vi.fn();

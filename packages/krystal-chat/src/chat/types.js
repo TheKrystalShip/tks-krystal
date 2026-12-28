@@ -1662,7 +1662,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<AssistantHealth>} health the assistant's own `/health`, asked with no credential
  * @property {(opts?: CallOptions) => Promise<SpeechCapabilities>} speech
  * @property {(opts?: CallOptions) => Promise<any>} wakeSpeech
- * @property {(pcm: ArrayBuffer, opts?: CallOptions) => Promise<Transcript>} transcribe 16 kHz mono signed 16-bit PCM
+ * @property {(pcm: ArrayBuffer, opts?: CallOptions & { ifIdle?: boolean }) => Promise<Transcript | null>} transcribe 16 kHz mono signed 16-bit PCM; with `ifIdle` null when the recogniser is reading something else
  * @property {(text: string, opts?: CallOptions & { format?: "wav" | "pcm", markdown?: boolean }) => Promise<Blob>} say a line in the assistant's voice; `markdown` says the text is a reply as written, which the assistant reduces to speech
  * @property {(body: { conversationId: string, opener: "button" | "trigger", speak?: boolean, speechFormat?: "wav" | "pcm", endpointing?: "harness" }) => Promise<VoiceSession>} [openVoice] opens the hands-free session on a conversation, moving the one that stood; a client without the voice calls offers no session
  * @property {(opts?: CallOptions) => Promise<VoiceSession | null>} [voice] the open session, or null when none is

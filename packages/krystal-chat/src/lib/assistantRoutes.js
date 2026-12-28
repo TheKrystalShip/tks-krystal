@@ -171,9 +171,10 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
   };
 
   // POST /speech/transcribe — 16kHz mono signed 16-bit PCM, answered with the words in it. The same
-  // audio twice is the same words, so a refused bearer is renewed and the recording sent again.
+  // audio twice is the same words, so a refused bearer is renewed and the recording sent again. With `ifIdle` it is
+  // read only while the recogniser has nothing else to read, and the answer is null otherwise.
   const transcribe = async (pcm, opts) => {
-    const res = await call("POST", "/speech/transcribe", {
+    const res = await call("POST", opts && opts.ifIdle ? "/speech/transcribe?ifIdle=true" : "/speech/transcribe", {
       headers: { "Content-Type": "application/octet-stream", Accept: "application/json" },
       body: pcm,
       signal: opts && opts.signal,

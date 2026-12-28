@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.4.0]
+
+### Added
+- **A page may show a person's words as they are spoken:** `useHandsFree` takes `onWords`, told what was said so far as soon as they are heard to speak, and again about three times a second while they go on. It needs the assistant's front 6.2.0 and harness 24.5.0. The words may
+  still change, what counts is the outcome as before, and they never keep it waiting (`transcribe` with `ifIdle`).
+
 ## [33.3.0]
 
 ### Added

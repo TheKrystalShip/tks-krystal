@@ -262,7 +262,10 @@ export function ticksOn(before, after) {
  * (`createSegmentListener`), and the phone ticks for none of it.
  * `microphone` is the one to listen with, as the browser names it; a change opens the other. Without it, or when it is not there any
  * more, it is the system's own.
- * @param {{ client: any, enabled: boolean, paused?: boolean, playing?: boolean, microphone?: string,
+ * `onWords`, when given, is told what the person has said so far while a segment goes on, for a surface that shows the words as they are
+ * spoken. They may still change, and what counts is the outcome of the segment. It needs an `activity`, and the recogniser reads them only
+ * while it has nothing else to read. The assistant is asked for each, so a page without the option costs nothing more.
+ * @param {{ client: any, enabled: boolean, paused?: boolean, playing?: boolean, microphone?: string, onWords?: (words: string) => void,
  *   session: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void,
  *     endpointing?: { stopMs: number, fallbackMs: number } | null,
  *     activity?: import("./voiceActivity.js").VoiceActivity | null, muted?: boolean,
@@ -273,7 +276,7 @@ export function ticksOn(before, after) {
  * @returns {{ state: HandsFreeState, level: () => number, echoCancelled: boolean }} `echoCancelled` is whether the
  *   browser applied echo cancellation to the open microphone; false while none is open
  */
-export function useHandsFree({ client, enabled, paused = false, playing = false, session, microphone }) {
+export function useHandsFree({ client, enabled, paused = false, playing = false, session, microphone, onWords }) {
   const [state, setState] = React.useState(/** @type {HandsFreeState} */ ("off"));
   const [echoCancelled, setEchoCancelled] = React.useState(false);
   const held = paused || (playing && !echoCancelled);
@@ -291,13 +294,29 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
   const utterancesRef = React.useRef(/** @type {ReturnType<typeof createUtteranceListener> | null} */ (null));
   const meterRef = React.useRef(/** @type {() => number} */ (() => 0));
   const level = React.useCallback(() => (pausedRef.current ? 0 : meterRef.current()), []);
+  // What was said so far, read one look at a time; a segment that was cut ends the look, as its own reading tells the rest.
+  const wordsRef = React.useRef(onWords);
+  wordsRef.current = onWords;
+  const showsWords = !!onWords;
+  const lookRef = React.useRef(/** @type {AbortController | null} */ (null));
+  const endLook = React.useCallback(() => { if (lookRef.current) lookRef.current.abort(); lookRef.current = null; }, []);
+  const look = React.useCallback((/** @type {Int16Array} */ pcm) => {
+    if (lookRef.current || !client) return;
+    const mine = new AbortController();
+    lookRef.current = mine;
+    Promise.resolve(client.transcribe(/** @type {ArrayBuffer} */ (pcm.buffer), { ifIdle: true, signal: mine.signal })).then((read) => {
+      if (lookRef.current === mine && read && read.text && wordsRef.current) wordsRef.current(read.text);
+    }, () => {}).finally(() => { if (lookRef.current === mine) lookRef.current = null; });
+  }, [client]);
+
   React.useEffect(() => {
     pausedRef.current = held;
     if (held) {
+      endLook();
       if (utterancesRef.current) utterancesRef.current.reset();
       if (segmentsRef.current) segmentsRef.current.reset();
     }
-  }, [held]);
+  }, [held, endLook]);
   // What was heard while the session was closed is not carried into it.
   React.useEffect(() => {
     if (utterancesRef.current) utterancesRef.current.reset();
@@ -309,7 +328,8 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
     if (!activity) return undefined;
     const segments = createSegmentListener({
       vad: activity, stopMs, fallbackMs,
-      onSegment: (pcm) => { if (bridgeRef.current) bridgeRef.current.deliver(pcm); },
+      onSegment: (pcm) => { endLook(); if (bridgeRef.current) bridgeRef.current.deliver(pcm); },
+      onSoFar: showsWords ? look : undefined,
       onState: (s) => { if (bridgeRef.current) bridgeRef.current.stated(s); },
       muted: () => !!(sessionRef.current && sessionRef.current.muted),
       onQuiet: () => { const s = sessionRef.current; if (s && s.onQuiet) s.onQuiet(); },
@@ -318,8 +338,8 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
       onFailed: () => { const s = sessionRef.current; if (s && s.onActivityFailed) s.onActivityFailed(); },
     });
     segmentsRef.current = segments;
-    return () => { segments.stop(); if (segmentsRef.current === segments) segmentsRef.current = null; };
-  }, [activity, stopMs, fallbackMs]);
+    return () => { segments.stop(); endLook(); if (segmentsRef.current === segments) segmentsRef.current = null; };
+  }, [activity, stopMs, fallbackMs, showsWords, look, endLook]);
 
   const lastState = React.useRef(state);
   React.useEffect(() => {

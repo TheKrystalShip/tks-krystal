@@ -59,6 +59,23 @@ describe("createSegmentListener", () => {
     expect(r.states).toEqual(["capturing", "listening"]);
   });
 
+  it("hands on what it holds so far while the person goes on, and none of it in a silence or while muted", async () => {
+    const soFar = [];
+    let muted = false;
+    const r = rig({ onSoFar: (pcm) => soFar.push(ms(pcm)), muted: () => muted });
+    await r.feed(loud(500));
+    expect(soFar.length).toBe(1);
+    await r.feed(loud(1500));
+    expect(soFar.length).toBeGreaterThanOrEqual(4);
+    expect(soFar).toEqual([...soFar].sort((a, b) => a - b));
+    const told = soFar.length;
+    await r.feed(quiet(400));
+    muted = true;
+    await r.feed(loud(1500));
+    expect(soFar.length).toBe(told);
+    expect(ms(r.segments[0])).toBeGreaterThan(soFar[told - 1]);
+  });
+
   it("needs about seven frames of speech to start: a click is no segment", async () => {
     const r = rig();
     await r.feed(loud(100));
