@@ -144,4 +144,12 @@ describe("openMicrophone", () => {
     expect(seen).toHaveBeenCalledWith({ echoCancellation: true });
     close();
   });
+
+  it("asks for the microphone it is told, and takes another when that one is gone", async () => {
+    const asked = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+    (await openMicrophone(() => {}))();
+    expect(asked.mock.lastCall[0].audio).not.toHaveProperty("deviceId");
+    (await openMicrophone(() => {}, undefined, undefined, "yeti"))();
+    expect(asked.mock.lastCall[0].audio).toMatchObject({ deviceId: { ideal: "yeti" }, echoCancellation: true });
+  });
 });

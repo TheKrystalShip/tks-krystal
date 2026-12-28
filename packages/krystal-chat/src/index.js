@@ -6,6 +6,7 @@
 export { AssistantChatsPage, AssistantPage } from "./assistant/AssistantPages.jsx";
 export { AssistantPermissions } from "./assistant/AssistantPermissions.jsx";
 export { AssistantProfile } from "./assistant/AssistantProfile.jsx";
+export { AssistantMemory } from "./assistant/AssistantMemory.jsx";
 export { AssistantMonitors } from "./assistant/AssistantMonitors.jsx";
 export { AssistantPast } from "./assistant/AssistantPast.jsx";
 export { Chat, CHAT_PRIVACY_NOTICE, DEFAULT_PROFILE as CHAT_DEFAULT_PROFILE } from "./chat/Chat.jsx";

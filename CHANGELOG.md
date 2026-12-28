@@ -1,5 +1,12 @@
 # Changelog
 
+## [33.3.0]
+
+### Added
+- **A page may choose the microphone and the speaker:** `useHandsFree` takes `microphone` and `openMicrophone` a `deviceId`, and `chatAudio.speaker(deviceId)` plays every voice on one speaker. One that is not there any more gives way to the
+  system's own.
+- **`AssistantMemory` is exported,** the chat's Memory page, for an app that has no chat.
+
 ## [33.2.0]
 
 ### Added

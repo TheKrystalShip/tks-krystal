@@ -48,10 +48,20 @@ function createChatAudio({ create } = {}) {
   let samples = null;
   let readAt = -1;
   let read = 0;
+  // The speaker everything is played on, "" for the system's own.
+  let sink = "";
 
   const context = () => {
-    if (!ctx) ctx = make();
+    if (!ctx) {
+      ctx = make();
+      if (sink) play();
+    }
     return ctx;
+  };
+  // A browser that cannot choose, or a speaker that is not there any more, plays on the system's own.
+  const play = () => {
+    const audio = /** @type {any} */ (ctx);
+    if (audio && typeof audio.setSinkId === "function") Promise.resolve(audio.setSinkId(sink)).catch(() => {});
   };
 
   const meter = () => {
@@ -146,6 +156,16 @@ function createChatAudio({ create } = {}) {
     register(player) {
       players.add(player);
       return () => { players.delete(player); };
+    },
+
+    /**
+     * Plays every voice on one speaker from now on.
+     * @param {string} deviceId as the browser names it; "" for the system's own
+     */
+    speaker(deviceId) {
+      if (deviceId === sink) return;
+      sink = deviceId;
+      play();
     },
 
     /** Whether any registered voice is playing or waiting to. */

@@ -208,6 +208,19 @@ describe("the chat's playback control", () => {
   });
 });
 
+describe("the speaker", () => {
+  it("is the one that was chosen, before the first sound and after", () => {
+    const ctx = Object.assign(fakeContext(), { setSinkId: vi.fn(() => Promise.reject(new Error("it is gone"))) });
+    const audio = createChatAudio({ create: () => /** @type {any} */ (ctx) });
+    audio.speaker("headphones");
+    expect(ctx.setSinkId).not.toHaveBeenCalled();
+    audio.context();
+    expect(ctx.setSinkId).toHaveBeenLastCalledWith("headphones");
+    audio.speaker("");
+    expect(ctx.setSinkId).toHaveBeenLastCalledWith("");
+  });
+});
+
 describe("a spoken reply", () => {
   it("offers the loudness of what is heard, 0 while nothing plays", async () => {
     const { createSpokenReply } = await import("../src/chat/spokenReply.js");

@@ -167,11 +167,12 @@ export function micMeter(analyser, clock) {
  * @param {(pcm: Int16Array) => void} onPcm
  * @param {(level: () => number) => void} [onMeter]
  * @param {(applied: { echoCancellation: boolean }) => void} [onSettings]
+ * @param {string} [deviceId] the microphone to open, as the browser names it; the system's own when it is not there any more, or without one
  * @returns {Promise<() => void>}
  */
-export async function openMicrophone(onPcm, onMeter, onSettings) {
+export async function openMicrophone(onPcm, onMeter, onSettings, deviceId) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) },
   });
   if (onSettings) {
     const [track] = stream.getAudioTracks();
@@ -259,7 +260,9 @@ export function ticksOn(before, after) {
  *
  * A session `muted` by voice is listened to for the word that opens it: a voice detector's segments come in short pieces
  * (`createSegmentListener`), and the phone ticks for none of it.
- * @param {{ client: any, enabled: boolean, paused?: boolean, playing?: boolean,
+ * `microphone` is the one to listen with, as the browser names it; a change opens the other. Without it, or when it is not there any
+ * more, it is the system's own.
+ * @param {{ client: any, enabled: boolean, paused?: boolean, playing?: boolean, microphone?: string,
  *   session: { open: boolean, onUtterance: (pcm: ArrayBuffer) => Promise<unknown> | void,
  *     endpointing?: { stopMs: number, fallbackMs: number } | null,
  *     activity?: import("./voiceActivity.js").VoiceActivity | null, muted?: boolean,
@@ -270,7 +273,7 @@ export function ticksOn(before, after) {
  * @returns {{ state: HandsFreeState, level: () => number, echoCancelled: boolean }} `echoCancelled` is whether the
  *   browser applied echo cancellation to the open microphone; false while none is open
  */
-export function useHandsFree({ client, enabled, paused = false, playing = false, session }) {
+export function useHandsFree({ client, enabled, paused = false, playing = false, session, microphone }) {
   const [state, setState] = React.useState(/** @type {HandsFreeState} */ ("off"));
   const [echoCancelled, setEchoCancelled] = React.useState(false);
   const held = paused || (playing && !echoCancelled);
@@ -365,6 +368,7 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
           },
           (read) => { meterRef.current = read; },
           (applied) => { if (!gone) setEchoCancelled(applied.echoCancellation); },
+          microphone,
         );
       } catch (e) {
         if (!gone) setState(e && e.name === "NotAllowedError" ? "denied" : "unavailable");
@@ -384,7 +388,7 @@ export function useHandsFree({ client, enabled, paused = false, playing = false,
       if (close) close();
       setEchoCancelled(false);
     };
-  }, [enabled, client]);
+  }, [enabled, client, microphone]);
 
   return { state, level, echoCancelled };
 }
