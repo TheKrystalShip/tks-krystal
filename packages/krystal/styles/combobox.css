@@ -84,8 +84,8 @@
   }
 }
 
-/* A phone raises an option to a 40px target. */
-@media (max-width: 768px) {
+/* A finger gets a 40px target. A small window worked with a mouse shows more of the list. */
+@media (pointer: coarse) {
   .k-combobox__option {
     min-height: 40px;
   }

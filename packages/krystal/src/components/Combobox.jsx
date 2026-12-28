@@ -195,7 +195,7 @@ const Combobox = React.forwardRef(function Combobox({
         {...rest} />
       {name && <input type="hidden" name={name} value={value == null ? "" : String(value)} />}
       {open && pos && createPortal(
-        <div ref={panelRef} data-inert-exempt="" style={pos} className="k-combobox__panel"
+        <div ref={panelRef} data-inert-exempt="" style={{ ...pos, maxWidth: pos.minWidth }} className="k-combobox__panel"
           onMouseDown={(e) => e.preventDefault()}>
           {hasList ? (
             <div ref={listEl} id={listId} role="listbox" aria-busy={loading || undefined}>

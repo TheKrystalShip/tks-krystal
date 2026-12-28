@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.6.1]
+
+### Fixed
+- **The list of a `Combobox` is as wide as its field,** and a longer option ends in an ellipsis. It grew with its longest option and stood out to the left of the field.
+- Its options are raised to a finger's size where a finger is used, and no longer in every window of 768px or less.
+
 ## [33.6.0]
 
 ### Added
