@@ -1,5 +1,10 @@
 # Changelog
 
+## [33.7.0]
+
+### Added
+- **`open` of `useVoiceSession` takes `words`:** what the person says for a command, by its name, in place of the assistant's phrases. A session that names phrases for `quiet` and `speak` is told of them as outcomes, for the page to take its voice away and bring it back. It needs a harness from 25.6.0.
+
 ## [33.6.1]
 
 ### Fixed

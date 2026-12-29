@@ -190,15 +190,18 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     setMuted(on ? "press" : null);
   }, [setMuted, settle]);
 
-  // Opens the session on the conversation on screen. `speak` says whether the assistant answers aloud. Resolves whether
-  // the session opened.
-  const open = React.useCallback(/** @param {{ speak?: boolean }} how */ async ({ speak } = {}) => {
+  // Opens the session on the conversation on screen. `speak` says whether the assistant answers aloud, and `words` what the person
+  // says for a command in place of the assistant's own phrases, by the command's name; `quiet` and `speak` are commands only with phrases
+  // there. Resolves whether the session opened.
+  const wordsRef = React.useRef(/** @type {Record<string, string[]> | undefined} */ (undefined));
+  const open = React.useCallback(/** @param {{ speak?: boolean, words?: Record<string, string[]> }} how */ async ({ speak, words } = {}) => {
     if (!offered) return false;
     let session;
+    wordsRef.current = words;
     let activity = await loadActivity();
     try {
       const id = await callbacks.current.prepare();
-      session = await client.openVoice({ conversationId: id, opener: "button", speak: !!speak, ...(activity ? { endpointing: "harness" } : {}) });
+      session = await client.openVoice({ conversationId: id, opener: "button", speak: !!speak, ...(activity ? { endpointing: "harness" } : {}), ...(words ? { words } : {}) });
     } catch {
       if (activity) activity.close();
       return false;
@@ -267,6 +270,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
       conversationId, opener: movedFrom.opener, speak: movedFrom.speak,
       ...(movedFrom.speechFormat ? { speechFormat: movedFrom.speechFormat } : {}),
       ...(movedFrom.endpointing && activityRef.current ? { endpointing: "harness" } : {}),
+      ...(wordsRef.current ? { words: wordsRef.current } : {}),
     }).then(
       (session) => {
         if (!session || !session.sessionId) { end(); return; }
@@ -298,6 +302,7 @@ export function useVoiceSession({ client, conversationId, prepare, onOutcome, on
     client.openVoice({
       conversationId: was.conversationId, opener: was.opener, speak: was.speak,
       ...(was.speechFormat ? { speechFormat: was.speechFormat } : {}),
+      ...(wordsRef.current ? { words: wordsRef.current } : {}),
     }).then(
       (session) => {
         if (!session || !session.sessionId) { end(); return; }
