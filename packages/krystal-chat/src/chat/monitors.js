@@ -60,7 +60,7 @@ function watchWords(m) {
     return "Waits for " + what + (m.until ? " showing “" + m.until + "”" : "") + every;
   }
   const what = [toolLabel(m.target), ...values].join(" · ");
-  const until = m.on === "change" || !m.until ? "until it changes"
+  const until = m.on === "over" ? "until it is over" : m.on === "change" || !m.until ? "until it changes"
     : m.on === "no-match" ? "until it stops showing “" + m.until + "”"
     : "until it shows “" + m.until + "”";
   return "Checks " + what + " " + until + every;

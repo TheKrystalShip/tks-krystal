@@ -315,6 +315,7 @@ function createAssistantRoutes({ baseUrl, session, agent }) {
     conversationMonitors: (id, opts) =>
       json("GET", "/conversations/" + enc(id) + "/monitors", null, opts).then(listOf("monitors")),
     stopMonitor: (monitorId) => json("DELETE", "/monitors/" + enc(monitorId)),
+    resumeMonitor: (monitorId) => json("POST", "/monitors/" + enc(monitorId) + "/resume"),
     // A branch of a conversation: a new one that holds its turns through `throughRecordId` (none when
     // that is absent) and continues from there. Sent once: a second send would start a second branch.
     branchConversation: (id, body) => jsonOnce("POST", "/conversations/" + enc(id) + "/branches", body || {}),

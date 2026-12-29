@@ -38,7 +38,7 @@ export {
 export { ChatReview } from "./chat/ChatReview.jsx";
 export { memorySourceWords, reviewWords } from "./chat/memories.js";
 export {
-  MONITOR, isMonitor, monitorStanding, monitorLine, monitorEnd, monitorProgress, monitorNotes,
+  MONITOR, isMonitor, monitorStanding, monitorLine, monitorEnd, monitorProgress, monitorNotes, inWords,
 } from "./chat/monitors.js";
 export { useConversationPictures, sortedPictures } from "./chat/usePictures.js";
 export {

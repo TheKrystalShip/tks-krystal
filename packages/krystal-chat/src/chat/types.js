@@ -227,6 +227,16 @@ export {};
  * @property {boolean} [failed] the call failed; the monitor goes on
  */
 /**
+ * How far something is that goes on by itself, as the tool that is checked says it.
+ * @typedef {object} MonitorFar
+ * @property {string} name what it is, as a person knows it
+ * @property {string} kind what sort of thing it is
+ * @property {string} detail how it stands, in a few words
+ * @property {number} [percent] how much of it is done, where the whole is known
+ * @property {"going" | "still" | "over" | "lost"} state
+ * @property {string} [place] a path or an address of what came of it
+ */
+/**
  * What came of one moment of a monitor.
  * @typedef {object} MonitorRun
  * @property {string} at
@@ -245,7 +255,7 @@ export {};
  * @property {string} [target] the read tool or the event type; absent for a time and for followed work
  * @property {Record<string, string>} [arguments] the tool's or the event's argument values, as text
  * @property {string} [until] the text it waits for; absent when any change wakes it
- * @property {"match" | "no-match" | "change"} [on] for a poll, what wakes it
+ * @property {"match" | "no-match" | "change" | "over"} [on] for a poll, what wakes it; `over` is said by the tool itself
  * @property {string} [when] for a time, when it comes, in words
  * @property {boolean} once it ends on its first wake
  * @property {string} [endsAt] when it ends on its own if nothing happens
@@ -255,6 +265,7 @@ export {};
  * @property {string} [endedBecause] `woke`, `expired`, `over` (followed work ended), `stopped by the person`, `stopped by the assistant` or `stopped by the server`
  * @property {number} checks how many times a poll called its tool
  * @property {MonitorCheck} [lastCheck]
+ * @property {MonitorFar} [progress] how far what it waits for is, where its tool says that
  * @property {MonitorRun[]} runs its latest wakes, ends and failed reads, oldest first
  * @property {boolean} [stoppable] false on one that is not stopped alone
  */
@@ -1690,6 +1701,7 @@ export {};
  * @property {(opts?: CallOptions) => Promise<MonitorInfo[]>} [monitors] every standing monitor of the person's, soonest first, then those ended in the last day; a client without the monitor calls offers no monitors
  * @property {(conversationId: string, opts?: CallOptions) => Promise<MonitorInfo[]>} [conversationMonitors] a conversation's monitors, ended ones included, oldest first
  * @property {(monitorId: string) => Promise<null>} [stopMonitor] stops a standing monitor; refused 404 when none stands
+ * @property {(monitorId: string) => Promise<null>} [resumeMonitor] takes one up again that was stopped or whose time ran out; refused 404 when there is none
  * @property {(opts?: CallOptions) => Promise<ToolSwitchInfo[]>} [toolSwitches] every tool the agent's model may be offered, with its switch; refused 403 for anyone but the host's operators
  * @property {(name: string, on: boolean) => Promise<ToolSwitchInfo[]>} [switchTool] switches one tool for every person of the agent, answered with the whole list
  * @property {(opts?: CallOptions) => Promise<HookList>} [hooks] the agent's hooks; refused 403 for anyone but the host's operators

@@ -1,5 +1,11 @@
 # Changelog
 
+## [33.8.0]
+
+### Added
+- **`resumeMonitor` of the assistant client** takes a monitor up again that was stopped or whose time ran out, and a monitor's `progress` says how far what it waits for is. They need a harness from 25.10.
+- `inWords`, how long until a moment, is exported.
+
 ## [33.7.0]
 
 ### Added
