@@ -52,7 +52,7 @@ The checks cover the third step and the block's tokens. They do not compare the 
 - An entry with no block passes every check here and paints the base dark palette. The first error is in a site's
   build, where `siteIdentity` finds no colours for it.
 
-How the colours themselves are chosen, and which palettes may not be retouched, is in `../kgsm-web/src/styles/CLAUDE.md`
+How the colours themselves are chosen, and which palettes may not be retouched, is in `../kgsm-workspace/kgsm-web/src/styles/CLAUDE.md`
 (from the repository's root), in its sections on the two kinds of palette, the colour-vision pack and the tribute pack. A
 change to a `cvd-*` palette is measured by the script that page names, which no check here runs.
 

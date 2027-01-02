@@ -1,6 +1,6 @@
 # packages/krystal/styles
 
-The rules for colours, inks, radius, edges, scrims and `box-sizing` are in `../kgsm-web/src/styles/CLAUDE.md` (from the
+The rules for colours, inks, radius, edges, scrims and `box-sizing` are in `../kgsm-workspace/kgsm-web/src/styles/CLAUDE.md` (from the
 repository's root). The cascade layers are in the root `CLAUDE.md`. Adding a token or a palette is in `../CLAUDE.md`.
 
 ## A new sheet

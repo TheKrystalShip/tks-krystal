@@ -46,7 +46,7 @@ assistant stays in core, `AssistantFabIcon` (the dock's launcher mark) and `lib/
 Plain CSS, no preprocessor. `packages/krystal/styles/tokens.css` is the source of truth for every token and every
 theme; each other sheet in a package's `styles/` belongs to one component family and uses only tokens. The
 rules of that file and of colour use (no literal colours, `--on-*` ink on a semantic fill, borders
-through `--edge*`, radius through `--r-*`) are the ones `../kgsm-web/src/styles/CLAUDE.md` sets out,
+through `--edge*`, radius through `--r-*`) are the ones `../kgsm-workspace/kgsm-web/src/styles/CLAUDE.md` sets out,
 because that is where the tokens were first measured.
 
 **The theme is the authority.** Every value a palette defines (colour, radius, border and edge,
