@@ -51,7 +51,10 @@ over a picture stays light in every palette, and it is the one re-valuing that `
 - **Durations can be zero.** Some tributes set every `--d-*` to `0ms`, and then `transitionend` never fires. Script that must
   act after a transition uses a timer.
 - **No endless animation on a touch screen.** The assistant's mark and the carousel's pager hold still there. Each kept a
-  phone's renderer or compositor busy for as long as it was on screen.
+  phone's renderer or compositor busy for as long as it was on screen. Gate it with `@media (hover: hover)` rather than
+  rewriting it: timer-driven steps and a transform over a large surface stay costly. Measure on a phone from
+  `/proc/<pid>/stat` ticks of the renderer and the app, switching the animation with an injected `animation: none
+  !important` (a re-render undoes a pause through `getAnimations()`).
 - **On a television, focus is lit at once, by the glow alone.** No blurred shadow, no eased shadow and no opacity transition on
   a row's cards. Each was painted again on every frame, and the page stalled (`tv.css`).
 
