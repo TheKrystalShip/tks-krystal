@@ -149,6 +149,20 @@ restyle the package's markup through the package's class names. The package's ow
 
 The package's own sources are where the raw elements are wrapped, so neither config applies to them.
 
+## Larger text
+
+`--text-scale` is how much larger than designed the person reads text, `1` by default. Every size of
+the type scale (`--text-xs` to `--text-5xl`) is its size times `--text-scale`, so a page that follows
+the system's text size sets it on the document's root, and the text of every component grows with it:
+
+```js
+document.documentElement.style.setProperty("--text-scale", "1.25");
+```
+
+The sizes take their value on the root, so a `--text-scale` set on any other element changes nothing.
+A site's own measure that counts lines in pixels, such as a line height or the height of four lines,
+is written as `calc(20px * var(--text-scale))`, or the text it holds is cut off.
+
 ## Adding a palette
 
 A palette is a sheet with a `[data-theme="<id>"]` block, loaded after the package's `styles.css`. It

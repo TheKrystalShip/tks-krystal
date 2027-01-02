@@ -1,5 +1,10 @@
 # Changelog
 
+## [33.9.0]
+
+### Added
+- **`--text-scale`, how much larger than designed the person reads text.** Every size of the type scale is its size times `--text-scale`, which is `1` unless a page sets it on the document's root, as one that follows the system's text size does. A measure of a site's own that counts lines in pixels grows with it as `calc(<px> * var(--text-scale))` (`docs/getting-started.md`, "Larger text").
+
 ## [33.8.0]
 
 ### Added

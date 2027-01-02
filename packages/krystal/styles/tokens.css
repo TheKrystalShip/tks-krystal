@@ -109,17 +109,23 @@
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* ---------- TYPE — Scale (in px, then declared as rem) --- */
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 14px;
-  --text-md: 15px;
-  --text-lg: 17px;
-  --text-xl: 20px;
-  --text-2xl: 24px;
-  --text-3xl: 28px;
-  --text-4xl: 34px;
-  --text-5xl: 44px;
+  /* ---------- TYPE — Scale -------------------------------- */
+  /* --text-scale is how much larger than designed the person reads text:
+     a page that follows the system's text size sets it on the document's
+     root, and every size below grows with it. A measure that counts lines
+     in pixels (a line height, a clamp of four lines) is written as
+     calc(<px> * var(--text-scale)) to grow with them. */
+  --text-scale: 1;
+  --text-xs: calc(12px * var(--text-scale));
+  --text-sm: calc(13px * var(--text-scale));
+  --text-base: calc(14px * var(--text-scale));
+  --text-md: calc(15px * var(--text-scale));
+  --text-lg: calc(17px * var(--text-scale));
+  --text-xl: calc(20px * var(--text-scale));
+  --text-2xl: calc(24px * var(--text-scale));
+  --text-3xl: calc(28px * var(--text-scale));
+  --text-4xl: calc(34px * var(--text-scale));
+  --text-5xl: calc(44px * var(--text-scale));
 
   /* ---------- TYPE — Weights ------------------------------- */
   --w-regular: 400;
